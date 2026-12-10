@@ -1,0 +1,70 @@
+# Spec Delta
+
+## Purpose
+
+Defines what a plugin declares and contributes (identity, tools, result cards, context, settings, permissions, data policy), so first-party and community plugins extend IBuddy in one consistent, safe way.
+
+## ADDED Requirements
+
+### Requirement: Plugins declare a manifest
+Every plugin SHALL declare a manifest with: a unique id, name, version, the SDK version it targets, a summary, routing hints, the system permissions it needs, the services it provides and requires, and its data policy (`cloudAllowed`). The app SHALL refuse to load a plugin whose manifest is invalid.
+
+#### Scenario: Valid plugin is listed
+- **WHEN** a plugin with a valid manifest is registered
+- **THEN** it appears in Settings → Plugins with its name and summary
+
+#### Scenario: Duplicate plugin id is rejected
+- **WHEN** two registered plugins declare the same id
+- **THEN** the second is not loaded and a developer-facing error names both plugins
+
+#### Scenario: Incompatible SDK version is rejected
+- **WHEN** a plugin targets an SDK major version that the app does not support
+- **THEN** the plugin is not loaded and Settings shows it as incompatible
+
+### Requirement: Tools declare their effect, trust and parameters
+Every tool SHALL declare: a name unique within the app, a description, a parameter schema, an effect (`read`, `write`, `externalSend` or `destructive`), and an output trust (`trusted` or `untrusted`). A tool result MAY make the trust or data policy stricter, but never looser.
+
+#### Scenario: Tool name collision
+- **WHEN** two plugins declare a tool with the same name
+- **THEN** the app keeps both by qualifying the names with the plugin id, and the model sees distinct names
+
+#### Scenario: Result cannot loosen trust
+- **WHEN** an untrusted tool returns a result that claims to be trusted
+- **THEN** the result is treated as untrusted
+
+### Requirement: Plugins can contribute result cards
+A tool result MAY include structured attachments, which the plugin renders as cards using the shared design system. When a plugin provides no card for an attachment, a generic card SHALL be shown.
+
+#### Scenario: Plugin card rendered
+- **WHEN** a tool returns an attachment that its plugin renders
+- **THEN** the plugin's card appears below the assistant message
+
+#### Scenario: Generic card fallback
+- **WHEN** a tool returns an attachment that no plugin renders
+- **THEN** a generic card with the attachment's title and summary is shown
+
+### Requirement: Plugins request system permissions lazily
+Plugins SHALL request system permissions only when one of their tools first needs them. A denied permission SHALL lead to a clear tool error that the model can explain, plus a way to open Settings.
+
+#### Scenario: Permission requested on first use
+- **WHEN** a tool that needs a permission runs for the first time
+- **THEN** the system permission prompt is shown before the tool proceeds
+
+#### Scenario: Permission denied
+- **WHEN** the user has denied a permission that a tool needs
+- **THEN** the tool fails with a "permission denied" error naming the permission
+- **AND** the UI offers a button to open the app's Settings
+
+### Requirement: Plugins can be enabled and disabled
+The user SHALL be able to enable or disable each plugin in Settings. Disabled plugins contribute no tools, context or cards, and their stored data is kept.
+
+#### Scenario: Disabling a plugin
+- **WHEN** the user disables a plugin
+- **THEN** its tools and context stop being offered from the next turn onward
+
+### Requirement: Plugins get isolated storage
+Each plugin SHALL get its own storage area and its own secret namespace. A plugin SHALL NOT be able to read another plugin's storage or secrets.
+
+#### Scenario: Storage isolation
+- **WHEN** two plugins write a value under the same key
+- **THEN** each plugin reads back only its own value

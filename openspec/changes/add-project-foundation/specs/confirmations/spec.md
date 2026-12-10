@@ -1,0 +1,49 @@
+# Spec Delta
+
+## Purpose
+
+Makes sure nothing changes, gets sent or gets deleted on the user's behalf without the user agreeing first, whether the request comes from the app, Siri or a quick action.
+
+## ADDED Requirements
+
+### Requirement: Side-effecting tools require confirmation
+Before running a tool with effect `write`, `externalSend` or `destructive`, the agent SHALL show the user a confirmation. It describes the action in plain language, including the key arguments (for example, the reminder title and due date). The tool SHALL run only if the user approves.
+
+#### Scenario: User approves a write
+- **WHEN** the model calls a `write` tool and the user approves the confirmation
+- **THEN** the tool runs once with the confirmed arguments
+
+#### Scenario: User denies a write
+- **WHEN** the model calls a `write` tool and the user denies the confirmation
+- **THEN** the tool does not run
+- **AND** the model is told the user declined, and can respond accordingly
+
+#### Scenario: Read tools run without confirmation
+- **WHEN** the model calls a tool with effect `read`
+- **THEN** the tool runs without asking the user
+
+#### Scenario: Confirmation dismissed without an answer
+- **WHEN** the confirmation is dismissed, or the turn is cancelled, before the user answers
+- **THEN** the tool does not run
+
+### Requirement: Confirmation works from intents
+When a turn runs from Siri, Shortcuts or the Action Button, confirmations SHALL use the system's intent confirmation UI and follow the same approve and deny rules.
+
+#### Scenario: Confirm from Siri
+- **WHEN** a write tool is requested during an intent-driven turn
+- **THEN** the system confirmation prompt is shown, and the tool runs only if the user approves
+
+### Requirement: Users can always allow a specific write tool
+For `write` tools, the user MAY choose "always allow" for that tool, so it runs without asking in future turns. The choice SHALL be revocable in Settings. `externalSend` and `destructive` tools SHALL NOT offer "always allow" in this version.
+
+#### Scenario: Always-allowed write runs without asking
+- **WHEN** the user has chosen "always allow" for a write tool and the model calls it
+- **THEN** the tool runs without a confirmation
+
+#### Scenario: Revoking always-allow
+- **WHEN** the user turns off "always allow" for a tool in Settings
+- **THEN** the next call to that tool asks for confirmation again
+
+#### Scenario: Destructive tools cannot be always-allowed
+- **WHEN** a confirmation is shown for an `externalSend` or `destructive` tool
+- **THEN** no "always allow" option is offered
