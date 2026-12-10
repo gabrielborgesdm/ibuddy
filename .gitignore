@@ -1,0 +1,33 @@
+# macOS
+.DS_Store
+
+# Xcode
+xcuserdata/
+*.xcuserstate
+*.xcscmblueprint
+DerivedData/
+build/
+*.ipa
+*.dSYM.zip
+*.dSYM
+
+# Swift Package Manager
+.build/
+.swiftpm/
+Package.resolved.orig
+
+# Local signing / secrets (never commit)
+Config/Local.xcconfig
+*.p12
+*.mobileprovision
+.env
+.env.*
+
+# Snapshot test failure artifacts
+**/__Snapshots__/**/*.failure.png
+
+# Eval run outputs
+Evals/runs/
+
+# DocC output
+.docc-build/

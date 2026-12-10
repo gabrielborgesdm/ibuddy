@@ -1,0 +1,24 @@
+name: Plugin proposal
+description: Propose a new plugin, connector or capability backend
+labels: [plugin]
+body:
+  - type: input
+    id: name
+    attributes: { label: Plugin name }
+    validations: { required: true }
+  - type: textarea
+    id: tools
+    attributes:
+      label: Tools
+      description: For each tool, give its name, what it does, its effect (read/write/externalSend/destructive) and its trust (trusted/untrusted).
+    validations: { required: true }
+  - type: textarea
+    id: data
+    attributes:
+      label: Permissions and data policy
+      description: Which iOS permissions does it need? May its data go to cloud models? Does it need an account or an API key?
+  - type: dropdown
+    id: kind
+    attributes:
+      label: Kind
+      options: [Native plugin, Capability backend, Knowledge source, Remote (MCP server)]

@@ -1,0 +1,20 @@
+name: Bug report
+description: Something doesn't work as specified
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes: { label: What happened?, description: Include the exact phrase you used if it was a request. }
+    validations: { required: true }
+  - type: textarea
+    id: expected
+    attributes: { label: What did you expect?, description: Link the OpenSpec scenario if you know it. }
+  - type: input
+    id: surface
+    attributes: { label: Where, placeholder: "In-app chat / Quick Ask / Siri / Action Button / Shortcuts / Share" }
+  - type: input
+    id: provider
+    attributes: { label: Model provider, placeholder: "On-device / OpenAI / Anthropic / …" }
+  - type: input
+    id: env
+    attributes: { label: Device, iOS version and IBuddy build }

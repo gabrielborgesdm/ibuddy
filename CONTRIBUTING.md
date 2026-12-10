@@ -1,0 +1,51 @@
+# Contributing to IBuddy
+
+Thanks for helping. This project is **spec-driven** and **test-first**: every change starts as an OpenSpec proposal, and every scenario in that proposal becomes a failing test before any code is written.
+
+## One-time setup
+
+1. Install Xcode 26 or later, then run `brew install swiftlint lefthook openspec`.
+2. Run `cp Config/Local.xcconfig.example Config/Local.xcconfig` and set `DEVELOPMENT_TEAM` and `BUNDLE_ID_PREFIX`. This file is gitignored, so never commit your team ID.
+3. Run `lefthook install`. This installs hooks that format, lint and check architecture on every commit, and run the unit tests and spec coverage on every push.
+
+## The workflow
+
+```
+explore → propose → review → apply (TDD) → review agents → archive → PR
+```
+
+1. **Explore (optional).** Run `/openspec-explore` to think through an idea before there is a plan.
+2. **Propose.** Run `/openspec-propose <change-id>`, or write `openspec/changes/<change-id>/` by hand. The change contains `proposal.md`, `design.md`, `tasks.md` and spec deltas, written as `### Requirement:` and `#### Scenario:` with **WHEN** and **THEN**. Then run `openspec validate --strict`.
+3. **Get the proposal reviewed** before writing code. Open a draft PR with only the proposal.
+4. **Apply with TDD.** For each scenario:
+   - write a test tagged `@Test(.spec("<capability>/<scenario-slug>"))` and watch it fail;
+   - write the code that makes it pass;
+   - refactor.
+
+   See [docs/TESTING.md](docs/TESTING.md).
+5. **Self-review.** Ask the `swift-architect`, `security-reviewer` and `test-reviewer` agents to review the change, or go through their checklists by hand.
+6. **Archive.** Run `/openspec-archive-change <change-id>`. This merges the deltas into `openspec/specs/`.
+
+## Definition of Done
+
+- [ ] Spec deltas are written and `openspec validate --strict` passes
+- [ ] Every scenario has a tagged test, and `swift scripts/check-spec-coverage.swift` passes
+- [ ] Tests pass and core-module coverage is at least 80%
+- [ ] `swift format lint`, `swiftlint --strict` and `swift scripts/check-architecture.swift` are clean
+- [ ] Public API has DocC comments, and the DocC build has no warnings
+- [ ] `docs/` is updated if behavior or architecture changed, and there is an ADR in `docs/decisions/` if a decision was made
+- [ ] UI changes meet the quality bar in [docs/DESIGN.md](docs/DESIGN.md): snapshots, Dynamic Type, dark mode, VoiceOver
+
+## Commits and PRs
+
+- Use [Conventional Commits](https://www.conventionalcommits.org/), for example `feat(agent): add step limit` or `fix(reminders): handle denied permission`.
+- Keep PRs small, with one OpenSpec change per PR when you can. PRs are squash-merged.
+- Fill in the PR template: the change id, tests and screenshots for UI changes.
+
+## Adding a dependency
+
+Dependencies need an ADR. See [docs/decisions/0006-dependency-policy.md](docs/decisions/0006-dependency-policy.md). The default answer is no.
+
+## Code of conduct
+
+By participating you agree to the [Code of Conduct](CODE_OF_CONDUCT.md).

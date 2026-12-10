@@ -1,0 +1,16 @@
+name: Feature request
+description: Suggest a capability
+labels: [enhancement]
+body:
+  - type: textarea
+    id: phrase
+    attributes:
+      label: What would you ask IBuddy?
+      description: Write it as the request you'd say or type, e.g. "Add the dentist to my calendar on Friday".
+    validations: { required: true }
+  - type: textarea
+    id: why
+    attributes: { label: Why does it matter to you? }
+  - type: textarea
+    id: notes
+    attributes: { label: Ideas, constraints, privacy concerns }
