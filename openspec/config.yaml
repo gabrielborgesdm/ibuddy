@@ -1,0 +1,50 @@
+schema: spec-driven
+
+# Constraints that should shape every OpenSpec artifact and workflow in IBuddy.
+# Project docs (docs/ARCHITECTURE.md, docs/TESTING.md, docs/SECURITY_MODEL.md, AGENTS.md) hold the details.
+context: |
+  IBuddy is an iOS 26+ AI assistant in Swift 6 (strict concurrency) and SwiftUI. Almost all code lives in
+  local packages: Packages/IBuddyKit (Core, DesignSystem, PluginSDK, Providers, Services, Agent, UI,
+  TestSupport) and Packages/IBuddyPlugins (one target per plugin). App/Widgets/ShareExtension targets are thin.
+  Layer rules are enforced by SwiftPM and scripts/check-architecture.swift: plugins import only IBuddyPluginSDK;
+  Core imports no Apple service frameworks; Agent never imports SwiftUI/UIKit; UI never imports Providers.
+  Dependencies are injected (App/AppEnvironment.swift is the only composition root); no singletons or global state.
+  TDD is mandatory: every "#### Scenario:" gets a failing Swift Testing test tagged
+  @Test(.spec("<capability>/<scenario-slug>")) before the code that makes it pass; slug = lowercased title with
+  each run of non-alphanumerics replaced by "-". scripts/check-spec-coverage.swift fails CI on untagged scenarios.
+  Security invariants: tools declare effect (.read/.write/.externalSend/.destructive) and trust
+  (.trusted/.untrusted); side-effecting tools always go through ConfirmationPresenter; after untrusted content
+  enters a turn, .externalSend/.destructive always confirm; data with cloudAllowed=false never reaches a cloud
+  provider (strictest of plugin/project/source/result wins); secrets only in Keychain, never logged.
+  Plugins are compiled in (App Store 2.5.2 forbids downloaded code) or remote MCP servers.
+  New dependencies require an ADR (docs/decisions/0006-dependency-policy.md).
+  Every behavior must work identically from the app and from App Intents (Siri, Action Button, Shortcuts).
+
+rules:
+  proposal:
+    - State which roadmap milestone (docs/ROADMAP.md) and north-star scenario(s) the change advances
+    - Always include an explicit "Out of scope" list
+    - Name any new dependency and the ADR that approves it
+  specs:
+    - Scenario titles must be unique within a capability, since they become test identifiers
+    - Every side-effecting tool needs scenarios for confirmation granted and denied
+    - Every capability that sends data to a model needs a cloudAllowed=false scenario
+    - Cover failure paths (permission denied, offline, cancellation, unavailable model), not only the success path
+  design:
+    - Show which module each new type lives in and confirm it respects the layer rules
+    - Call out any change to IBuddyPluginSDK's public API and its semver impact
+  tasks:
+    - Order tasks bottom-up (Core → PluginSDK → Services → Providers → Agent → plugins → UI → App)
+    - For each scenario, put a "write failing test" task before its implementation task
+    - End with a Definition of Done section (spec coverage, coverage gate, lint, architecture, DocC, docs/ADR, UI quality bar, review agents)
+
+operations:
+  apply:
+    guidance:
+      - Use the tdd-scenario skill. Never write production code before its scenario test has been seen failing
+      - Run scripts/swift-test.sh, swift scripts/check-architecture.swift and swift scripts/check-spec-coverage.swift before marking a task group done
+      - Report failures with their output; never skip or weaken tests to get green
+  archive:
+    guidance:
+      - Before archiving, ask the swift-architect, security-reviewer and test-reviewer agents to review the change and resolve their blockers
+      - Update docs/ROADMAP.md status for the milestone

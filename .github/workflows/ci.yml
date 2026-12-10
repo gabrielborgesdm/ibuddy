@@ -33,7 +33,7 @@ jobs:
         run: swift scripts/check-plugin-permissions.swift
       - name: OpenSpec validate
         if: hashFiles('openspec/**') != ''
-        run: openspec validate --strict
+        run: openspec validate --all --strict
       - name: Spec coverage (every scenario has a tagged test)
         run: swift scripts/check-spec-coverage.swift
 

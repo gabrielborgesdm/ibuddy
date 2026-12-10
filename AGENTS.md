@@ -20,7 +20,7 @@ swift scripts/check-architecture.swift                         # layer/import ru
 swift scripts/check-spec-coverage.swift                        # every spec scenario has a tagged test
 swift scripts/check-plugin-permissions.swift                   # plugin permissions ↔ Info.plist
 scripts/check-coverage.sh                                      # ≥80% on core modules
-openspec list && openspec validate --strict                    # specs and changes
+openspec list && openspec validate --all --strict                    # specs and changes
 xcodebuild -project IBuddy.xcodeproj -scheme IBuddy \
   -destination 'platform=iOS Simulator,name=iPhone 17 Pro' test # snapshot + UI tests
 ```

@@ -15,7 +15,7 @@ explore → propose → review → apply (TDD) → review agents → archive →
 ```
 
 1. **Explore (optional).** Run `/openspec-explore` to think through an idea before there is a plan.
-2. **Propose.** Run `/openspec-propose <change-id>`, or write `openspec/changes/<change-id>/` by hand. The change contains `proposal.md`, `design.md`, `tasks.md` and spec deltas, written as `### Requirement:` and `#### Scenario:` with **WHEN** and **THEN**. Then run `openspec validate --strict`.
+2. **Propose.** Run `/openspec-propose <change-id>`, or write `openspec/changes/<change-id>/` by hand. The change contains `proposal.md`, `design.md`, `tasks.md` and spec deltas, written as `### Requirement:` and `#### Scenario:` with **WHEN** and **THEN**. Then run `openspec validate --all --strict`.
 3. **Get the proposal reviewed** before writing code. Open a draft PR with only the proposal.
 4. **Apply with TDD.** For each scenario:
    - write a test tagged `@Test(.spec("<capability>/<scenario-slug>"))` and watch it fail;
@@ -28,7 +28,7 @@ explore → propose → review → apply (TDD) → review agents → archive →
 
 ## Definition of Done
 
-- [ ] Spec deltas are written and `openspec validate --strict` passes
+- [ ] Spec deltas are written and `openspec validate --all --strict` passes
 - [ ] Every scenario has a tagged test, and `swift scripts/check-spec-coverage.swift` passes
 - [ ] Tests pass and core-module coverage is at least 80%
 - [ ] `swift format lint`, `swiftlint --strict` and `swift scripts/check-architecture.swift` are clean

@@ -8,7 +8,7 @@
 
 ## Definition of Done
 
-- [ ] `openspec validate --strict` passes
+- [ ] `openspec validate --all --strict` passes
 - [ ] Every scenario has a `.spec("…")`-tagged test, written **before** the code (`swift scripts/check-spec-coverage.swift`)
 - [ ] Tests pass, and core coverage is at least 80% (`scripts/check-coverage.sh`)
 - [ ] `swift format lint`, `swiftlint --strict` and `swift scripts/check-architecture.swift` are clean
