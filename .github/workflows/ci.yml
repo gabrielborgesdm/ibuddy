@@ -1,0 +1,83 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+# Pin the Xcode version so results are reproducible. Bump it deliberately, in its own PR.
+env:
+  XCODE_VERSION: latest-stable
+
+jobs:
+  checks:
+    name: Lint & architecture
+    runs-on: macos-26
+    steps:
+      - uses: actions/checkout@v4
+      - uses: maxim-lobanov/setup-xcode@v1
+        with: { xcode-version: "${{ env.XCODE_VERSION }}" }
+      - name: Install tools
+        run: brew install swiftlint openspec
+      - name: swift format
+        run: swift format lint --recursive --strict --configuration .swift-format Packages scripts $(ls -d App Widgets ShareExtension 2>/dev/null)
+      - name: SwiftLint
+        run: swiftlint lint --strict --reporter github-actions-logging
+      - name: Architecture rules
+        run: swift scripts/check-architecture.swift
+      - name: Plugin permissions ↔ Info.plist
+        run: swift scripts/check-plugin-permissions.swift
+      - name: OpenSpec validate
+        if: hashFiles('openspec/**') != ''
+        run: openspec validate --strict
+      - name: Spec coverage (every scenario has a tagged test)
+        run: swift scripts/check-spec-coverage.swift
+
+  package-tests:
+    name: Package tests + coverage
+    runs-on: macos-26
+    steps:
+      - uses: actions/checkout@v4
+      - uses: maxim-lobanov/setup-xcode@v1
+        with: { xcode-version: "${{ env.XCODE_VERSION }}" }
+      - name: IBuddyKit tests + coverage gate (≥80% core)
+        run: scripts/check-coverage.sh 80
+      - name: IBuddyPlugins tests
+        if: hashFiles('Packages/IBuddyPlugins/Package.swift') != ''
+        run: scripts/swift-test.sh Packages/IBuddyPlugins
+
+  docs:
+    name: DocC (warnings as errors)
+    runs-on: macos-26
+    steps:
+      - uses: actions/checkout@v4
+      - uses: maxim-lobanov/setup-xcode@v1
+        with: { xcode-version: "${{ env.XCODE_VERSION }}" }
+      - name: Build documentation
+        working-directory: Packages/IBuddyKit
+        run: |
+          for scheme in IBuddyPluginSDK IBuddyCore IBuddyDesignSystem; do
+            xcodebuild docbuild -scheme "$scheme" -destination 'generic/platform=iOS' \
+              -derivedDataPath ../../.docc-build OTHER_DOCC_FLAGS="--warnings-as-errors"
+          done
+
+  app:
+    name: App build + snapshot/UI tests
+    if: hashFiles('IBuddy.xcodeproj/project.pbxproj') != ''
+    runs-on: macos-26
+    steps:
+      - uses: actions/checkout@v4
+      - uses: maxim-lobanov/setup-xcode@v1
+        with: { xcode-version: "${{ env.XCODE_VERSION }}" }
+      - name: Build (no signing)
+        run: |
+          xcodebuild build -project IBuddy.xcodeproj -scheme IBuddy \
+            -destination 'generic/platform=iOS Simulator' CODE_SIGNING_ALLOWED=NO
+      - name: Test (snapshots, UI, accessibility audit)
+        run: |
+          xcodebuild test -project IBuddy.xcodeproj -scheme IBuddy \
+            -destination 'platform=iOS Simulator,name=iPhone 17 Pro' CODE_SIGNING_ALLOWED=NO
