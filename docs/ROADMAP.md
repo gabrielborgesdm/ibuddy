@@ -1,0 +1,35 @@
+# Roadmap
+
+Capabilities are added a little at a time. Each milestone:
+- is a **small set of OpenSpec changes** (usually 1 to 4), each of which can be merged on its own;
+- ships as a **TestFlight build**;
+- ends with a **demo phrase** that works in the app **and** from the Action Button or Siri;
+- adds an **eval scenario** for that phrase;
+- is built **test-first from its spec scenarios** and meets the **Definition of Done** ([CONTRIBUTING.md](../CONTRIBUTING.md)).
+
+OpenSpec proposals are written **only for the next milestone**, so they reflect what the previous one taught us.
+
+| Milestone | OpenSpec changes | Demo phrase / what it unlocks | North star | Depends on | Status |
+|---|---|---|---|---|---|
+| **M0: Foundation** | `add-project-foundation` | On-device chat, Reminders plugin, confirmations, Action Button/Siri, design system, project and attachment data model. *"Remind me to buy milk"* | n/a | n/a | 🚧 |
+| **M1: Cloud models** | `add-openai-compatible-provider`, `add-anthropic-provider` (BYOK keys, provider picker, `vision` flag) | The same requests through GPT or Claude, with better tool use. Ollama and LM Studio through the OpenAI-compatible provider | supports all | M0 | |
+| **M2: Calendar + memory** | `add-calendar-plugin`, `extend-user-memory` | *"Add dentist Friday 3pm to my calendar and remind me the day before"*; *"remember I live in Lisbon"* | #2 (part) | M0 | |
+| **M3: Auto routing** | `add-model-routing-auto` (+ fallback, better context budget) | Simple or private requests stay on-device; complex ones go to the cloud; works offline | supports all | M1 | |
+| **M4: Images + files in chat** | `add-chat-attachments`, `add-share-extension`, `extend-ask-intent-file-input` | *"What's in this screenshot?"*, *"summarize this PDF"*, Share → IBuddy, "Ask about this screenshot" from the Action Button | #5 (part) | M1 | |
+| **M5: Knowledge plugin (general RAG)** | `add-file-access`, `add-knowledge-plugin`, `add-files-and-folder-sources`, `extend-ingestor-large-files` | *"Compare these 3 PDFs"*; add a folder: *"what do my documents say about my lease renewal?"* | **#5** done | M0 (M4 for the composer) | |
+| **M6: Projects** | `add-projects`, `extend-knowledge-project-scope`, `add-project-entity` | *"In my Japan Trip project, what's still left to book?"* | **#6** done | M5 | |
+| **M7: Obsidian, read** | `add-obsidian-plugin` (pick the vault, `list/search/read_note`) | *"Look in my Obsidian notes, when am I traveling back?"* (text search) | #1 (part) | M0 + `add-file-access` | |
+| **M8: Obsidian, RAG + write** | `extend-obsidian-knowledge-and-write` | Search by meaning across the vault; *"add 'book hotel' to my Lisbon trip note"*; the vault in a project | **#1** done | M5, M7 (M6) | |
+| **M9: Web + music** | `add-capability-backends`, `add-web-search-capability`, `add-music-capability` (MusicKit) | *"Play that famous song from GTA VI"*, even from Siri | **#3** done | M1, M3 | |
+| **M10: Location + places** | `add-location-context`, `add-places-capability` (MapKit, then Google Places) | *"Top-rated restaurants near me"*, with a map card | **#4** done | M1, M9 | |
+| **M11: Email** | `add-accounts`, `add-mail-imap`, `add-mail-send` | *"Anything from the airline in my email?"* → *"reply that I'll be late"* | **#2** done | M1, M2 (M5) | |
+| **M12: Remote plugins** | `add-mcp-remote-plugins` (+ OAuth) | Connect any MCP server without an app release | extends all | M11 | |
+| **M13: Polish + reach** | `add-voice-quick-ask`, `add-spotify-backend`, `add-shortcuts-bridge`, `add-proxy-provider`, `polish-onboarding-and-brand`, App Store readiness | Voice-first Quick Ask, Spotify, Shortcuts as tools, no-key mode through the proxy, App Store submission | extends all | the milestones before it | |
+
+## Why this order
+
+- The Knowledge plugin (M5) is built as a **general** plugin **before** Obsidian or Projects use it, so its API isn't shaped around one source.
+- If you want Obsidian sooner, M7 only needs M0 plus the small `add-file-access` change, so it can run alongside M1 to M6.
+- M4 comes before M5 because attachments are the main way files get in. M5 then switches large files from inline to indexed.
+- M9 needs cloud models (M1) for fresh world knowledge, and it introduces the capability-backend mechanism that M10 reuses.
+- Email (M11) comes late because it's the riskiest for security. It should land once confirmations and routing have matured.

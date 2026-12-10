@@ -1,0 +1,18 @@
+# Architecture Decision Records
+
+We record significant decisions as [MADR](https://adr.github.io/madr/) files: `NNNN-title.md`, numbered and never reused. To supersede a decision, add a new ADR and mark the old one `Superseded by NNNN`.
+
+| # | Decision | Status |
+|---|---|---|
+| [0001](0001-record-architecture-decisions.md) | Record architecture decisions | Accepted |
+| [0002](0002-native-swift-swiftui.md) | Native Swift + SwiftUI, iOS 26+ | Accepted |
+| [0003](0003-plain-xcode-project-local-packages.md) | Plain Xcode project, logic in local packages, xcconfig signing | Accepted |
+| [0004](0004-openspec-and-tdd.md) | OpenSpec + scenario-driven TDD | Accepted |
+| [0005](0005-byok-proxy-later.md) | Bring your own keys now, self-hostable proxy later | Accepted |
+| [0006](0006-dependency-policy.md) | Dependency policy | Accepted |
+| [0007](0007-plugins-compiled-in-plus-mcp.md) | Plugins: compiled-in native + remote MCP | Accepted |
+| [0008](0008-email-over-imap.md) | Email over IMAP with app-specific passwords | Accepted |
+| [0009](0009-knowledge-as-plugin.md) | RAG is a general Knowledge plugin | Accepted |
+| [0010](0010-projects-in-core.md) | Projects are core | Accepted |
+| [0011](0011-distribution-xcode-testflight-first.md) | Xcode + TestFlight before the App Store | Accepted |
+| [0012](0012-process-boundaries.md) | Process and data boundaries | Accepted |
