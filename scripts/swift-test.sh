@@ -20,4 +20,5 @@ if [[ "$(xcode-select -p 2>/dev/null)" == *CommandLineTools* ]]; then
          -Xlinker -rpath -Xlinker "$DEV/usr/lib")
 fi
 
-exec swift test --package-path "$PACKAGE" "${EXTRA[@]}" "$@"
+# ${EXTRA[@]+…} keeps bash 3.2 (macOS default) happy with an empty array under `set -u`.
+exec swift test --package-path "$PACKAGE" ${EXTRA[@]+"${EXTRA[@]}"} "$@"
