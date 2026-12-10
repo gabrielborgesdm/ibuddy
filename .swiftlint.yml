@@ -1,0 +1,93 @@
+# SwiftLint covers the rules that need judgment. Formatting belongs to `swift format` (.swift-format).
+# Rationale for each rule: docs/CODE_STANDARDS.md
+
+included:
+  - App
+  - Widgets
+  - ShareExtension
+  - Packages/IBuddyKit/Sources
+  - Packages/IBuddyKit/Tests
+  - Packages/IBuddyPlugins/Sources
+  - Packages/IBuddyPlugins/Tests
+  - scripts
+
+excluded:
+  - "**/.build"
+  - "**/DerivedData"
+
+disabled_rules:
+  - trailing_comma          # swift-format owns this
+  - opening_brace           # swift-format owns this
+  - line_length             # swift-format owns this (120)
+  - todo                    # allowed, but must reference an issue (see custom rule)
+
+opt_in_rules:
+  - force_unwrapping
+  - implicitly_unwrapped_optional
+  - empty_count
+  - first_where
+  - contains_over_first_not_nil
+  - sorted_first_last
+  - fatal_error_message
+  - discouraged_optional_boolean
+  - private_swiftui_state
+  - unowned_variable_capture
+  - weak_delegate
+  - redundant_type_annotation
+  - prefer_self_in_static_references
+  - toggle_bool
+  - unused_parameter
+
+force_cast: error
+force_try: error
+force_unwrapping: error
+
+function_body_length:
+  warning: 50
+  error: 80
+type_body_length:
+  warning: 250
+  error: 400
+file_length:
+  warning: 400
+  error: 600
+cyclomatic_complexity:
+  warning: 10
+  error: 15
+nesting:
+  type_level: 2
+identifier_name:
+  min_length: 2
+  excluded: [id, x, y, i, to, at, by, of, on]
+
+custom_rules:
+  no_print:
+    name: "No print"
+    regex: '(^|\s)(print|debugPrint|dump)\('
+    message: "Use os.Logger (see docs/CODE_STANDARDS.md#logging)."
+    severity: error
+    excluded: "scripts/"
+  no_shared_urlsession:
+    name: "No URLSession.shared"
+    regex: 'URLSession\.shared'
+    message: "Inject HTTPClient instead (testable, redacting)."
+    severity: error
+    excluded: "Packages/IBuddyKit/Sources/IBuddyServices/HTTP/"
+  no_standard_userdefaults:
+    name: "No UserDefaults.standard"
+    regex: 'UserDefaults\.standard'
+    message: "Use UserPreferences (App Group backed)."
+    severity: error
+    excluded: "Packages/IBuddyKit/Sources/IBuddyServices/Preferences/"
+  no_unchecked_sendable_without_reason:
+    name: "@unchecked Sendable needs a justification"
+    regex: '@unchecked Sendable(?!.*// SAFETY:)'
+    message: "Add a `// SAFETY:` comment explaining why this is safe."
+    severity: error
+  todo_with_issue:
+    name: "TODO must reference an issue"
+    regex: '(TODO|FIXME)(?!\(#\d+\))'
+    message: "Write TODO(#123): … so it is tracked."
+    severity: warning
+
+reporter: "xcode"
