@@ -1,21 +1,28 @@
-#!/usr/bin/env swift
 // TDD traceability: every OpenSpec scenario must have at least one test tagged with its identifier.
 //
 //   Spec:  openspec/specs/<capability>/spec.md  →  "#### Scenario: Untrusted content forces confirmation"
 //   Test:  @Test(.spec("confirmations/untrusted-content-forces-confirmation"))
 //
-// Scenarios are read from the archived specs (openspec/specs) and from active changes
-// (openspec/changes/<id>/specs/<capability>/spec.md, excluding changes/archive). Scenarios under
-// "## REMOVED Requirements" in a change are skipped.
+// What is enforced (exit 1 when a scenario has no tagged test):
+//   - archived specs (openspec/specs) — always;
+//   - an active change (openspec/changes/<id>, not archive/) once every task in its tasks.md is checked;
+//   - any change named with --change <id> (used by the change's Definition of Done).
+// Other active changes are in progress: they are only reported (e.g. "12/111 covered"), so proposal-only
+// PRs and partially applied branches don't fail CI. Scenarios under "## REMOVED Requirements" are skipped.
 //
 // The slug rule matches `SpecTrait.slug(fromTitle:)` in IBuddyTestSupport.
 //
-// Usage: swift scripts/check-spec-coverage.swift [--strict-orphans]   (exit 1 when scenarios are uncovered)
+// Usage: swift scripts/check-spec-coverage.swift [--change <id>]... [--strict-orphans]
 
 import Foundation
 
 let fileManager = FileManager.default
-let strictOrphans = CommandLine.arguments.contains("--strict-orphans")
+let arguments = CommandLine.arguments
+let strictOrphans = arguments.contains("--strict-orphans")
+let forcedChanges: Set<String> = Set(
+    arguments.indices.compactMap { index in
+        arguments[index] == "--change" && index + 1 < arguments.count ? arguments[index + 1] : nil
+    })
 
 func slug(_ title: String) -> String {
     var out = ""
@@ -57,17 +64,42 @@ func scenarios(inSpec path: String) -> [String: String] {
     return result
 }
 
+/// A change is finished when its tasks.md has at least one task and none left unchecked.
+func isFinished(change: String) -> Bool {
+    guard let text = try? String(contentsOfFile: "openspec/changes/\(change)/tasks.md", encoding: .utf8) else {
+        return false
+    }
+    let boxes = text.components(separatedBy: .newlines)
+        .map { $0.trimmingCharacters(in: .whitespaces) }
+        .filter { $0.hasPrefix("- [") }
+    let done = boxes.filter { $0.range(of: #"^- \[\s*[xX]\s*\]"#, options: .regularExpression) != nil }
+    return !boxes.isEmpty && boxes.count == done.count
+}
+
 var required: [String: String] = [:]
+var inProgress: [String: [String: String]] = [:]
 for spec in files(under: "openspec/specs", named: "spec.md") {
     required.merge(scenarios(inSpec: spec)) { current, _ in current }
 }
 for spec in files(under: "openspec/changes", named: "spec.md", skipping: ["archive/"]) {
-    required.merge(scenarios(inSpec: spec)) { current, _ in current }
+    let change = spec.dropFirst("openspec/changes/".count).split(separator: "/").first.map(String.init) ?? ""
+    if forcedChanges.contains(change) || isFinished(change: change) {
+        required.merge(scenarios(inSpec: spec)) { current, _ in current }
+    } else {
+        inProgress[change, default: [:]].merge(scenarios(inSpec: spec)) { current, _ in current }
+    }
+}
+let unknownChanges = forcedChanges.filter { !fileManager.fileExists(atPath: "openspec/changes/\($0)") }
+if !unknownChanges.isEmpty {
+    print("✘ spec-coverage: unknown change(s): \(unknownChanges.sorted().joined(separator: ", "))")
+    exit(1)
 }
 
 let tagPattern = try NSRegularExpression(pattern: #"\.spec\(\s*"([^"]+)"\s*\)"#)
 var tagged: Set<String> = []
-let testRoots = ["Packages/IBuddyKit/Tests", "Packages/IBuddyPlugins/Tests", "AppTests", "AppUITests"]
+let testRoots = [
+    "Packages/IBuddyKit/Tests", "Packages/IBuddyPlugins/Tests", "IBuddyAppTests", "IBuddyUITests", "Evals",
+]
 for root in testRoots {
     for file in files(under: root, named: ".swift") {
         guard let text = try? String(contentsOfFile: file, encoding: .utf8) else { continue }
@@ -79,10 +111,18 @@ for root in testRoots {
 }
 
 let missing = required.keys.filter { !tagged.contains($0) }.sorted()
-let orphans = tagged.subtracting(required.keys).sorted()
+let allKnown = inProgress.values.reduce(into: Set(required.keys)) { $0.formUnion($1.keys) }
+let orphans = tagged.subtracting(allKnown).sorted()
+
+for (change, ids) in inProgress.sorted(by: { $0.key < $1.key }) {
+    let covered = ids.keys.filter(tagged.contains).count
+    print(
+        "… spec-coverage: change '\(change)' in progress: \(covered)/\(ids.count) scenario(s) tagged (enforced when finished)"
+    )
+}
 
 if required.isEmpty {
-    print("✔ spec-coverage: no scenarios yet (openspec/ is empty or missing)")
+    print("✔ spec-coverage: no enforced scenarios yet")
 } else if missing.isEmpty {
     print("✔ spec-coverage: all \(required.count) scenario(s) have a tagged test")
 } else {

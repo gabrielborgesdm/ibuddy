@@ -1,4 +1,3 @@
-#!/usr/bin/env swift
 // Usage strings have to exist when the app is built, but plugins declare their needs in Swift. This
 // script checks that every permission a plugin manifest declares has a matching key in App/Info.plist.
 //

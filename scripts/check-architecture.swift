@@ -1,4 +1,3 @@
-#!/usr/bin/env swift
 // Enforces the layer and import rules from AGENTS.md / docs/ARCHITECTURE.md.
 //
 // SwiftPM target dependencies already turn most violations into compile errors. This script also
