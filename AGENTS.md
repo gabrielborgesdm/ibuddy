@@ -17,7 +17,7 @@ swift format lint --recursive --strict .                       # formatting chec
 swift format --in-place --recursive Packages App               # format
 swiftlint lint --strict                                        # lint rules
 swift scripts/check-architecture.swift                         # layer/import rules
-swift scripts/check-spec-coverage.swift                        # every spec scenario has a tagged test
+swift scripts/check-spec-coverage.swift [--change <id>]       # every scenario has a tagged test
 swift scripts/check-plugin-permissions.swift                   # plugin permissions ↔ Info.plist
 scripts/check-coverage.sh                                      # ≥80% on core modules
 openspec list && openspec validate --all --strict                    # specs and changes

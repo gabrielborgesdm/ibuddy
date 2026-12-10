@@ -14,7 +14,8 @@ context: |
   each run of non-alphanumerics replaced by "-". scripts/check-spec-coverage.swift fails CI on untagged scenarios.
   Security invariants: tools declare effect (.read/.write/.externalSend/.destructive) and trust
   (.trusted/.untrusted); side-effecting tools always go through ConfirmationPresenter; after untrusted content
-  enters a turn, .externalSend/.destructive always confirm; data with cloudAllowed=false never reaches a cloud
+  enters a turn, every side-effecting tool confirms even if always-allowed (.externalSend/.destructive can never be
+  always-allowed); data with cloudAllowed=false never reaches a cloud
   provider (strictest of plugin/project/source/result wins); secrets only in Keychain, never logged.
   Plugins are compiled in (App Store 2.5.2 forbids downloaded code) or remote MCP servers.
   New dependencies require an ADR (docs/decisions/0006-dependency-policy.md).

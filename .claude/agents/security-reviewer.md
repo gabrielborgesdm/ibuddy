@@ -13,7 +13,8 @@ Check:
    - `search_knowledge`-style results inherit trust and `cloudAllowed` from their sources.
 2. **Consent:**
    - `.write`, `.externalSend` and `.destructive` tools always go through `ConfirmationPresenter`, in the app **and** in intents;
-   - once untrusted content is in the turn, "always allow" can't skip confirmation for `.externalSend` or `.destructive` tools.
+   - once untrusted content is in the turn, "always allow" can't skip confirmation for **any** side-effecting tool;
+   - `.externalSend` and `.destructive` tools never offer "always allow".
 3. **Data policy:**
    - every path to a cloud provider (chat, embeddings, attachments, tool results) respects `cloudAllowed`, and the strictest level wins;
    - there is a test for the denied case.

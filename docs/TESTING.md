@@ -60,7 +60,7 @@ This module ships test doubles and contracts, so tests never touch real models, 
 | Gate | Command | Fails when |
 |---|---|---|
 | Tests | `scripts/swift-test.sh` (each package), `xcodebuild test` | any test fails |
-| Spec coverage | `swift scripts/check-spec-coverage.swift` | a scenario has no tagged test |
+| Spec coverage | `swift scripts/check-spec-coverage.swift` | a scenario in an archived spec, or in a change whose tasks are all checked, has no tagged test. Changes still in progress are reported (`12/111 tagged`) but don't fail, so proposal PRs and partly applied branches stay green |
 | Coverage | `scripts/check-coverage.sh 80` | line coverage across Core, PluginSDK, Agent and Services is below 80% |
 | Architecture | `swift scripts/check-architecture.swift` | a layer imports something it must not |
 

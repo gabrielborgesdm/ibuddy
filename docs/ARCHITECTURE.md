@@ -186,7 +186,7 @@ Each project is exposed to Siri and Shortcuts as a `ProjectEntity`.
 
 See [SECURITY_MODEL.md](SECURITY_MODEL.md). In summary:
 - untrusted output is wrapped as data;
-- once untrusted content is in a turn, `.externalSend` and `.destructive` tools always ask for confirmation;
+- once untrusted content is in a turn, every side-effecting tool asks for confirmation, even if always-allowed. `.externalSend` and `.destructive` tools can never be always-allowed;
 - secrets stay in the Keychain;
 - nothing is logged in plain text;
 - there is no telemetry.

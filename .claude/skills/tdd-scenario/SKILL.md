@@ -28,7 +28,7 @@ You implement behavior **only** by making a failing, scenario-tagged test pass. 
 6. **Tick** the matching task in `tasks.md`.
 
 ## After all scenarios
-- `swift scripts/check-spec-coverage.swift`: every scenario is covered.
+- `swift scripts/check-spec-coverage.swift --change <id>`: every scenario of the change is covered.
 - `swift scripts/check-architecture.swift`, `swiftlint lint --strict`, `swift format lint --recursive --strict .`
 - `scripts/check-coverage.sh`: at least 80% on core modules.
 - Report which scenarios were covered and which commands you ran, with their results. If something fails, say so and show the output.

@@ -29,7 +29,7 @@ explore → propose → review → apply (TDD) → review agents → archive →
 ## Definition of Done
 
 - [ ] Spec deltas are written and `openspec validate --all --strict` passes
-- [ ] Every scenario has a tagged test, and `swift scripts/check-spec-coverage.swift` passes
+- [ ] Every scenario has a tagged test, and `swift scripts/check-spec-coverage.swift --change <id>` passes
 - [ ] Tests pass and core-module coverage is at least 80%
 - [ ] `swift format lint`, `swiftlint --strict` and `swift scripts/check-architecture.swift` are clean
 - [ ] Public API has DocC comments, and the DocC build has no warnings

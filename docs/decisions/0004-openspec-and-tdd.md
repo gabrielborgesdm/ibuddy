@@ -10,7 +10,7 @@ The project will grow through many small capabilities, written by humans and AI 
 - Every change starts as an **OpenSpec** change (proposal, design, tasks and spec deltas). Proposals are reviewed before any code is written.
 - **TDD from scenarios:**
   - every `#### Scenario:` gets a failing test, tagged `@Test(.spec("<capability>/<slug>"))`, before the code that makes it pass;
-  - `scripts/check-spec-coverage.swift` fails CI when a scenario has no tagged test.
+  - `scripts/check-spec-coverage.swift` fails CI when a scenario has no tagged test. This applies to archived specs and to finished changes (all tasks checked). Changes in progress are reported, and `--change <id>` enforces one explicitly in that change's Definition of Done.
 - Coverage gate: at least 80% on Core, PluginSDK, Agent and Services. Contract suites run for every implementation of a port.
 
 ## Consequences

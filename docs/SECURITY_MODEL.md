@@ -12,7 +12,7 @@ IBuddy reads personal data and lets a language model call tools that change thin
 
 | Threat | Mitigation | Where |
 |---|---|---|
-| **Prompt injection** through email, web pages, shared notes or MCP results | Tools declare `trust`. `.untrusted` output is wrapped and labeled as data in the prompt. Once untrusted content enters a turn, `.externalSend` and `.destructive` tools **always** require confirmation, and "always allow" is ignored | Agent: `ConfirmationPresenter` (spec `confirmations`, `security`) |
+| **Prompt injection** through email, web pages, shared notes or MCP results | Tools declare `trust`. `.untrusted` output is wrapped and labeled as data in the prompt. Once untrusted content enters a turn, **every** side-effecting tool (`.write`, `.externalSend`, `.destructive`) requires confirmation for the rest of the turn, even if it was always-allowed. `.externalSend` and `.destructive` tools can never be always-allowed | Agent: `ConfirmationPresenter` (spec `confirmations`, `security`) |
 | Actions without consent | Every tool with an effect of `.write`, `.externalSend` or `.destructive` goes through `ConfirmationPresenter`: a sheet in the app, `requestConfirmation` in intents | Agent |
 | Private data reaching the cloud | `cloudAllowed` can be set on a plugin, project, knowledge source or tool result. **The strictest one wins.** The router is forced to use on-device, or refuses | Agent: `ModelRoutingPolicy` |
 | Leaked secrets | Secrets live only in the Keychain access group, in a namespace per plugin. `HTTPClient` redacts auth headers. Secrets are never logged. No telemetry | Services |
