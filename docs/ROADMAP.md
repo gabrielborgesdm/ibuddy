@@ -11,7 +11,7 @@ OpenSpec proposals are written **only for the next milestone**, so they reflect 
 
 | Milestone | OpenSpec changes | Demo phrase / what it unlocks | North star | Depends on | Status |
 |---|---|---|---|---|---|
-| **M0: Foundation** | `add-project-foundation` | On-device chat, Reminders plugin, confirmations, Action Button/Siri, design system, project and attachment data model. *"Remind me to buy milk"* | n/a | n/a | 🚧 |
+| **M0: Foundation** | `add-project-foundation` | On-device chat, Reminders plugin, confirmations, Action Button/Siri, design system, project and attachment data model. *"Remind me to buy milk"* | n/a | n/a | ✅ (code complete; device checks 11.3 and 11.4 pending) |
 | **M1: Cloud models** | `add-openai-compatible-provider`, `add-anthropic-provider` (BYOK keys, provider picker, `vision` flag) | The same requests through GPT or Claude, with better tool use. Ollama and LM Studio through the OpenAI-compatible provider | supports all | M0 | |
 | **M2: Calendar + memory** | `add-calendar-plugin`, `extend-user-memory` | *"Add dentist Friday 3pm to my calendar and remind me the day before"*; *"remember I live in Lisbon"* | #2 (part) | M0 | |
 | **M3: Auto routing** | `add-model-routing-auto` (+ fallback, better context budget) | Simple or private requests stay on-device; complex ones go to the cloud; works offline | supports all | M1 | |

@@ -1,0 +1,93 @@
+import Foundation
+import IBuddyCore
+import IBuddyPluginSDK
+import IBuddyProviders
+import Testing
+
+@testable import IBuddyEvalsCore
+
+@Suite("Eval runner")
+struct EvalRunnerTests {
+    private func run(_ scenario: Scenario, responses: [MockResponse]) async -> EvalOutcome {
+        await EvalRunner(provider: MockProvider(responses: responses)).run(scenario)
+    }
+
+    private let addMilk = Scenario(
+        name: "milk", prompt: "remind me to buy milk",
+        expectations: Expectations(tools: ["add_reminder"], confirmations: 1, answerContains: ["milk"]))
+
+    @Test("a turn that does what the scenario expects passes, and the report says what happened")
+    func passingTurn() async {
+        let outcome = await run(
+            addMilk,
+            responses: [
+                .toolCall(name: "add_reminder", arguments: .object(["title": .string("Buy milk")])),
+                .text("Done, I added Buy milk."),
+            ])
+
+        #expect(outcome.passed, "\(outcome.failures)")
+        #expect(outcome.toolsCalled == ["add_reminder"])
+        #expect(outcome.confirmations == 1, "The write tool asked first")
+        #expect(outcome.answer == "Done, I added Buy milk.")
+    }
+
+    @Test("each unmet expectation is a failure with a reason")
+    func failingTurn() async {
+        let outcome = await run(addMilk, responses: [.text("Sure thing.")])
+
+        #expect(!outcome.passed)
+        #expect(outcome.failures.count == 3, "Tools, confirmations and the missing word: \(outcome.failures)")
+        #expect(outcome.failures.contains { $0.contains("add_reminder") })
+    }
+
+    @Test("a provider that fails makes the scenario fail instead of stopping the run")
+    func providerFailure() async {
+        let outcome = await run(addMilk, responses: [.failure(.network)])
+
+        #expect(!outcome.passed)
+        #expect(outcome.error != nil)
+    }
+
+    @Test("an unavailable provider is reported as the reason")
+    func unavailableProvider() async {
+        let provider = MockProvider(availability: .unavailable(.turnedOffByUser))
+        let outcome = await EvalRunner(provider: provider).run(addMilk)
+
+        #expect(!outcome.passed)
+        #expect(outcome.error?.contains(UnavailableReason.turnedOffByUser.userMessage) == true)
+    }
+
+    @Test("the model sees reminders that exist, so a question can be answered from them")
+    func seededReminders() async throws {
+        let provider = MockProvider(responses: [
+            .toolCall(name: "list_reminders", arguments: .object([:])), .text("You have Call mum."),
+        ])
+        let scenario = Scenario(
+            name: "list", prompt: "what's on my reminders?",
+            expectations: Expectations(tools: ["list_reminders"], confirmations: 0))
+
+        let outcome = await EvalRunner(provider: provider).run(scenario)
+
+        #expect(outcome.passed, "\(outcome.failures)")
+        let seen = try #require(provider.requests.last?.messages.compactMap(\.toolResult).first)
+        #expect(seen.content.contains("Call mum"), "The seeded reminders are what the tool returns")
+    }
+
+    @Test("the report lists every scenario with its result")
+    func report() async {
+        let passed = await run(
+            addMilk,
+            responses: [
+                .toolCall(name: "add_reminder", arguments: .object(["title": .string("milk")])), .text("milk added"),
+            ])
+        let failed = await run(addMilk, responses: [.text("no")])
+
+        let text = EvalReport(provider: "mock", date: Date(timeIntervalSince1970: 0), outcomes: [passed, failed])
+            .markdown
+
+        #expect(text.contains("1 of 2"))
+        #expect(text.contains("✅ milk"))
+        #expect(text.contains("❌ milk"))
+        #expect(text.contains("add_reminder"), "Failures say what was expected")
+    }
+}

@@ -16,3 +16,4 @@ We record significant decisions as [MADR](https://adr.github.io/madr/) files: `N
 | [0010](0010-projects-in-core.md) | Projects are core | Accepted |
 | [0011](0011-distribution-xcode-testflight-first.md) | Xcode + TestFlight before the App Store | Accepted |
 | [0012](0012-process-boundaries.md) | Process and data boundaries | Accepted |
+| [0013](0013-m0-implementation-decisions.md) | Decisions made while building M0 | Accepted |

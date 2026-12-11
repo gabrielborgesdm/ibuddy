@@ -73,7 +73,12 @@ scripts/swift-test.sh                                 # IBuddyKit (works with Xc
 scripts/swift-test.sh Packages/IBuddyPlugins          # plugins
 scripts/swift-test.sh Packages/IBuddyKit --filter Orchestrator
 xcodebuild -project IBuddy.xcodeproj -scheme IBuddy \
-  -destination 'platform=iOS Simulator,name=iPhone 17 Pro' test
+  -destination 'platform=iOS Simulator,name=iPhone 17 Pro' \
+  CODE_SIGN_IDENTITY=- CODE_SIGNING_ALLOWED=YES CODE_SIGN_STYLE=Manual DEVELOPMENT_TEAM= test
 ```
+
+> iOS snapshots are named with an `-ios` suffix, so they sit beside the macOS ones. Record them on the pinned simulator (iPhone 17 Pro) after reviewing the images.
+
+> Sign ad hoc as above rather than turning signing off. The Keychain test needs the entitlements that only a signed build carries.
 
 > `scripts/swift-test.sh` exists because `IBuddyTestSupport` is a library that imports Swift Testing. Xcode's toolchain supports this out of the box, but Command Line Tools need extra framework search paths. The script adds them when it detects Command Line Tools.

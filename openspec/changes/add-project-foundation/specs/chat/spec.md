@@ -47,6 +47,10 @@ A new conversation SHALL be titled from its first user message. The user MAY ren
 - **WHEN** the user starts a conversation with "remind me to buy milk tomorrow"
 - **THEN** the conversation gets a short title derived from that message
 
+#### Scenario: Rename a conversation
+- **WHEN** the user renames a conversation to "Groceries"
+- **THEN** history shows "Groceries" as its title, including after the app is relaunched
+
 ### Requirement: Assistant answers render markdown
 Assistant messages SHALL render markdown, including paragraphs, emphasis, lists, links, block quotes and code blocks, both while streaming and after.
 

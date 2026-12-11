@@ -40,7 +40,8 @@ Packages/IBuddyPlugins/* ──► IBuddyPluginSDK only
 
 - **App Group** container: the SwiftData store, attachment copies, and plugin storage (including the Knowledge indexes). **Keychain access group**: secrets. The app, Widgets and ShareExtension can all reach both.
 - **`AskIBuddyIntent` lives only in the app target**, so it runs in the app's process (launched in the background). Extensions never run the model, because of their memory limits. `OpenQuickAskIntent` is shared with the Widgets target for the Control Center / Action Button control.
-- **Intent time budget.** If a run passes its soft deadline, the intent returns a partial answer plus "continue in IBuddy". The run resumes when the app opens, or the result arrives as a local notification.
+- **Intent time budget.** If a run passes its soft deadline (20 s), the intent returns a partial answer plus "continue in IBuddy". `HandoffCoordinator` then carries the turn on in the app under a background-task assertion. The result arrives as a local notification, and so does a confirmation the turn is waiting for. If the system takes the time back, the turn stops where it is, and opening the conversation offers "Continue", which resumes without repeating completed tools. Time spent waiting for the user never counts toward the budget.
+- **Permissions from an intent** are requested in place, with a 10 s wait. If the prompt can't be shown or isn't answered, the intent offers "Continue in IBuddy" with the link `ibuddy://conversation/<id>?access=<permission>`. The app then asks for the permission and answers the original message again.
 - **Audio from intents** goes through `AudioPlaybackIntent`, and the app has the audio background mode.
 - **Location from Siri** uses "when in use" authorization together with `CLServiceSession`.
 - **Share Extension** only copies items into the App Group inbox, then hands off to the app.
@@ -71,21 +72,23 @@ The future self-hostable proxy is just another provider.
 ### 3.2 Plugins
 
 There are three kinds, all behind one interface:
-- **Native plugins** are compiled into the app and registered in `App/PluginCatalog.swift`. App Store rule 2.5.2 forbids downloading code, so there is no other way to ship them.
+- **Native plugins** are compiled into the app and registered in `App/AppEnvironment.swift`, the composition root. App Store rule 2.5.2 forbids downloading code, so there is no other way to ship them.
 - **Remote plugins** are MCP servers. The `MCPPlugin` adapter wraps each configured server.
 - The **Shortcuts bridge** (later) runs the user's Shortcuts.
 
 ```swift
+// SDK 0.1.0. `backgroundWork()` is not part of 0.1.0: it arrives with Knowledge indexing (M5),
+// as an additive method with a default implementation.
 protocol IBuddyPlugin: Sendable {
     static var manifest: PluginManifest { get } // id, name, version, sdkVersion, summary, category,
                                                 // routingHints, permissions, provides, requires,
                                                 // dataPolicy (cloudAllowed)
-    init(context: PluginContext)
+    init(context: any PluginContext)
     func tools() async -> [any AssistantTool]
-    func contextProviders() -> [any ContextProvider]   // optional
-    func renderers() -> [any ResultRenderer]           // optional, SwiftUI cards
-    func settings() -> PluginSettings?                 // optional
-    func backgroundWork() -> [BackgroundJob]           // optional
+    func contextProviders() -> [any ContextProvider]   // default: none
+    func renderers() -> [any ResultRenderer]           // default: none (SwiftUI cards)
+    func settings() -> PluginSettings?                 // default: nil
+    func service(for key: ServiceKey) -> (any PluginService)?  // default: nil
 }
 
 protocol AssistantTool: Sendable {
@@ -94,16 +97,35 @@ protocol AssistantTool: Sendable {
     var parameters: JSONSchema { get }
     var effect: ToolEffect { get }   // .read | .write | .externalSend | .destructive
     var trust: OutputTrust { get }   // .trusted | .untrusted
-    func run(_ args: JSONValue, _ context: ToolContext) async throws -> ToolOutput
+    func confirmationSummary(for arguments: JSONValue, context: ToolContext) -> String?  // default: nil
+    func run(_ arguments: JSONValue, _ context: ToolContext) async throws -> ToolOutput
 }
 
 struct ToolOutput {
     var forModel: JSONValue
     var attachments: [Attachment]  // UI cards, citations
-    var trust: OutputTrust?        // per-result override (e.g. search_knowledge inherits from its sources)
-    var cloudAllowed: Bool?
+    var actions: [ToolAction]      // buttons, such as .openSettings
+    var isError: Bool
+    var trust: OutputTrust?        // per-result claim; can only make the result stricter
+    var cloudAllowed: Bool?        // per-result policy; false restricts the result to on-device models
+}
+
+protocol PluginContext: Sendable {
+    var pluginID: String { get }
+    var storage: any PluginStorage { get }         // namespaced per plugin
+    var secrets: any SecretStore { get }           // Keychain, namespaced per plugin
+    var permissions: any PermissionsBroker { get }
+    var http: any HTTPClient { get }
+    var logger: Logger { get }
+    func service<Service: PluginService>(_ service: Service.Type) -> Service?
 }
 ```
+
+**Tool identity.** A tool has a permanent `ToolID` (`<pluginId>.<toolName>`), used for preferences, routing history and logs. The name the model sees is the plain tool name, and it is qualified as `<pluginId>_<tool>` only when two enabled plugins declare the same name.
+
+**Ports live below their implementers.** The SDK declares `PluginStorage`, `SecretStore`, `PermissionsBroker` and `HTTPClient`, and Core declares `ConfirmationPresenter`, so the Agent and plugins depend on protocols only. Services and the App implement them.
+
+**Versioning.** `SemanticVersion.sdk` is `0.1.0`. A plugin loads only when it targets the same major version, and while the major version is 0 the same minor version too.
 
 ### 3.3 Capabilities with backends the user can swap
 
@@ -181,6 +203,19 @@ Each project is exposed to Siri and Shortcuts as a `ProjectEntity`.
 6. **Loop:** stream, call tools, feed results back, up to a step limit, with cancellation.
 7. **Confirm** `.write`, `.externalSend` and `.destructive` tools through `ConfirmationPresenter`. In the app it's a sheet; in intents it's `requestConfirmation`.
 8. **Render** result attachments with the plugin's renderer, or the generic card.
+
+### 5.1 How M0 turned out
+
+What the implementation settled, where it differs from the first sketch:
+
+- **`ConversationTurnRunner` is the one entry point for every surface.** The app, Siri, the Action Button and Shortcuts all call `TurnRunner.run` / `resume`, which saves each turn in its conversation as it happens. `Orchestrator` itself writes nothing. `QuickActionRunner` wraps it for intents: new conversation in General, soft deadline, hand-off.
+- **Confirmations belong to the turn.** `TurnRequest.confirmations` replaces the orchestrator's presenter for one turn, so an intent turn asks through the system's confirmation UI while the app's sheet isn't involved. `SurfaceConfirmationPresenter` is the app's default and can be switched to another surface. `ConfirmationPolicy` is a pure function of effect, always-allow and taint.
+- **Tools are keyed by `ToolID`** (`<pluginId>.<toolName>`) everywhere that outlives a turn: always-allow choices, routing history, logs.
+- **Ports in lower layers.** Core declares `KeychainAccess`, `LogSink`, `ConfirmationPresenter`, `RoutingMode`, `TurnTimeBudget`, the turn errors and the `LLMProvider.tokenEstimator`. The SDK declares `PluginStorage`, `SecretStore`, `PermissionsBroker`, `HTTPClient`. Services and the App implement them.
+- **Data policy travels with messages.** A saved message stores the turn's effective `cloudAllowed`, the source that restricted it and whether it holds untrusted content, so a later turn that includes it is restricted the same way until it is trimmed out. This is conservative: restricted history keeps a turn on-device while it is in the request.
+- **The time budget stops while the user is asked.** `TurnTimeBudget.paused` wraps confirmations and system permission prompts.
+- **The permission prompt wait is set per turn.** `PermissionPromptWait` is a task-local the quick-action runner sets, so one broker serves both the app (no wait) and intents (10 s).
+- **The tool bridge to the on-device model (D3)** was verified on a Mac with Apple Intelligence, not yet on an iPhone. See ADR 0013.
 
 ## 6. Security
 

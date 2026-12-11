@@ -1,0 +1,8 @@
+# A read tool: it runs without asking.
+name: whats-on-my-reminders
+description: Lists the reminders without asking for confirmation
+prompt: "what's on my reminders?"
+expect:
+  tools: [list_reminders]
+  confirmations: 0
+  answer_contains: ["Call mum"]

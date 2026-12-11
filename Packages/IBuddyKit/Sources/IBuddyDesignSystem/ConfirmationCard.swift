@@ -1,0 +1,57 @@
+public import SwiftUI
+
+/// Asks the user to approve something the assistant wants to do.
+public struct ConfirmationCard: View {
+    private let summary: String
+    private let allowsAlwaysAllow: Bool
+    private let onApprove: (_ alwaysAllow: Bool) -> Void
+    private let onDeny: () -> Void
+
+    /// Creates a card.
+    ///
+    /// - Parameters:
+    ///   - summary: What will happen, in a sentence.
+    ///   - allowsAlwaysAllow: Whether to offer "Always allow".
+    ///   - onApprove: Called when the user allows it. `alwaysAllow` says whether to remember the choice.
+    ///   - onDeny: Called when the user declines.
+    public init(
+        summary: String, allowsAlwaysAllow: Bool, onApprove: @escaping (_ alwaysAllow: Bool) -> Void,
+        onDeny: @escaping () -> Void
+    ) {
+        self.summary = summary
+        self.allowsAlwaysAllow = allowsAlwaysAllow
+        self.onApprove = onApprove
+        self.onDeny = onDeny
+    }
+
+    public var body: some View {
+        IBCard(title: DSString.resolve("confirmation.title"), systemImage: "checkmark.shield") {
+            Text(summary).font(.body).fixedSize(horizontal: false, vertical: true)
+            VStack(spacing: Spacing.s) {
+                Button {
+                    onApprove(false)
+                } label: {
+                    Text(DSString.resolve("confirmation.approve")).frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.borderedProminent)
+                .tint(IBColor.brandTint)
+                .accessibilityIdentifier("confirmation.approve")
+                Button(role: .cancel, action: onDeny) {
+                    Text(DSString.resolve("confirmation.deny")).frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.bordered)
+                .accessibilityIdentifier("confirmation.deny")
+                if allowsAlwaysAllow {
+                    Button {
+                        onApprove(true)
+                    } label: {
+                        Text(DSString.resolve("confirmation.always")).frame(maxWidth: .infinity)
+                    }
+                    .buttonStyle(.borderless)
+                    .accessibilityIdentifier("confirmation.always")
+                }
+            }
+            .controlSize(.large)
+        }
+    }
+}

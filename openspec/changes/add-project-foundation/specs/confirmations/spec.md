@@ -34,7 +34,7 @@ When a turn runs from Siri, Shortcuts or the Action Button, confirmations SHALL 
 - **THEN** the system confirmation prompt is shown, and the tool runs only if the user approves
 
 ### Requirement: Users can always allow a specific write tool
-For `write` tools, the user MAY choose "always allow" for that tool, so it runs without asking in future turns. The choice SHALL be revocable in Settings. `externalSend` and `destructive` tools SHALL NOT offer "always allow" in this version.
+For `write` tools, the user MAY choose "always allow" for that tool, so it runs without asking in future turns. The choice SHALL be revocable in Settings, and SHALL stay attached to the tool even when the name the model sees for it changes (for example, when another plugin with a same-named tool is enabled). `externalSend` and `destructive` tools SHALL NOT offer "always allow" in this version.
 
 #### Scenario: Always-allowed write runs without asking
 - **WHEN** the user has chosen "always allow" for a write tool and the model calls it
@@ -43,6 +43,10 @@ For `write` tools, the user MAY choose "always allow" for that tool, so it runs 
 #### Scenario: Revoking always-allow
 - **WHEN** the user turns off "always allow" for a tool in Settings
 - **THEN** the next call to that tool asks for confirmation again
+
+#### Scenario: Always-allow survives a tool rename
+- **WHEN** the user has always-allowed a write tool, and a plugin with a tool of the same name is then enabled so the model sees qualified names
+- **THEN** the always-allowed tool still runs without a confirmation, and the other plugin's tool still asks
 
 #### Scenario: Destructive tools cannot be always-allowed
 - **WHEN** a confirmation is shown for an `externalSend` or `destructive` tool

@@ -7,7 +7,7 @@ Defines what a plugin declares and contributes (identity, tools, result cards, c
 ## ADDED Requirements
 
 ### Requirement: Plugins declare a manifest
-Every plugin SHALL declare a manifest with: a unique id, name, version, the SDK version it targets, a summary, routing hints, the system permissions it needs, the services it provides and requires, and its data policy (`cloudAllowed`). The app SHALL refuse to load a plugin whose manifest is invalid.
+Every plugin SHALL declare a manifest with: a unique id, name, version, the SDK version it targets, a summary, a category, routing hints, the system permissions it needs, the services it provides and requires, and its data policy (`cloudAllowed`). The app SHALL refuse to load a plugin whose manifest is invalid. The app SHALL load a plugin only if it targets the same SDK major version as the app; while the major version is 0, the minor version SHALL match too.
 
 #### Scenario: Valid plugin is listed
 - **WHEN** a plugin with a valid manifest is registered
@@ -18,7 +18,7 @@ Every plugin SHALL declare a manifest with: a unique id, name, version, the SDK 
 - **THEN** the second is not loaded and a developer-facing error names both plugins
 
 #### Scenario: Incompatible SDK version is rejected
-- **WHEN** a plugin targets an SDK major version that the app does not support
+- **WHEN** the app's SDK is 0.1.0 and a plugin targets SDK 0.2.0
 - **THEN** the plugin is not loaded and Settings shows it as incompatible
 
 ### Requirement: Tools declare their effect, trust and parameters
@@ -53,7 +53,7 @@ Plugins SHALL request system permissions only when one of their tools first need
 #### Scenario: Permission denied
 - **WHEN** the user has denied a permission that a tool needs
 - **THEN** the tool fails with a "permission denied" error naming the permission
-- **AND** the UI offers a button to open the app's Settings
+- **AND** the result carries an "Open Settings" action, which the UI shows as a button
 
 ### Requirement: Plugins can be enabled and disabled
 The user SHALL be able to enable or disable each plugin in Settings. Disabled plugins contribute no tools, context or cards, and their stored data is kept.
@@ -61,6 +61,10 @@ The user SHALL be able to enable or disable each plugin in Settings. Disabled pl
 #### Scenario: Disabling a plugin
 - **WHEN** the user disables a plugin
 - **THEN** its tools and context stop being offered from the next turn onward
+
+#### Scenario: Re-enabling keeps plugin data
+- **WHEN** a plugin stored a value, and the user disables and then re-enables it
+- **THEN** the plugin reads back the value it stored before
 
 ### Requirement: Plugins get isolated storage
 Each plugin SHALL get its own storage area and its own secret namespace. A plugin SHALL NOT be able to read another plugin's storage or secrets.

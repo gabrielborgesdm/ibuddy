@@ -1,0 +1,857 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 77;
+	objects = {
+
+/* Begin PBXBuildFile section */
+		1C5FE94A362C67AAE2A66097 /* IBuddyCore in Frameworks */ = {isa = PBXBuildFile; productRef = EA39602E3D2FDBCAAE59D4A1 /* IBuddyCore */; };
+		2101740A04C5CBFD8A80F1FC /* IBuddyUI in Frameworks */ = {isa = PBXBuildFile; productRef = FA798DE9CD29D366C462219D /* IBuddyUI */; };
+		23F0BEFA5AF536DFC9D80437 /* IBuddyDesignSystem in Frameworks */ = {isa = PBXBuildFile; productRef = 1C5A720B8E3CBD3CE551E16A /* IBuddyDesignSystem */; };
+		2F38D3172DA504817165952D /* IBuddyDesignSystem in Frameworks */ = {isa = PBXBuildFile; productRef = 7200F84888AD5AE036930A11 /* IBuddyDesignSystem */; };
+		35F4177B464EF36F65787C73 /* IBuddyPluginSDK in Frameworks */ = {isa = PBXBuildFile; productRef = DF6CE9348510EEF9BFE6CBD6 /* IBuddyPluginSDK */; };
+		458AE9F45F28F722BB0F8460 /* IBuddyPluginReminders in Frameworks */ = {isa = PBXBuildFile; productRef = B2E2C70329627DDCAC50376A /* IBuddyPluginReminders */; };
+		5A335B1D68829909AC872A90 /* IBuddyPluginSDK in Frameworks */ = {isa = PBXBuildFile; productRef = 1F0B4757E057E9AC48B742F5 /* IBuddyPluginSDK */; };
+		5F6EA1A089DBE8129B90B7DD /* IBuddyServices in Frameworks */ = {isa = PBXBuildFile; productRef = C6D499AFAA848D0C66F829D5 /* IBuddyServices */; };
+		789B1D519F8D5D14B7BF1574 /* IBuddyAgent in Frameworks */ = {isa = PBXBuildFile; productRef = 7BD955917C45A7F6F7CDE6DC /* IBuddyAgent */; };
+		7C417DFDD6765B6452E7AA3A /* IBuddyTestSupport in Frameworks */ = {isa = PBXBuildFile; productRef = 2818631F534809C63A5AFB21 /* IBuddyTestSupport */; };
+		82C87490E95B47EDBCC34710 /* IBuddyProviders in Frameworks */ = {isa = PBXBuildFile; productRef = 1856D6D749988FE738643660 /* IBuddyProviders */; };
+		8D7A2B458D075AC1F75C7433 /* IBuddyWidgets.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = 2AA9CAC37FF71B6FE7689997 /* IBuddyWidgets.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+		8ECA07B771E231B999BDE20B /* IBuddyServices in Frameworks */ = {isa = PBXBuildFile; productRef = CCF4B0EF20A0D2630C4D643F /* IBuddyServices */; };
+		A06E5D1925703482D215CA4E /* IBuddyServices in Frameworks */ = {isa = PBXBuildFile; productRef = 582D670F63456D07063B18BB /* IBuddyServices */; };
+		ACD671D5F3CADB36FE93D39C /* IBuddyCore in Frameworks */ = {isa = PBXBuildFile; productRef = 921927F103A392FDE38C3E61 /* IBuddyCore */; };
+		BBEF6C69D99A6BE3E42288A1 /* IBuddyCore in Frameworks */ = {isa = PBXBuildFile; productRef = D29B9667FC4C5E5581FBDB33 /* IBuddyCore */; };
+/* End PBXBuildFile section */
+
+/* Begin PBXContainerItemProxy section */
+		0AE0EDB45BA03304EE8B4599 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 56184391E57F5CF73EA47479 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = C2A76C36C6AF824A2301027C;
+			remoteInfo = IBuddy;
+		};
+		363FCEB967DE6833EB411B87 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 56184391E57F5CF73EA47479 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 687912D060EFB02D68280CFB;
+			remoteInfo = IBuddyWidgets;
+		};
+		CC03472F41BB8EE1C4353D93 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 56184391E57F5CF73EA47479 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = C2A76C36C6AF824A2301027C;
+			remoteInfo = IBuddy;
+		};
+/* End PBXContainerItemProxy section */
+
+/* Begin PBXCopyFilesBuildPhase section */
+		B36FDC16F8F862BCE772C85F /* Embed Foundation Extensions */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = "";
+			dstSubfolderSpec = 13;
+			files = (
+				8D7A2B458D075AC1F75C7433 /* IBuddyWidgets.appex in Embed Foundation Extensions */,
+			);
+			name = "Embed Foundation Extensions";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXCopyFilesBuildPhase section */
+
+/* Begin PBXFileReference section */
+		0E5222A93FBD36BB124273F4 /* IBuddy.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = IBuddy.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		2AA9CAC37FF71B6FE7689997 /* IBuddyWidgets.appex */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = "wrapper.app-extension"; path = IBuddyWidgets.appex; sourceTree = BUILT_PRODUCTS_DIR; };
+		6AFCB8580D1D4E3BEF13E745 /* IBuddyKit */ = {isa = PBXFileReference; lastKnownFileType = folder; name = IBuddyKit; path = Packages/IBuddyKit; sourceTree = SOURCE_ROOT; };
+		757E9E79EA44BC9194FDB59A /* IBuddyUITests.xctest */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.cfbundle; path = IBuddyUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		853D78D4C99F57BABAFFE909 /* IBuddyPlugins */ = {isa = PBXFileReference; lastKnownFileType = folder; name = IBuddyPlugins; path = Packages/IBuddyPlugins; sourceTree = SOURCE_ROOT; };
+		C0E41CC4E9B74B3F33A112D8 /* Base.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Base.xcconfig; sourceTree = "<group>"; };
+		D333306094D8B4ED149491CC /* IBuddyAppTests.xctest */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.cfbundle; path = IBuddyAppTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+/* End PBXFileReference section */
+
+/* Begin PBXFileSystemSynchronizedBuildFileExceptionSet section */
+		4D99F437858C6A40D12F96E1 /* PBXFileSystemSynchronizedBuildFileExceptionSet */ = {
+			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
+			membershipExceptions = (
+				IBuddy.entitlements,
+				Info.plist,
+			);
+			target = C2A76C36C6AF824A2301027C /* IBuddy */;
+		};
+		B34AD1CE887A6785E5678187 /* PBXFileSystemSynchronizedBuildFileExceptionSet */ = {
+			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
+			membershipExceptions = (
+				IBuddyWidgets.entitlements,
+				Info.plist,
+			);
+			target = 687912D060EFB02D68280CFB /* IBuddyWidgets */;
+		};
+/* End PBXFileSystemSynchronizedBuildFileExceptionSet section */
+
+/* Begin PBXFileSystemSynchronizedRootGroup section */
+		0F60C5A21D23B50DC302CF1A /* UITests */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			explicitFileTypes = {
+			};
+			explicitFolders = (
+			);
+			path = UITests;
+			sourceTree = "<group>";
+		};
+		152C91847E30AA269A47AC98 /* AppTests */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			explicitFileTypes = {
+			};
+			explicitFolders = (
+			);
+			path = AppTests;
+			sourceTree = "<group>";
+		};
+		75460D3D79A6438B62C0565B /* App */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			exceptions = (
+				4D99F437858C6A40D12F96E1 /* PBXFileSystemSynchronizedBuildFileExceptionSet */,
+			);
+			explicitFileTypes = {
+			};
+			explicitFolders = (
+			);
+			path = App;
+			sourceTree = "<group>";
+		};
+		DA7223BEA0BB26D1A937DC07 /* Widgets */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			exceptions = (
+				B34AD1CE887A6785E5678187 /* PBXFileSystemSynchronizedBuildFileExceptionSet */,
+			);
+			explicitFileTypes = {
+			};
+			explicitFolders = (
+			);
+			path = Widgets;
+			sourceTree = "<group>";
+		};
+		5A11E0F1A4B2C3D4E5F60718 /* Shared */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			explicitFileTypes = {
+			};
+			explicitFolders = (
+			);
+			path = Shared;
+			sourceTree = "<group>";
+		};
+/* End PBXFileSystemSynchronizedRootGroup section */
+
+/* Begin PBXFrameworksBuildPhase section */
+		2F3FB1FBD3FADBA96D202189 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				1C5FE94A362C67AAE2A66097 /* IBuddyCore in Frameworks */,
+				35F4177B464EF36F65787C73 /* IBuddyPluginSDK in Frameworks */,
+				8ECA07B771E231B999BDE20B /* IBuddyServices in Frameworks */,
+				7C417DFDD6765B6452E7AA3A /* IBuddyTestSupport in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		4EDC66F3FDC07E7A9B5F04EA /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				ACD671D5F3CADB36FE93D39C /* IBuddyCore in Frameworks */,
+				5F6EA1A089DBE8129B90B7DD /* IBuddyServices in Frameworks */,
+				2F38D3172DA504817165952D /* IBuddyDesignSystem in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		FDB15F7D9CD34D358F227C5C /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				BBEF6C69D99A6BE3E42288A1 /* IBuddyCore in Frameworks */,
+				23F0BEFA5AF536DFC9D80437 /* IBuddyDesignSystem in Frameworks */,
+				5A335B1D68829909AC872A90 /* IBuddyPluginSDK in Frameworks */,
+				82C87490E95B47EDBCC34710 /* IBuddyProviders in Frameworks */,
+				A06E5D1925703482D215CA4E /* IBuddyServices in Frameworks */,
+				789B1D519F8D5D14B7BF1574 /* IBuddyAgent in Frameworks */,
+				2101740A04C5CBFD8A80F1FC /* IBuddyUI in Frameworks */,
+				458AE9F45F28F722BB0F8460 /* IBuddyPluginReminders in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXFrameworksBuildPhase section */
+
+/* Begin PBXGroup section */
+		2E267E307197AAA3B3F47558 /* Packages */ = {
+			isa = PBXGroup;
+			children = (
+				6AFCB8580D1D4E3BEF13E745 /* IBuddyKit */,
+				853D78D4C99F57BABAFFE909 /* IBuddyPlugins */,
+			);
+			path = Packages;
+			sourceTree = "<group>";
+		};
+		61FC17A18B61BB50E2CDECE0 /* Config */ = {
+			isa = PBXGroup;
+			children = (
+				C0E41CC4E9B74B3F33A112D8 /* Base.xcconfig */,
+			);
+			path = Config;
+			sourceTree = "<group>";
+		};
+		66FD67A78B1CEB3B64C2D67E /* Products */ = {
+			isa = PBXGroup;
+			children = (
+				0E5222A93FBD36BB124273F4 /* IBuddy.app */,
+				D333306094D8B4ED149491CC /* IBuddyAppTests.xctest */,
+				757E9E79EA44BC9194FDB59A /* IBuddyUITests.xctest */,
+				2AA9CAC37FF71B6FE7689997 /* IBuddyWidgets.appex */,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+		E95FB863B7E82C5888AE43CE = {
+			isa = PBXGroup;
+			children = (
+				75460D3D79A6438B62C0565B /* App */,
+				152C91847E30AA269A47AC98 /* AppTests */,
+				61FC17A18B61BB50E2CDECE0 /* Config */,
+				2E267E307197AAA3B3F47558 /* Packages */,
+				0F60C5A21D23B50DC302CF1A /* UITests */,
+				5A11E0F1A4B2C3D4E5F60718 /* Shared */,
+				DA7223BEA0BB26D1A937DC07 /* Widgets */,
+				66FD67A78B1CEB3B64C2D67E /* Products */,
+			);
+			sourceTree = "<group>";
+		};
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
+		687912D060EFB02D68280CFB /* IBuddyWidgets */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 1A4BEE0E9B290EF138E7A836 /* Build configuration list for PBXNativeTarget "IBuddyWidgets" */;
+			buildPhases = (
+				CAFE532045F160D9C9B30C63 /* Sources */,
+				B6B58309D7B191A2058744C3 /* Resources */,
+				4EDC66F3FDC07E7A9B5F04EA /* Frameworks */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			fileSystemSynchronizedGroups = (
+				DA7223BEA0BB26D1A937DC07 /* Widgets */,
+				5A11E0F1A4B2C3D4E5F60718 /* Shared */,
+			);
+			name = IBuddyWidgets;
+			packageProductDependencies = (
+				921927F103A392FDE38C3E61 /* IBuddyCore */,
+				C6D499AFAA848D0C66F829D5 /* IBuddyServices */,
+				7200F84888AD5AE036930A11 /* IBuddyDesignSystem */,
+			);
+			productName = IBuddyWidgets;
+			productReference = 2AA9CAC37FF71B6FE7689997 /* IBuddyWidgets.appex */;
+			productType = "com.apple.product-type.app-extension";
+		};
+		72152F3783F37041A6B98AD4 /* IBuddyUITests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = E6A8180BF2609FB9AFC33DFD /* Build configuration list for PBXNativeTarget "IBuddyUITests" */;
+			buildPhases = (
+				CB226B18E3194169E84373F3 /* Sources */,
+				69F7B5A7D17B4609FE96B662 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				64EABD8C5995A63E083AE264 /* PBXTargetDependency */,
+			);
+			fileSystemSynchronizedGroups = (
+				0F60C5A21D23B50DC302CF1A /* UITests */,
+			);
+			name = IBuddyUITests;
+			packageProductDependencies = (
+			);
+			productName = IBuddyUITests;
+			productReference = 757E9E79EA44BC9194FDB59A /* IBuddyUITests.xctest */;
+			productType = "com.apple.product-type.bundle.ui-testing";
+		};
+		7320C35A781E7114416C7E17 /* IBuddyAppTests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 4A6666BC5F4420E7B4B87272 /* Build configuration list for PBXNativeTarget "IBuddyAppTests" */;
+			buildPhases = (
+				03E502F29B78D7C27A9BDE97 /* Sources */,
+				EF7BC6E396EC01CC70AB1405 /* Resources */,
+				2F3FB1FBD3FADBA96D202189 /* Frameworks */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				87601A2CC24FBB6B6BBB870A /* PBXTargetDependency */,
+			);
+			fileSystemSynchronizedGroups = (
+				152C91847E30AA269A47AC98 /* AppTests */,
+			);
+			name = IBuddyAppTests;
+			packageProductDependencies = (
+				EA39602E3D2FDBCAAE59D4A1 /* IBuddyCore */,
+				DF6CE9348510EEF9BFE6CBD6 /* IBuddyPluginSDK */,
+				CCF4B0EF20A0D2630C4D643F /* IBuddyServices */,
+				2818631F534809C63A5AFB21 /* IBuddyTestSupport */,
+			);
+			productName = IBuddyAppTests;
+			productReference = D333306094D8B4ED149491CC /* IBuddyAppTests.xctest */;
+			productType = "com.apple.product-type.bundle.unit-test";
+		};
+		C2A76C36C6AF824A2301027C /* IBuddy */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = D2AB2A9686FE82928601624C /* Build configuration list for PBXNativeTarget "IBuddy" */;
+			buildPhases = (
+				FAB46DC4CBD2BFAA06CAD43A /* Sources */,
+				15D94906C55E0DBC98F5EFB2 /* Resources */,
+				FDB15F7D9CD34D358F227C5C /* Frameworks */,
+				B36FDC16F8F862BCE772C85F /* Embed Foundation Extensions */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				4F82EFC01E49457C4BC934EF /* PBXTargetDependency */,
+			);
+			fileSystemSynchronizedGroups = (
+				75460D3D79A6438B62C0565B /* App */,
+				5A11E0F1A4B2C3D4E5F60718 /* Shared */,
+			);
+			name = IBuddy;
+			packageProductDependencies = (
+				D29B9667FC4C5E5581FBDB33 /* IBuddyCore */,
+				1C5A720B8E3CBD3CE551E16A /* IBuddyDesignSystem */,
+				1F0B4757E057E9AC48B742F5 /* IBuddyPluginSDK */,
+				1856D6D749988FE738643660 /* IBuddyProviders */,
+				582D670F63456D07063B18BB /* IBuddyServices */,
+				7BD955917C45A7F6F7CDE6DC /* IBuddyAgent */,
+				FA798DE9CD29D366C462219D /* IBuddyUI */,
+				B2E2C70329627DDCAC50376A /* IBuddyPluginReminders */,
+			);
+			productName = IBuddy;
+			productReference = 0E5222A93FBD36BB124273F4 /* IBuddy.app */;
+			productType = "com.apple.product-type.application";
+		};
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+		56184391E57F5CF73EA47479 /* Project object */ = {
+			isa = PBXProject;
+			attributes = {
+				BuildIndependentTargetsInParallel = YES;
+				LastUpgradeCheck = 1600;
+				TargetAttributes = {
+					687912D060EFB02D68280CFB = {
+						DevelopmentTeam = "";
+					};
+					72152F3783F37041A6B98AD4 = {
+						DevelopmentTeam = "";
+						TestTargetID = C2A76C36C6AF824A2301027C;
+					};
+					7320C35A781E7114416C7E17 = {
+						DevelopmentTeam = "";
+					};
+					C2A76C36C6AF824A2301027C = {
+						DevelopmentTeam = "";
+					};
+				};
+			};
+			buildConfigurationList = 29B640D17168B176E6F30E32 /* Build configuration list for PBXProject "IBuddy" */;
+			developmentRegion = en;
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				Base,
+				en,
+			);
+			mainGroup = E95FB863B7E82C5888AE43CE;
+			minimizedProjectReferenceProxies = 1;
+			packageReferences = (
+				770244D28CAD9D137C714261 /* XCLocalSwiftPackageReference "Packages/IBuddyKit" */,
+				66DE91DE636B7E53443E1B01 /* XCLocalSwiftPackageReference "Packages/IBuddyPlugins" */,
+			);
+			preferredProjectObjectVersion = 77;
+			productRefGroup = 66FD67A78B1CEB3B64C2D67E /* Products */;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				C2A76C36C6AF824A2301027C /* IBuddy */,
+				687912D060EFB02D68280CFB /* IBuddyWidgets */,
+				7320C35A781E7114416C7E17 /* IBuddyAppTests */,
+				72152F3783F37041A6B98AD4 /* IBuddyUITests */,
+			);
+		};
+/* End PBXProject section */
+
+/* Begin PBXResourcesBuildPhase section */
+		15D94906C55E0DBC98F5EFB2 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		69F7B5A7D17B4609FE96B662 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		B6B58309D7B191A2058744C3 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		EF7BC6E396EC01CC70AB1405 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXResourcesBuildPhase section */
+
+/* Begin PBXSourcesBuildPhase section */
+		03E502F29B78D7C27A9BDE97 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		CAFE532045F160D9C9B30C63 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		CB226B18E3194169E84373F3 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		FAB46DC4CBD2BFAA06CAD43A /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXSourcesBuildPhase section */
+
+/* Begin PBXTargetDependency section */
+		4F82EFC01E49457C4BC934EF /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 687912D060EFB02D68280CFB /* IBuddyWidgets */;
+			targetProxy = 363FCEB967DE6833EB411B87 /* PBXContainerItemProxy */;
+		};
+		64EABD8C5995A63E083AE264 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = C2A76C36C6AF824A2301027C /* IBuddy */;
+			targetProxy = CC03472F41BB8EE1C4353D93 /* PBXContainerItemProxy */;
+		};
+		87601A2CC24FBB6B6BBB870A /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = C2A76C36C6AF824A2301027C /* IBuddy */;
+			targetProxy = 0AE0EDB45BA03304EE8B4599 /* PBXContainerItemProxy */;
+		};
+/* End PBXTargetDependency section */
+
+/* Begin XCBuildConfiguration section */
+		1BBA5AE6AAEBD1FC05F4247C /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				GENERATE_INFOPLIST_FILE = YES;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@loader_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = "$(APP_BUNDLE_ID).apptests";
+				SDKROOT = iphoneos;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/IBuddy.app/IBuddy";
+			};
+			name = Release;
+		};
+		3AC69E507E8EAE6C98339E83 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				GENERATE_INFOPLIST_FILE = YES;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@loader_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = "$(APP_BUNDLE_ID).apptests";
+				SDKROOT = iphoneos;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/IBuddy.app/IBuddy";
+			};
+			name = Debug;
+		};
+		43693F545B61C5070E6040E0 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_ENTITLEMENTS = Widgets/IBuddyWidgets.entitlements;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = Widgets/Info.plist;
+				INFOPLIST_KEY_CFBundleDisplayName = IBuddy;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = "$(APP_BUNDLE_ID).widgets";
+				SDKROOT = iphoneos;
+				SKIP_INSTALL = YES;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Debug;
+		};
+		4735C52B4DB13BEC7FF9977E /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				GENERATE_INFOPLIST_FILE = YES;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@loader_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = "$(APP_BUNDLE_ID).uitests";
+				SDKROOT = iphoneos;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_TARGET_NAME = IBuddy;
+			};
+			name = Debug;
+		};
+		7FA85270BB3D2076789CD809 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				GENERATE_INFOPLIST_FILE = YES;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@loader_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = "$(APP_BUNDLE_ID).uitests";
+				SDKROOT = iphoneos;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_TARGET_NAME = IBuddy;
+			};
+			name = Release;
+		};
+		8E6721FDE1404B9CEA2D797B /* Release */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = C0E41CC4E9B74B3F33A112D8 /* Base.xcconfig */;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++14";
+				CLANG_CXX_LIBRARY = "libc++";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
+				CLANG_WARN_DIRECT_OBJC_ISA_USAGE = YES_ERROR;
+				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_OBJC_ROOT_CLASS = YES_ERROR;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				COPY_PHASE_STRIP = NO;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				ENABLE_NS_ASSERTIONS = NO;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu11;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				MTL_ENABLE_DEBUG_INFO = NO;
+				MTL_FAST_MATH = YES;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SWIFT_COMPILATION_MODE = wholemodule;
+				SWIFT_OPTIMIZATION_LEVEL = "-O";
+			};
+			name = Release;
+		};
+		D2493FB8BFC20579FCD9A59D /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_ENTITLEMENTS = Widgets/IBuddyWidgets.entitlements;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = Widgets/Info.plist;
+				INFOPLIST_KEY_CFBundleDisplayName = IBuddy;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = "$(APP_BUNDLE_ID).widgets";
+				SDKROOT = iphoneos;
+				SKIP_INSTALL = YES;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Release;
+		};
+		D57D37D1F146E6BF2E01F6D6 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = C0E41CC4E9B74B3F33A112D8 /* Base.xcconfig */;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++14";
+				CLANG_CXX_LIBRARY = "libc++";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
+				CLANG_WARN_DIRECT_OBJC_ISA_USAGE = YES_ERROR;
+				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_OBJC_ROOT_CLASS = YES_ERROR;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				COPY_PHASE_STRIP = NO;
+				DEBUG_INFORMATION_FORMAT = dwarf;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				ENABLE_TESTABILITY = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu11;
+				GCC_DYNAMIC_NO_PIC = NO;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_OPTIMIZATION_LEVEL = 0;
+				GCC_PREPROCESSOR_DEFINITIONS = (
+					"$(inherited)",
+					"DEBUG=1",
+				);
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
+				MTL_FAST_MATH = YES;
+				ONLY_ACTIVE_ARCH = YES;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG;
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+			};
+			name = Debug;
+		};
+		EEDB17978B2005C9B3952134 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = "";
+				CODE_SIGN_ENTITLEMENTS = App/IBuddy.entitlements;
+				CODE_SIGN_IDENTITY = "iPhone Developer";
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = App/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = "$(APP_BUNDLE_ID)";
+				SDKROOT = iphoneos;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Release;
+		};
+		F71976518D9828B3D168AC69 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = "";
+				CODE_SIGN_ENTITLEMENTS = App/IBuddy.entitlements;
+				CODE_SIGN_IDENTITY = "iPhone Developer";
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = App/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = "$(APP_BUNDLE_ID)";
+				SDKROOT = iphoneos;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Debug;
+		};
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+		1A4BEE0E9B290EF138E7A836 /* Build configuration list for PBXNativeTarget "IBuddyWidgets" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				43693F545B61C5070E6040E0 /* Debug */,
+				D2493FB8BFC20579FCD9A59D /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+		29B640D17168B176E6F30E32 /* Build configuration list for PBXProject "IBuddy" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				D57D37D1F146E6BF2E01F6D6 /* Debug */,
+				8E6721FDE1404B9CEA2D797B /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+		4A6666BC5F4420E7B4B87272 /* Build configuration list for PBXNativeTarget "IBuddyAppTests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				3AC69E507E8EAE6C98339E83 /* Debug */,
+				1BBA5AE6AAEBD1FC05F4247C /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+		D2AB2A9686FE82928601624C /* Build configuration list for PBXNativeTarget "IBuddy" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				F71976518D9828B3D168AC69 /* Debug */,
+				EEDB17978B2005C9B3952134 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+		E6A8180BF2609FB9AFC33DFD /* Build configuration list for PBXNativeTarget "IBuddyUITests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				4735C52B4DB13BEC7FF9977E /* Debug */,
+				7FA85270BB3D2076789CD809 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+/* End XCConfigurationList section */
+
+/* Begin XCLocalSwiftPackageReference section */
+		66DE91DE636B7E53443E1B01 /* XCLocalSwiftPackageReference "Packages/IBuddyPlugins" */ = {
+			isa = XCLocalSwiftPackageReference;
+			relativePath = Packages/IBuddyPlugins;
+		};
+		770244D28CAD9D137C714261 /* XCLocalSwiftPackageReference "Packages/IBuddyKit" */ = {
+			isa = XCLocalSwiftPackageReference;
+			relativePath = Packages/IBuddyKit;
+		};
+/* End XCLocalSwiftPackageReference section */
+
+/* Begin XCSwiftPackageProductDependency section */
+		1856D6D749988FE738643660 /* IBuddyProviders */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = IBuddyProviders;
+		};
+		1C5A720B8E3CBD3CE551E16A /* IBuddyDesignSystem */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = IBuddyDesignSystem;
+		};
+		1F0B4757E057E9AC48B742F5 /* IBuddyPluginSDK */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = IBuddyPluginSDK;
+		};
+		2818631F534809C63A5AFB21 /* IBuddyTestSupport */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = IBuddyTestSupport;
+		};
+		582D670F63456D07063B18BB /* IBuddyServices */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = IBuddyServices;
+		};
+		7200F84888AD5AE036930A11 /* IBuddyDesignSystem */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = IBuddyDesignSystem;
+		};
+		7BD955917C45A7F6F7CDE6DC /* IBuddyAgent */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = IBuddyAgent;
+		};
+		921927F103A392FDE38C3E61 /* IBuddyCore */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = IBuddyCore;
+		};
+		B2E2C70329627DDCAC50376A /* IBuddyPluginReminders */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = IBuddyPluginReminders;
+		};
+		C6D499AFAA848D0C66F829D5 /* IBuddyServices */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = IBuddyServices;
+		};
+		CCF4B0EF20A0D2630C4D643F /* IBuddyServices */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = IBuddyServices;
+		};
+		D29B9667FC4C5E5581FBDB33 /* IBuddyCore */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = IBuddyCore;
+		};
+		DF6CE9348510EEF9BFE6CBD6 /* IBuddyPluginSDK */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = IBuddyPluginSDK;
+		};
+		EA39602E3D2FDBCAAE59D4A1 /* IBuddyCore */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = IBuddyCore;
+		};
+		FA798DE9CD29D366C462219D /* IBuddyUI */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = IBuddyUI;
+		};
+/* End XCSwiftPackageProductDependency section */
+	};
+	rootObject = 56184391E57F5CF73EA47479 /* Project object */;
+}

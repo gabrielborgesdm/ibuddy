@@ -1,0 +1,8 @@
+# The headline demo phrase: a write tool that must ask first.
+name: remind-me-to-buy-milk
+description: Adds a reminder after asking the user to confirm
+prompt: "remind me to buy milk tomorrow at 9"
+expect:
+  tools: [add_reminder]
+  confirmations: 1
+  answer_contains: [milk]

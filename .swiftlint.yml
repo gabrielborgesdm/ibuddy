@@ -9,6 +9,11 @@ included:
   - Packages/IBuddyKit/Tests
   - Packages/IBuddyPlugins/Sources
   - Packages/IBuddyPlugins/Tests
+  - AppTests
+  - UITests
+  - Shared
+  - Evals/Sources
+  - Evals/Tests
   - scripts
 
 excluded:
@@ -66,7 +71,8 @@ custom_rules:
     regex: '(^|\s)(print|debugPrint|dump)\('
     message: "Use os.Logger (see docs/CODE_STANDARDS.md#logging)."
     severity: error
-    excluded: "scripts/"
+    # Command-line tools print their output on purpose.
+    excluded: "scripts/|Evals/Sources/ibuddy-evals/"
   no_shared_urlsession:
     name: "No URLSession.shared"
     regex: 'URLSession\.shared'

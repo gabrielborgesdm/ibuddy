@@ -37,7 +37,7 @@ When the routing mode is "on-device only", turns SHALL only be served on-device,
 - **THEN** the turn fails with the unavailability reason and no cloud provider is contacted
 
 ### Requirement: Restricted data forces on-device routing
-When any content in the turn is marked `cloudAllowed = false`, the turn SHALL only be served by an on-device provider. This applies to content from a plugin, a project, a knowledge source or a tool result, and also to content that arrives mid-turn. If no on-device provider is available, the turn SHALL fail rather than send that content to the cloud.
+When any content in the turn is marked `cloudAllowed = false`, the turn SHALL only be served by an on-device provider. This applies to content from a plugin, a project, a knowledge source, a tool result or the conversation's history, and also to content that arrives mid-turn. If no on-device provider is available, the turn SHALL fail rather than send that content to the cloud.
 
 #### Scenario: Restricted tool result arrives mid-turn
 - **WHEN** a cloud provider is serving a turn and a tool returns a result marked `cloudAllowed = false`

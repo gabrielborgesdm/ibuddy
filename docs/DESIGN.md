@@ -16,11 +16,12 @@ The standard for iOS UI is **SwiftUI following Apple's [Human Interface Guidelin
 | Radii | `Radius.card`, `Radius.bubble`, `Radius.chip` |
 | Color | System semantic colors (`.primary`, `.secondary`, `.background`…) plus **one** brand tint. No literal colors |
 | Typography | **Dynamic Type text styles only** (`.body`, `.callout`, `.headline`…). No fixed point sizes |
-| Motion | `Motion.standard/quick/emphasized`, which fall back to no motion when Reduce Motion is on |
+| Motion | `Motion.standard/quick/emphasized`, which fall back to no motion when Reduce Motion is on. Use `ibAnimation(_:value:)` |
+| Surfaces | `ibSurface(in:)` draws Liquid Glass, or an opaque fill when Reduce Transparency is on |
 
 ### Components
 
-`MessageBubble`, `StreamingText`, `Composer` (attachment chips, stop/send morph), `IBCard`, `IBListRow`, `CitationChip`, `ConfirmationCard`, `ProviderBadge`, `EmptyState`.
+`MessageBubble`, `StreamingText`, `MarkdownText`, `Composer` (attachment chips, stop/send morph), `IBCard`, `IBListRow`, `ConfirmationCard`, `EmptyState`. `CitationChip` and `ProviderBadge` arrive with the milestones that need them (M1 and M5).
 
 Plugins **must** build their result cards from these components. The SDK re-exports the design system, so a plugin's card looks like the rest of the app.
 
