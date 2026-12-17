@@ -33,6 +33,13 @@ The assistant SHALL be able to list the user's incomplete reminders, optionally 
 - **WHEN** the user asks for a list that does not exist
 - **THEN** the assistant says the list wasn't found and names the available lists
 
+### Requirement: The reminders card opens Reminders
+Tapping a reminders card SHALL open the Reminders app, so the user can see or change what the card shows.
+
+#### Scenario: Tapping the card opens Reminders
+- **WHEN** the user taps a reminders card in a conversation
+- **THEN** the Reminders app opens
+
 ### Requirement: Add a reminder with confirmation
 The assistant SHALL be able to create a reminder with a title, and optionally a due date, list and priority. This tool has a `write` effect, so the user confirms it first. When no list is given, the default Reminders list is used.
 

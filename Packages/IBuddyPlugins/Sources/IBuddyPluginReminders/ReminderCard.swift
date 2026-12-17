@@ -1,3 +1,4 @@
+public import Foundation
 public import IBuddyPluginSDK
 public import SwiftUI
 
@@ -20,17 +21,27 @@ struct ReminderCard: View {
         let due: String?
     }
 
+    /// Where a tap on the card goes: the Reminders app.
+    static let remindersAppURL = URL(string: "x-apple-reminderkit://")
+
     let attachment: Attachment
     @Environment(\.locale) private var locale
     @Environment(\.timeZone) private var timeZone
+    @Environment(\.openURL) private var openURL
 
     var body: some View {
-        IBCard(title: attachment.title, systemImage: "checklist") {
-            ForEach(rows) { row in
-                IBListRow(title: row.title, subtitle: row.list, trailing: row.due, systemImage: "circle")
+        Button {
+            if let url = Self.remindersAppURL { openURL(url) }
+        } label: {
+            IBCard(title: attachment.title, systemImage: "checklist") {
+                ForEach(rows) { row in
+                    IBListRow(title: row.title, subtitle: row.list, trailing: row.due, systemImage: "circle")
+                }
             }
         }
+        .buttonStyle(.plain)
         .accessibilityLabel(Text(attachment.title))
+        .accessibilityHint(Text("reminders.card.opensApp", bundle: .module))
     }
 
     private var rows: [Row] {

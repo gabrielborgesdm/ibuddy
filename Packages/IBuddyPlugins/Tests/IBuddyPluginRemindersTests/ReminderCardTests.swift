@@ -33,6 +33,11 @@ struct ReminderCardTests {
             ])
         ]))
 
+    @Test(.spec("reminders/tapping-the-card-opens-reminders"))
+    func tappingTheCardOpensReminders() {
+        #expect(ReminderCard.remindersAppURL == URL(string: "x-apple-reminderkit://"))
+    }
+
     @Test("the plugin draws its attachments with its own renderer")
     func pluginProvidesTheRenderer() {
         let renderer = RemindersRenderer()

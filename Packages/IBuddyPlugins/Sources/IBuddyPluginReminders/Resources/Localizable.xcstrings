@@ -23,6 +23,17 @@
         }
       }
     },
+    "reminders.card.opensApp": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Opens Reminders"
+          }
+        }
+      }
+    },
     "reminders.card.added": {
       "extractionState": "manual",
       "localizations": {
