@@ -14,8 +14,8 @@ public struct ChatView: View {
     /// - Parameters:
     ///   - model: The conversation.
     ///   - renderers: What plugins draw for their attachments.
-    ///   - onAction: Called when the user taps a button next to a card, such as "Open Settings".
     ///   - autofocus: Whether the keyboard comes up as soon as the view appears, as it does for a new conversation.
+    ///   - onAction: Called when the user taps a button next to a card, such as "Open Settings".
     public init(
         model: ChatModel, renderers: [any ResultRenderer] = [], autofocus: Bool = false,
         onAction: @escaping (ToolAction) -> Void = { _ in }
@@ -27,20 +27,20 @@ public struct ChatView: View {
     }
 
     public var body: some View {
-        ScrollViewReader { proxy in
-            ScrollView {
-                LazyVStack(alignment: .leading, spacing: Spacing.m) {
-                    ForEach(model.items) { item in
-                        row(for: item).id(item.id)
-                    }
+        ScrollView {
+            LazyVStack(alignment: .leading, spacing: Spacing.m) {
+                ForEach(model.items) { item in
+                    row(for: item)
                 }
-                .padding(Spacing.l)
             }
-            .defaultScrollAnchor(.bottom)
-            .onChange(of: model.items.last?.id) { _, id in
-                if let id { proxy.scrollTo(id, anchor: .bottom) }
-            }
+            .padding(Spacing.l)
         }
+        // Keep the newest message at the bottom, in view. Three things move it: the first layout, the content
+        // growing (a message arrives or an answer streams in), and the visible area changing, as it does when
+        // the keyboard comes up or its height changes. A third-party keyboard changes it after the first message.
+        .defaultScrollAnchor(.bottom)
+        .defaultScrollAnchor(.bottom, for: .sizeChanges)
+        .defaultScrollAnchor(.bottom, for: .alignment)
         .overlay {
             if model.items.isEmpty {
                 EmptyState(
