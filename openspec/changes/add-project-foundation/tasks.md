@@ -164,12 +164,13 @@ Conventions:
 - [x] 11.1 Implement the `Evals/` runner (a macOS command-line tool that loads `scenarios/*.yaml` and runs them against a chosen provider), and add the scenarios "remind me to buy milk", "what's on my reminders?" and "what's due today?". Verify that the runner produces a report in `Evals/runs/` on a Mac with Apple Intelligence.
 - [x] 11.2 Update `docs/WRITING_A_PLUGIN.md` to use the real Reminders code, add the DocC tutorial "Build your first plugin" to `IBuddyPluginSDK`, and update `docs/ARCHITECTURE.md` with any design deviations (ports in lower layers, `ConversationTurnRunner`, `ToolID`, handoff). Verify that DocC builds with no warnings and the tutorial's code compiles (it's extracted from the real plugin).
 - [ ] 11.3 Device checklist on the iPhone (record results in the PR):
-  - chat streams on-device;
-  - stop works;
-  - "remind me to buy milk tomorrow at 9" asks for confirmation and creates the reminder in the Reminders app;
-  - denying creates nothing;
-  - with Apple Intelligence off, the unavailable reason is shown;
-  - the Action Button opens Quick Ask with the keyboard up;
+  - chat streams on-device; ✅ 2026-12-16
+  - stop works; ✅ 2026-12-16
+  - "remind me to buy milk tomorrow at 9" asks for confirmation and creates the reminder in the Reminders app; ✅ 2026-12-16 (failed at first with `noDefaultList`, fixed in 4b6fe7c)
+  - tapping the reminders card opens the Reminders app; ✅ 2026-12-16
+  - denying creates nothing; ✅ 2026-12-16
+  - with Apple Intelligence off, the unavailable reason is shown; ✅ 2026-12-16
+  - the Action Button opens a new conversation with the keyboard up;
   - "Ask IBuddy to remind me to buy milk" through Siri confirms and creates the reminder without opening the app;
   - on a fresh install, "Ask IBuddy what's on my reminders" through Siri either shows the Reminders prompt in place and answers, or falls back to "Continue in IBuddy" (record which);
   - dismissing Siri mid-answer leaves a stopped exchange in history;
