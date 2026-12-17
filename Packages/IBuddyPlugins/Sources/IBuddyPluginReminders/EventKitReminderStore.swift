@@ -5,22 +5,26 @@ public import Foundation
 ///
 /// It doesn't ask for access. The plugin's tools ask through the permissions broker before they get here.
 public actor EventKitReminderStore: ReminderStore {
-    private let eventStore = EKEventStore()
-
     /// Creates the store.
     public init() {}
 
+    /// An event store opened for one operation.
+    ///
+    /// A store that outlives the permission prompt keeps the empty view it had before access was granted, and
+    /// then reports no lists and no default list, so each operation opens its own.
+    private static func openStore() -> EKEventStore { EKEventStore() }
+
     public func listNames() async throws -> [String] {
-        eventStore.calendars(for: .reminder).map(\.title)
+        Self.openStore().calendars(for: .reminder).map(\.title)
     }
 
     public func incompleteReminders(
         inList list: String?, dueFrom: Date?, dueTo: Date?
     ) async throws -> [ReminderItem] {
-        let calendars = try list.map { [try calendar(named: $0)] }
-        let predicate = eventStore.predicateForIncompleteReminders(
+        let store = Self.openStore()
+        let calendars = try list.map { [try Self.calendar(named: $0, in: store)] }
+        let predicate = store.predicateForIncompleteReminders(
             withDueDateStarting: dueFrom, ending: dueTo, calendars: calendars)
-        let store = eventStore
         return await withCheckedContinuation { continuation in
             store.fetchReminders(matching: predicate) { reminders in
                 continuation.resume(returning: (reminders ?? []).map(Self.item(from:)))
@@ -31,7 +35,12 @@ public actor EventKitReminderStore: ReminderStore {
     public func addReminder(
         title: String, due: ReminderDue?, list: String?, priority: ReminderPriority
     ) async throws -> ReminderItem {
-        guard let target = try list.map({ try calendar(named: $0) }) ?? eventStore.defaultCalendarForNewReminders()
+        let eventStore = Self.openStore()
+        // Without a default list, the first list that can take new reminders will do.
+        guard
+            let target = try list.map({ try Self.calendar(named: $0, in: eventStore) })
+                ?? eventStore.defaultCalendarForNewReminders()
+                ?? eventStore.calendars(for: .reminder).first(where: \.allowsContentModifications)
         else { throw ReminderStoreError.noDefaultList }
         let reminder = EKReminder(eventStore: eventStore)
         reminder.title = title
@@ -48,7 +57,7 @@ public actor EventKitReminderStore: ReminderStore {
 
     // MARK: Mapping
 
-    private func calendar(named name: String) throws -> EKCalendar {
+    private static func calendar(named name: String, in eventStore: EKEventStore) throws -> EKCalendar {
         let calendars = eventStore.calendars(for: .reminder)
         guard let match = calendars.first(where: { $0.title == name }) else {
             throw ReminderStoreError.unknownList(name: name, available: calendars.map(\.title))
