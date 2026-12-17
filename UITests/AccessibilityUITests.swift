@@ -51,6 +51,7 @@ final class AccessibilityUITests: XCTestCase {
     }
 
     /// Whether an audit finding is about the system keyboard's own predictive-text bar, which isn't ours to fix.
+    @MainActor
     private static func isKeyboardPart(_ issue: XCUIAccessibilityAuditIssue, in app: XCUIApplication) -> Bool {
         guard let element = issue.element, app.keyboards.firstMatch.exists else { return false }
         // The predictive-text bar sits just above the keyboard proper.
@@ -62,6 +63,7 @@ final class AccessibilityUITests: XCTestCase {
     ///
     /// Both were checked on screen and neither is clipped or low in contrast. Anything else, including every
     /// control of ours, still fails the audit.
+    @MainActor
     private static func isStockSettingsControl(_ issue: XCUIAccessibilityAuditIssue) -> Bool {
         guard let element = issue.element else { return false }
         if element.elementType == .button, element.label == "Done" { return true }
