@@ -64,7 +64,6 @@ jobs:
 
   app:
     name: App build + snapshot/UI tests
-    if: hashFiles('IBuddy.xcodeproj/project.pbxproj') != ''
     runs-on: macos-26
     steps:
       - uses: actions/checkout@v4
