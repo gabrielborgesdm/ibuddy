@@ -11,16 +11,10 @@
     ///
     /// The live tests skip themselves otherwise.
     ///
-    /// The Simulator reports the model as available when its Mac has it, but it has no model assets of its own,
-    /// so generating there fails. The live tests need a Mac or a device.
-    private let systemModelIsAvailable: Bool = {
-        #if targetEnvironment(simulator)
-            return false
-        #else
-            if case .available = SystemLanguageModel.default.availability { return true }
-            return false
-        #endif
-    }()
+    /// The Simulator uses its host Mac's model. That only works when the Simulator's iOS version matches the
+    /// Mac's OS version. Otherwise the model reports itself available but generating fails with
+    /// `ModelManagerError 1026`, and the live tests fail.
+    private let systemModelIsAvailable: Bool = SystemLanguageModel.default.isAvailable
 
     @Suite("Schema translation")
     struct SchemaTranslationTests {
@@ -108,9 +102,16 @@
     #if targetEnvironment(simulator)
         @Suite("Apple on-device model in the Simulator")
         struct SimulatorAvailabilityTests {
-            @Test(.spec("providers/simulator-has-no-model-of-its-own"))
-            func simulatorIsNotEligible() async {
-                #expect(await SystemLanguageModelAvailability().current() == .deviceNotEligible)
+            @Test(.spec("providers/simulator-uses-the-model-of-its-host-mac"))
+            func simulatorUsesTheModelOfItsHostMac() async {
+                let expected: OnDeviceAvailability =
+                    switch SystemLanguageModel.default.availability {
+                    case .available: .available
+                    case .unavailable(.deviceNotEligible): .deviceNotEligible
+                    case .unavailable(.appleIntelligenceNotEnabled): .appleIntelligenceNotEnabled
+                    case .unavailable: .modelNotReady
+                    }
+                #expect(await SystemLanguageModelAvailability().current() == expected)
             }
         }
     #endif

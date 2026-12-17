@@ -25,17 +25,12 @@
         /// Creates the source.
         public init() {}
 
+        /// The system model's availability.
+        ///
+        /// In the Simulator this is the host Mac's model, which the Simulator sends its requests to. That only works
+        /// when the Simulator's iOS version matches the Mac's OS version. Otherwise the model reports itself
+        /// available but generating fails.
         public func current() async -> OnDeviceAvailability {
-            // The Simulator reports its host Mac's model as available, but has no model assets of its own, so
-            // generating there always fails. Report it as unavailable instead.
-            #if targetEnvironment(simulator)
-                return .deviceNotEligible
-            #else
-                return Self.systemAvailability()
-            #endif
-        }
-
-        private static func systemAvailability() -> OnDeviceAvailability {
             switch SystemLanguageModel.default.availability {
             case .available: .available
             case .unavailable(.deviceNotEligible): .deviceNotEligible

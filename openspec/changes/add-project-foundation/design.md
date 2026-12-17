@@ -246,7 +246,7 @@ Foundation Models' `LanguageModelSession` **runs tools itself**: it calls `Tool.
 | Agent, routing, budget, confirmations, security, SDK, composition, memory | Swift Testing on the macOS host, using `MockProvider` and fakes | ✅ |
 | Chat and Settings model logic (IBuddyUI) | Swift Testing on the macOS host, using `PreviewTurnRunner` and real `PluginCatalog`s with fake plugins | ✅ |
 | Reminders | `FakeReminderStore`; the EventKit adapter gets one device test | ✅ (fake) |
-| On-device provider with the real model | Device or Mac tests with `.enabled(if: SystemLanguageModel.default.isAvailable)` | skipped on CI, run before TestFlight |
+| On-device provider with the real model | Device, Mac or Simulator tests with `.enabled(if: SystemLanguageModel.default.isAvailable)`. The Simulator uses its host Mac's model, which only works when the Simulator's iOS version matches the Mac's OS version; otherwise generating fails with `ModelManagerError 1026` | skipped on CI, run before TestFlight |
 | Quick actions | Each intent's `perform()` is tested with an injected `AppEnvironment` and `IntentConfirmationPresenter` fake; the Siri and Action Button paths are on a **manual device checklist** (tasks §11) | ✅ (logic) |
 | Design system / UI | Snapshot tests (light and dark × default and AX3), XCUITest `performAccessibilityAudit()` | ✅ |
 | Evals | `Evals/` runner against real providers | manual |

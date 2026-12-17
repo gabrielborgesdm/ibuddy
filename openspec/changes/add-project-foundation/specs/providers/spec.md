@@ -49,9 +49,9 @@ A provider SHALL report whether it can currently serve requests, and SHALL give 
 - **WHEN** the on-device model assets are not ready yet
 - **THEN** the on-device provider reports itself unavailable with the reason "model not ready"
 
-#### Scenario: Simulator has no model of its own
-- **WHEN** the app runs in the iOS Simulator, which reports the host Mac's model as available but cannot generate with it
-- **THEN** the on-device provider reports itself unavailable with the reason "device not eligible"
+#### Scenario: Simulator uses the model of its host Mac
+- **WHEN** the app runs in the iOS Simulator, which sends on-device requests to its host Mac's model
+- **THEN** the on-device provider reports the availability the system gives for that model, as it does on a device
 
 ### Requirement: Provider errors are typed and user-presentable
 A provider SHALL fail with a typed error (unavailable, rate limited, context too long, cancelled, network, or unknown), and every error SHALL carry a localized message the user can understand.
