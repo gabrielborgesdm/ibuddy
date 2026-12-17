@@ -73,7 +73,10 @@ public final class AppleFoundationModelProvider: LLMProvider {
     /// The bridge for this request: the turn's suspended one, with results delivered, or a new one.
     private func bridge(for request: ChatRequest) async -> TurnBridge {
         if let existing = bridges.withLock({ $0[request.turnID] }) {
-            for message in request.messages {
+            // Only the results after the model's last message answer the calls it is waiting for. Older ones
+            // belong to earlier tool calls, possibly in earlier turns.
+            let fresh = request.messages.reversed().prefix { $0.toolResult != nil }.reversed()
+            for message in fresh {
                 guard let result = message.toolResult, await existing.isAwaiting(result.callID) else { continue }
                 await existing.deliver(result.content, for: result.callID)
             }

@@ -24,7 +24,6 @@ actor TurnBridge {
     /// They go out one at a time.
     private var gate: [CheckedContinuation<Void, any Error>] = []
     private var slotTaken = false
-    private var callCount = 0
     private var emittedText = ""
     private var generation: Task<Void, Never>?
     private var isCancelled = false
@@ -53,8 +52,9 @@ actor TurnBridge {
         } else {
             slotTaken = true
         }
-        callCount += 1
-        let call = ToolCall(id: "call-\(callCount)", name: name, arguments: arguments)
+        // The id must be unique across the whole conversation, not just this turn: results from earlier turns
+        // stay in the history that every follow-up request carries.
+        let call = ToolCall(id: "call-\(UUID().uuidString)", name: name, arguments: arguments)
         return try await withCheckedThrowingContinuation { continuation in
             if isCancelled {
                 continuation.resume(throwing: CancellationError())

@@ -167,6 +167,43 @@ struct AppleProviderTests {
                 == [.object(["city": .string("Lisbon")]), .object(["city": .string("Porto")])])
     }
 
+    /// Regression: each turn numbered its calls from `call-1`, and the follow-up request handed the model the
+    /// first matching result in the whole history, so a later turn got an earlier turn's result.
+    @Test("a later turn's tool call gets its own result, not an earlier turn's")
+    func laterTurnGetsItsOwnToolResult() async throws {
+        let (provider, _) = provider { context in
+            context.say(try await context.callTool("list_reminders"))
+        }
+        let listTool = ToolDefinition(
+            name: "list_reminders", description: "Lists.", parameters: .object(properties: [:]))
+
+        func turn(
+            after history: [ChatMessage], asking question: String, result: String
+        ) async throws -> (
+            [ChatMessage], String
+        ) {
+            let turnID = UUID()
+            let asked = history + [.user(question)]
+            let calls = toolCalls(
+                in: try await collect(provider, ChatRequest(turnID: turnID, messages: asked, tools: [listTool])))
+            let call = try #require(calls.first)
+            let answered =
+                asked + [
+                    .assistant("", toolCalls: [call]),
+                    .tool(ToolResultPayload(callID: call.id, name: call.name, content: result)),
+                ]
+            let answer = text(
+                in: try await collect(provider, ChatRequest(turnID: turnID, messages: answered, tools: [listTool])))
+            return (answered + [.assistant(answer)], answer)
+        }
+
+        let (history, first) = try await turn(after: [], asking: "what's on my reminders?", result: "milk")
+        let (_, second) = try await turn(after: history, asking: "and now?", result: "milk, bread")
+
+        #expect(first == "milk")
+        #expect(second == "milk, bread", "The second turn must not be answered from the first turn's result")
+    }
+
     @Test("with no suspended session, a new session starts from the history")
     func newSessionFromHistory() async throws {
         let (provider, factory) = provider { $0.say("Done.") }
