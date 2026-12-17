@@ -9,7 +9,8 @@ MIN="${1:-80}"
 PACKAGE=Packages/IBuddyKit
 GATED='/Sources/(IBuddyCore|IBuddyPluginSDK|IBuddyAgent|IBuddyServices)/'
 
-scripts/swift-test.sh "$PACKAGE" --enable-code-coverage --quiet >/dev/null
+# Test output goes to stderr, so a failing test is visible in the log and stdout stays the gate's verdict.
+scripts/swift-test.sh "$PACKAGE" --enable-code-coverage --quiet >&2
 JSON="$(swift test --package-path "$PACKAGE" --show-codecov-path)"
 
 read -r COVERED TOTAL < <(jq -r --arg re "$GATED" '
