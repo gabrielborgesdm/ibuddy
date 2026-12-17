@@ -181,6 +181,8 @@ Conventions:
   Verify that every item passes, or has an issue filed.
 - [ ] 11.4 Install through TestFlight internal testing (a manual archive and upload, per ADR 0011). Verify that the build installs from TestFlight and the 11.3 checklist passes on that build.
 
+- [ ] 11.5 Red, then green: `chat/new-conversation-shows-the-whole-thread` (`ChatModel`, plus a UI test that taps New and sends twice) and `chat/empty-new-conversation-is-not-kept`. The New button and the Quick Ask link push a new conversation onto the history stack, shown by `ChatView` like any saved one, and `QuickAskView` is removed. Verify both pass and `quick-actions/action-button-opens-quick-ask` still passes.
+
 ## 12. Definition of Done
 
 - [x] 12.1 `openspec validate add-project-foundation --strict` passes.

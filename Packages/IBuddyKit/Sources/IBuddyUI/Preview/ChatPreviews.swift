@@ -24,8 +24,4 @@
     #Preview("Empty chat") {
         ChatView(model: ChatModel(conversationID: UUID(), runner: PreviewTurnRunner()))
     }
-
-    #Preview("Quick Ask") {
-        QuickAskView(model: ChatModel(conversationID: UUID(), runner: PreviewTurnRunner()))
-    }
 #endif

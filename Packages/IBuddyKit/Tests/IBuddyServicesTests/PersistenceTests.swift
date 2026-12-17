@@ -54,6 +54,19 @@ struct PersistenceTests {
         #expect(messages.map(\.sequence) == [1, 2])
     }
 
+    @Test(.spec("chat/empty-new-conversation-is-not-kept"))
+    func emptyNewConversationIsNotKept() async throws {
+        let store = try PersistenceStack(storeURL: nil).conversations
+        let empty = try await store.createConversation()
+        let used = try await store.createConversation()
+        _ = try await store.append(NewMessage(role: .user, content: "hello"), to: used.id)
+
+        try await store.deleteIfEmpty(empty.id)
+        try await store.deleteIfEmpty(used.id)
+
+        #expect(try await store.conversations().map(\.id) == [used.id])
+    }
+
     @Test(.spec("chat/deleting-a-conversation-removes-its-messages"))
     func deletingAConversationRemovesItsMessages() async throws {
         let stack = try PersistenceStack(storeURL: nil)

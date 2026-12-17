@@ -26,7 +26,7 @@ final class AccessibilityUITests: XCTestCase {
         XCTAssertFalse(send.label.isEmpty, "The send control has a label")
         send.tap()
 
-        // Quick Ask shows the latest answer, so the reply is what shows the message was sent.
+        // The reply is what shows the message was sent.
         XCTAssertTrue(app.staticTexts["This is a mock answer."].waitForExistence(timeout: 10), "The message was sent")
     }
 

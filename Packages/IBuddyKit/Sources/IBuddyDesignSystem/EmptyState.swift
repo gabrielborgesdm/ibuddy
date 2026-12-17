@@ -19,8 +19,9 @@ public struct EmptyState: View {
                 .font(.largeTitle)
                 .foregroundStyle(IBColor.brandTint)
                 .accessibilityHidden(true)
-            Text(title).font(.headline)
-            Text(message).font(.callout).foregroundStyle(.secondary).multilineTextAlignment(.center)
+            Text(title).font(.headline).fixedSize(horizontal: false, vertical: true)
+            Text(message).font(.callout).foregroundStyle(.primary.opacity(0.7)).multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
         }
         .padding(Spacing.xl)
         .frame(maxWidth: .infinity)

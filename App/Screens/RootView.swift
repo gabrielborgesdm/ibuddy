@@ -4,7 +4,7 @@ import IBuddyServices
 import IBuddyUI
 import SwiftUI
 
-/// History, with a conversation pushed on top, plus the Quick Ask panel, Settings and confirmations.
+/// History, with a conversation pushed on top, plus Settings and confirmations.
 struct RootView: View {
     let environment: AppEnvironment
     @Bindable private var router: AppRouter
@@ -18,14 +18,16 @@ struct RootView: View {
 
     var body: some View {
         NavigationStack(path: $router.path) {
-            HistoryView(model: history) { router.path = [$0.id] }
+            HistoryView(model: history) { router.path = [.existing($0.id)] }
                 .navigationTitle(Text("history.title"))
-                .navigationDestination(for: UUID.self) { id in
-                    ConversationScreen(environment: environment, conversationID: id)
+                .navigationDestination(for: ConversationRoute.self) { route in
+                    ConversationScreen(environment: environment, route: route) {
+                        Task { await history.load() }
+                    }
                 }
                 .toolbar {
                     ToolbarItem(placement: .primaryAction) {
-                        Button("history.new", systemImage: "square.and.pencil") { router.showsQuickAsk = true }
+                        Button("history.new", systemImage: "square.and.pencil") { router.startNewConversation() }
                     }
                     ToolbarItem(placement: .secondaryAction) {
                         Button("history.settings", systemImage: "gearshape") { router.showsSettings = true }
@@ -34,10 +36,6 @@ struct RootView: View {
                 .task { await history.load() }
                 .onChange(of: router.path) { Task { await history.load() } }
         }
-        .sheet(
-            isPresented: $router.showsQuickAsk, onDismiss: { Task { await history.load() } },
-            content: { QuickAskScreen(environment: environment) }
-        )
         .sheet(isPresented: $router.showsSettings) { SettingsScreen(environment: environment) }
         .confirmationSheet(environment.sheet)
     }

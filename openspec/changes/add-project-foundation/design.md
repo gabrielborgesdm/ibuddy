@@ -39,7 +39,7 @@ See `proposal.md` for motivation, and `docs/ARCHITECTURE.md` for the target arch
 | `AppleFoundationModelProvider`, `MockProvider` (debug builds) | `IBuddyProviders` | Core + FoundationModels ✅ |
 | `KeychainSecretStore`, `AppGroupPluginStorage`, `SystemPermissionsBroker`, `URLSessionHTTPClient` (the SDK protocols' implementations), `UserPreferences`, `UserMemory`, `PersistenceStack` (SwiftData), `ProjectStore`, `ConversationStore`, `LivePluginContext`; protocol stubs `FileAccess`, `AttachmentStore`, `AccountStore` | `IBuddyServices` | Core + PluginSDK + Apple frameworks, no UI ✅ |
 | `Orchestrator`, `Turn`, `TurnEvent`, `TurnOutcome`, `TurnRunner` (protocol), `ConversationTurnRunner`, `KeywordToolRouter`, `ModelRoutingPolicy`, `ContextAssembler`, `ContextBudget`, `ConfirmationPolicy`, `SurfaceConfirmationPresenter`, `UntrustedContentWrapper`, `PluginCatalog` (graph validation), `ServiceRegistry` | `IBuddyAgent` | No SwiftUI ✅ |
-| `ChatModel`, `ChatView`, `QuickAskView`, `HistoryView`, `SettingsView` (Providers, Plugins, Preferences, Memory), `PluginsSettingsModel`, `ConfirmationSheetPresenter`, `AttachmentHost`, `PreviewTurnRunner` (`#if DEBUG`) | `IBuddyUI` | Agent + DesignSystem + PluginSDK + Services, never Providers ✅ |
+| `ChatModel`, `ChatView`, `HistoryView`, `SettingsView` (Providers, Plugins, Preferences, Memory), `PluginsSettingsModel`, `ConfirmationSheetPresenter`, `AttachmentHost`, `PreviewTurnRunner` (`#if DEBUG`) | `IBuddyUI` | Agent + DesignSystem + PluginSDK + Services, never Providers ✅ |
 | Contract suites (`LLMProviderContract`, `PluginContract`), `FakeClock`, `InMemoryKeychain`, `InMemoryStorage`, `FakePermissions`, `RecordingConfirmationPresenter`, `FakeTool` | `IBuddyTestSupport` | Core + PluginSDK + Testing ✅ (`ConfirmationPresenter` is in Core, so the recording fake needs nothing from Agent) |
 | `IBuddyPluginReminders` (`RemindersPlugin`, `ListRemindersTool`, `AddReminderTool`, `ReminderStore` + `EventKitReminderStore`, `ReminderCard`) | `Packages/IBuddyPlugins` | SDK + EventKit only ✅ |
 | `IBuddyApp`, `AppEnvironment`, `PluginCatalog+App`, `AskIBuddyIntent`, `OpenQuickAskIntent`, `IBuddyShortcuts` | `App/` | Composition root ✅ |
@@ -222,7 +222,7 @@ Foundation Models' `LanguageModelSession` **runs tools itself**: it calls `Tool.
 - `ChatModel` (`@Observable @MainActor`) runs turns through `TurnRunner` and consumes `TurnEvent`s. It holds the message list, the streaming state and the pending confirmation. Views are thin. It doesn't write to stores itself, because `ConversationTurnRunner` does that (D4).
 - `PluginsSettingsModel` (`@Observable @MainActor`) turns `PluginCatalog` states into Settings rows (name, summary, enabled, incompatible, degraded reasons, permission status). Scenarios that end in "Settings shows…" are asserted on this model, and the screen itself gets a snapshot.
 - `MarkdownText` (DesignSystem) wraps MarkdownUI. To avoid flicker while streaming, the source is **re-parsed at most every 50 ms**, and an incomplete trailing code fence is rendered as code. Its image provider never loads remote URLs (D9).
-- Liquid Glass is used only on the composer and the Quick Ask panel, with an opaque fallback when Reduce Transparency is on.
+- Liquid Glass is used only on the composer, with an opaque fallback when Reduce Transparency is on.
 - Streaming accessibility: VoiceOver announces the message once, when it finishes, rather than on every fragment.
 
 ### D15. Xcode project bootstrap

@@ -3,29 +3,39 @@ import IBuddyAgent
 import IBuddyPluginSDK
 import Observation
 
+/// A conversation pushed on the history screen.
+enum ConversationRoute: Hashable {
+    /// A saved conversation.
+    case existing(UUID)
+    /// A conversation about to be started. The token makes every one a screen of its own.
+    case new(UUID)
+}
+
 /// Where the app is showing, and the links that move it.
 ///
 /// Deep links, notification taps and intents all go through ``open(_:)``.
 @Observable @MainActor
 final class AppRouter {
     /// The conversations pushed on the history screen, last on top.
-    var path: [UUID] = []
-    /// Whether the Quick Ask panel is showing.
-    var showsQuickAsk = false
+    var path: [ConversationRoute] = []
     /// Whether Settings is showing.
     var showsSettings = false
     /// A permission to ask for before answering the conversation again, by conversation.
     private(set) var pendingAccess: [UUID: SystemPermission] = [:]
 
+    /// Opens a new, empty conversation with the keyboard ready.
+    func startNewConversation() {
+        path = [.new(UUID())]
+    }
+
     /// Follows `link`.
     func open(_ link: DeepLink) {
         switch link {
         case .quickAsk:
-            showsQuickAsk = true
+            startNewConversation()
         case .conversation(let id, let permission):
-            showsQuickAsk = false
             if let permission { pendingAccess[id] = permission }
-            path = [id]
+            path = [.existing(id)]
         }
     }
 

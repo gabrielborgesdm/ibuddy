@@ -176,11 +176,43 @@ struct ChatModelTests {
         #expect(actions == [.openSettings])
     }
 
+    @Test(.spec("chat/new-conversation-shows-the-whole-thread"))
+    func newConversationShowsTheWholeThread() async throws {
+        let runner = PreviewTurnRunner(scripts: [
+            [.event(.text("First answer.")), .event(.finished(.completed))],
+            [.event(.text("Second answer.")), .event(.finished(.completed))],
+        ])
+        let model = model(runner)
+
+        model.draft = "first question"
+        model.send()
+        #expect(await eventually { !model.isStreaming && model.items.count == 2 })
+        model.draft = "second question"
+        model.send()
+        #expect(await eventually { !model.isStreaming && model.items.count == 4 })
+
+        #expect(
+            model.items.map(\.shownText) == ["first question", "First answer.", "second question", "Second answer."])
+        // Reopened from history, the same messages give the same items.
+        let reopened = ChatModel(conversationID: conversationID, runner: PreviewTurnRunner(), history: model.items)
+        #expect(reopened.items.map(\.shownText) == model.items.map(\.shownText))
+    }
+
     @Test("a conversation that is opened shows what it saved")
     func historyIsShown() {
         let model = ChatModel(
             conversationID: conversationID, runner: PreviewTurnRunner(),
             history: [ChatItem(content: .user("hi")), ChatItem(content: .assistant("Hello"))])
         #expect(model.items.count == 2)
+    }
+}
+
+extension ChatItem {
+    /// The text of a user or assistant item.
+    fileprivate var shownText: String? {
+        switch content {
+        case .user(let text), .assistant(let text): text
+        default: nil
+        }
     }
 }

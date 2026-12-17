@@ -14,7 +14,7 @@ This is **milestone M0** in [docs/ROADMAP.md](../../../docs/ROADMAP.md). It does
 - **Confirmations and security.** Side-effecting tools always ask first. Untrusted content can't trigger sends or deletes silently, including when it sits in earlier history. Data marked `cloudAllowed = false` never leaves the device, and every saved message records the policy and trust of the content it came from. Rendered answers never load remote content on their own.
 - **Reference plugin: Reminders** (EventKit). It lists reminders (read) and adds one (write, with confirmation), handles permissions, and renders a result card.
 - **Quick actions.** An Ask intent that answers without opening the app, an Open Quick Ask intent, a Control Center / Action Button control, and Siri phrases. All of them run the same agent and respect a time budget with handoff to the app. Permissions are requested in place from Siri, with a fallback to the app.
-- **Chat.** Streaming chat and Quick Ask, with conversations persisted in a **"General" project**. The project and attachment data model is **final from day one**, so M4 and M6 need no migration.
+- **Chat.** Streaming chat, with conversations persisted in a **"General" project**. The project and attachment data model is **final from day one**, so M4 and M6 need no migration.
 - **User memory**, minimal for now: profile fields (name, home city) used as context.
 - **Design system and UI.** Tokens, the first components, markdown rendering of streamed output, Liquid Glass in the composer, and Settings (providers, plugins, preferences, memory). Everything meets the UI quality bar.
 - **Test infrastructure.** Contract suites (`LLMProviderContract`, `PluginContract`), fakes, snapshot tests, and an eval runner with Reminders scenarios.

@@ -11,10 +11,38 @@ final class QuickAskUITests: XCTestCase {
         app.launch()
 
         let field = composerField(in: app)
-        XCTAssertTrue(field.waitForExistence(timeout: 10), "Quick Ask shows the composer")
+        XCTAssertTrue(field.waitForExistence(timeout: 10), "The new conversation shows the composer")
         expectation(for: NSPredicate(format: "hasKeyboardFocus == true"), evaluatedWith: field)
         waitForExpectations(timeout: 10)
         XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 10), "The keyboard is ready")
+    }
+
+    /// Scenario: .spec("chat/new-conversation-shows-the-whole-thread").
+    ///
+    /// A new conversation is the same screen as a saved one, so the earlier messages stay in view.
+    @MainActor
+    func testNewConversationShowsTheWholeThread() {
+        let app = XCUIApplication()
+        app.launchArguments = ["--mock-provider", "--in-memory"]
+        app.launch()
+
+        let new = app.buttons["New conversation"]
+        XCTAssertTrue(new.waitForExistence(timeout: 10), "History has a New button")
+        new.tap()
+
+        for question in ["first question", "second question"] {
+            let field = composerField(in: app)
+            XCTAssertTrue(field.waitForExistence(timeout: 10))
+            field.tap()
+            field.typeText(question)
+            app.buttons["composer.send"].tap()
+            XCTAssertTrue(app.staticTexts[question].waitForExistence(timeout: 10), "\(question) is shown")
+            XCTAssertTrue(app.buttons["composer.send"].waitForExistence(timeout: 10), "The answer finished")
+        }
+
+        XCTAssertTrue(app.staticTexts["first question"].exists, "The first question is still shown")
+        XCTAssertEqual(
+            app.staticTexts.matching(identifier: "This is a mock answer.").count, 2, "Both answers are shown")
     }
 }
 

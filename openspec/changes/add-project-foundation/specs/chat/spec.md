@@ -36,6 +36,14 @@ Every conversation SHALL belong to exactly one project. A project named "General
 - **WHEN** the user has a conversation and the app is relaunched
 - **THEN** the conversation and all its messages are shown in history
 
+#### Scenario: New conversation shows the whole thread
+- **WHEN** the user starts a new conversation and sends two messages
+- **THEN** both questions and both answers are shown, the same as when the conversation is reopened from history
+
+#### Scenario: Empty new conversation is not kept
+- **WHEN** the user starts a new conversation and leaves it without sending anything
+- **THEN** no empty conversation appears in history
+
 #### Scenario: Deleting a conversation removes its messages
 - **WHEN** the user deletes a conversation
 - **THEN** the conversation and all its messages no longer exist

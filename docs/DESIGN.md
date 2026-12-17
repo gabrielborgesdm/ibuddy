@@ -27,7 +27,7 @@ Plugins **must** build their result cards from these components. The SDK re-expo
 
 ### Liquid Glass
 
-- Use `.glassEffect()` and `GlassEffectContainer` for the **composer** and the **Quick Ask panel**. Other surfaces use standard materials.
+- Use `.glassEffect()` and `GlassEffectContainer` for the **composer**. Other surfaces use standard materials.
 - Respect **Reduce Transparency**: fall back to an opaque material.
 - Don't stack glass on glass, and keep text on glass legible (check contrast in snapshots).
 

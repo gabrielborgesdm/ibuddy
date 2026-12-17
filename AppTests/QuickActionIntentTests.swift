@@ -54,13 +54,14 @@ struct QuickActionIntentTests {
         let id = UUID()
 
         router.open(url: try #require(URL(string: "ibuddy://conversation/\(id.uuidString)?access=reminders")))
-        #expect(router.path == [id])
+        #expect(router.path == [.existing(id)])
         #expect(router.takePendingAccess(for: id) == nil, "A link from outside can't ask for a permission prompt")
 
         router.open(url: DeepLink.quickAsk.url)
-        #expect(router.showsQuickAsk)
+        let opened = router.path
+        #expect(opened.count == 1 && opened != [.existing(id)], "The Quick Ask link opens a new conversation")
 
         router.open(url: try #require(URL(string: "https://example.com")))
-        #expect(router.path == [id], "Links that aren't ours are ignored")
+        #expect(router.path == opened, "Links that aren't ours are ignored")
     }
 }

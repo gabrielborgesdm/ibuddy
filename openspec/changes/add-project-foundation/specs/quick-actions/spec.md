@@ -81,11 +81,11 @@ When a quick-action turn does not finish within its time budget, the response SH
 - **THEN** opening the conversation shows the partial answer, and continuing it completes the turn without repeating tools that already completed
 
 ### Requirement: Open Quick Ask from Control Center and the Action Button
-The system SHALL offer a control that opens the app directly on the Quick Ask panel with the keyboard ready. The control SHALL be placeable in Control Center and assignable to the Action Button.
+The system SHALL offer a control that opens the app directly on a new conversation, shown the same way as any saved conversation, with the keyboard ready. The control SHALL be placeable in Control Center and assignable to the Action Button.
 
 #### Scenario: Action Button opens Quick Ask
 - **WHEN** the Quick Ask control is assigned to the Action Button and the user presses it
-- **THEN** the app opens on the Quick Ask panel with the text field focused
+- **THEN** the app opens on a new conversation with the text field focused
 
 ### Requirement: Quick actions are saved to history
 Every quick-action exchange SHALL be saved as a conversation in the "General" project, so the user can see it and continue it in the app.

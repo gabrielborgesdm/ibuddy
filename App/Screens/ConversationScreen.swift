@@ -4,46 +4,81 @@ import IBuddyServices
 import IBuddyUI
 import SwiftUI
 
-/// One saved conversation.
+/// One conversation, saved or about to be started.
 ///
-/// If a quick action handed it off and it is still running, the screen shows what is saved and refreshes
-/// when the turn finishes. If the quick action needed a permission, the app asks for it and answers again.
+/// A new conversation is created when the screen opens and shown exactly like a saved one, with the keyboard
+/// ready. If it is left without a message, it is deleted, so it doesn't clutter history.
+///
+/// If a quick action handed a saved conversation off and it is still running, the screen shows what is saved
+/// and refreshes when the turn finishes. If the quick action needed a permission, the app asks for it and
+/// answers again.
 struct ConversationScreen: View {
     let environment: AppEnvironment
-    let conversationID: UUID
+    let route: ConversationRoute
+    /// Called after the screen is left and a new conversation that stayed empty was removed.
+    let onLeave: () -> Void
+    @State private var conversationID: UUID?
     @State private var model: ChatModel?
 
     var body: some View {
         Group {
             if let model {
-                ChatView(model: model, renderers: environment.catalog.renderers(), onAction: perform)
+                ChatView(
+                    model: model, renderers: environment.catalog.renderers(), autofocus: isNew, onAction: perform)
             } else {
                 ProgressView()
             }
         }
         .navigationBarTitleDisplayMode(.inline)
-        .task(id: conversationID) { await open() }
+        .task(id: route) { await open() }
+        .onDisappear(perform: leave)
+    }
+
+    private var isNew: Bool {
+        if case .new = route { true } else { false }
     }
 
     private func open() async {
-        model = await load()
-        if let permission = environment.router.takePendingAccess(for: conversationID) {
-            await finish(afterAskingFor: permission)
-        } else if await environment.handoff.isRunning(conversationID) {
-            await environment.handoff.waitUntilFinished(conversationID)
-            model = await load()
+        switch route {
+        case .existing(let id):
+            conversationID = id
+            model = await load(id)
+            if let permission = environment.router.takePendingAccess(for: id) {
+                await finish(afterAskingFor: permission)
+            } else if await environment.handoff.isRunning(id) {
+                await environment.handoff.waitUntilFinished(id)
+                model = await load(id)
+            }
+        case .new:
+            guard model == nil, let conversation = try? await environment.stack.conversations.createConversation()
+            else { return }
+            conversationID = conversation.id
+            model = ChatModel(conversationID: conversation.id, runner: environment.turns)
         }
     }
 
-    private func load() async -> ChatModel {
-        let stored = (try? await environment.stack.conversations.messages(in: conversationID)) ?? []
-        return ChatModel(
-            conversationID: conversationID, runner: environment.turns, history: ChatItem.items(from: stored))
+    private func load(_ id: UUID) async -> ChatModel {
+        let stored = (try? await environment.stack.conversations.messages(in: id)) ?? []
+        return ChatModel(conversationID: id, runner: environment.turns, history: ChatItem.items(from: stored))
+    }
+
+    /// Removes a new conversation that was never used, then lets history read again.
+    private func leave() {
+        guard isNew, let conversationID, model?.items.isEmpty == true else {
+            onLeave()
+            return
+        }
+        let store = environment.stack.conversations
+        Task {
+            try? await store.deleteIfEmpty(conversationID)
+            onLeave()
+        }
     }
 
     /// Asks for the permission the quick action couldn't, and answers the original request if it is allowed.
     private func finish(afterAskingFor permission: SystemPermission) async {
         guard
+            let conversationID,
             let prompt = try? await environment.continuation.prepare(conversationID, permission: permission),
             let model
         else { return }
@@ -57,27 +92,6 @@ struct ConversationScreen: View {
             if let url = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(url) }
         case .openURL(_, let url):
             UIApplication.shared.open(url)
-        }
-    }
-}
-
-/// The Quick Ask panel: a new conversation with the keyboard ready.
-struct QuickAskScreen: View {
-    let environment: AppEnvironment
-    @State private var model: ChatModel?
-
-    var body: some View {
-        Group {
-            if let model {
-                QuickAskView(model: model, renderers: environment.catalog.renderers())
-            } else {
-                ProgressView()
-            }
-        }
-        .task {
-            guard model == nil, let conversation = try? await environment.stack.conversations.createConversation()
-            else { return }
-            model = ChatModel(conversationID: conversation.id, runner: environment.turns)
         }
     }
 }

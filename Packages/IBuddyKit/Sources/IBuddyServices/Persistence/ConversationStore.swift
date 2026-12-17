@@ -113,6 +113,15 @@ public actor ConversationStore {
         try modelContext.save()
     }
 
+    /// Deletes a conversation that holds no messages, so a new conversation that was never used leaves no trace.
+    ///
+    /// A conversation with messages is kept.
+    public func deleteIfEmpty(_ conversationID: UUID) throws {
+        let count = try modelContext.fetchCount(
+            FetchDescriptor<MessageRecord>(predicate: #Predicate { $0.conversation?.id == conversationID }))
+        if count == 0 { try delete(conversationID) }
+    }
+
     /// How many messages exist in the whole store.
     func totalMessageCount() throws -> Int {
         try modelContext.fetchCount(FetchDescriptor<MessageRecord>())

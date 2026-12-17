@@ -7,6 +7,7 @@ public struct ChatView: View {
     @Bindable private var model: ChatModel
     private let renderers: [any ResultRenderer]
     private let onAction: (ToolAction) -> Void
+    private let autofocus: Bool
 
     /// Creates the view.
     ///
@@ -14,11 +15,14 @@ public struct ChatView: View {
     ///   - model: The conversation.
     ///   - renderers: What plugins draw for their attachments.
     ///   - onAction: Called when the user taps a button next to a card, such as "Open Settings".
+    ///   - autofocus: Whether the keyboard comes up as soon as the view appears, as it does for a new conversation.
     public init(
-        model: ChatModel, renderers: [any ResultRenderer] = [], onAction: @escaping (ToolAction) -> Void = { _ in }
+        model: ChatModel, renderers: [any ResultRenderer] = [], autofocus: Bool = false,
+        onAction: @escaping (ToolAction) -> Void = { _ in }
     ) {
         self.model = model
         self.renderers = renderers
+        self.autofocus = autofocus
         self.onAction = onAction
     }
 
@@ -46,9 +50,12 @@ public struct ChatView: View {
             }
         }
         .safeAreaInset(edge: .bottom) {
-            Composer(text: $model.draft, isStreaming: model.isStreaming, onSend: model.send, onStop: model.stop)
-                .padding(.horizontal, Spacing.l)
-                .padding(.bottom, Spacing.s)
+            Composer(
+                text: $model.draft, isStreaming: model.isStreaming, autofocus: autofocus, onSend: model.send,
+                onStop: model.stop
+            )
+            .padding(.horizontal, Spacing.l)
+            .padding(.bottom, Spacing.s)
         }
     }
 
