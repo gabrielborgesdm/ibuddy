@@ -6,7 +6,7 @@ Thanks for helping. This project is **spec-driven**: every change starts as an O
 
 1. Install Xcode 26 or later, then run `brew install swiftlint lefthook openspec`.
 2. Run `cp Config/Local.xcconfig.example Config/Local.xcconfig` and set `DEVELOPMENT_TEAM` and `BUNDLE_ID_PREFIX`. This file is gitignored, so never commit your team ID.
-3. Run `lefthook install`. This installs hooks that format, lint and check architecture on every commit, and run the unit tests and spec coverage on every push.
+3. Run `lefthook install`. This installs hooks that format, lint and check architecture on every commit, and check spec coverage on every push. The unit tests run in CI on every pull request.
 
 ## The workflow
 

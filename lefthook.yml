@@ -12,10 +12,9 @@ pre-commit:
       glob: "*.swift"
       run: swift scripts/check-architecture.swift
 
+# The unit tests run in CI on every pull request, so a push doesn't wait for a full package build.
 pre-push:
   commands:
-    unit-tests:
-      run: scripts/swift-test.sh Packages/IBuddyKit --quiet
     spec-coverage:
       run: swift scripts/check-spec-coverage.swift
 
