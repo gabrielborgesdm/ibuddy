@@ -64,28 +64,26 @@
 /* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
-		0E5222A93FBD36BB124273F4 /* IBuddy.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = IBuddy.app; sourceTree = BUILT_PRODUCTS_DIR; };
-		2AA9CAC37FF71B6FE7689997 /* IBuddyWidgets.appex */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = "wrapper.app-extension"; path = IBuddyWidgets.appex; sourceTree = BUILT_PRODUCTS_DIR; };
+		0E5222A93FBD36BB124273F4 /* IBuddy.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = IBuddy.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		2AA9CAC37FF71B6FE7689997 /* IBuddyWidgets.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = IBuddyWidgets.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 		6AFCB8580D1D4E3BEF13E745 /* IBuddyKit */ = {isa = PBXFileReference; lastKnownFileType = folder; name = IBuddyKit; path = Packages/IBuddyKit; sourceTree = SOURCE_ROOT; };
-		757E9E79EA44BC9194FDB59A /* IBuddyUITests.xctest */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.cfbundle; path = IBuddyUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		757E9E79EA44BC9194FDB59A /* IBuddyUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = IBuddyUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		853D78D4C99F57BABAFFE909 /* IBuddyPlugins */ = {isa = PBXFileReference; lastKnownFileType = folder; name = IBuddyPlugins; path = Packages/IBuddyPlugins; sourceTree = SOURCE_ROOT; };
 		C0E41CC4E9B74B3F33A112D8 /* Base.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Base.xcconfig; sourceTree = "<group>"; };
-		D333306094D8B4ED149491CC /* IBuddyAppTests.xctest */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.cfbundle; path = IBuddyAppTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		D333306094D8B4ED149491CC /* IBuddyAppTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = IBuddyAppTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedBuildFileExceptionSet section */
-		4D99F437858C6A40D12F96E1 /* PBXFileSystemSynchronizedBuildFileExceptionSet */ = {
+		4D99F437858C6A40D12F96E1 /* Exceptions for "App" folder in "IBuddy" target */ = {
 			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
 			membershipExceptions = (
-				IBuddy.entitlements,
 				Info.plist,
 			);
 			target = C2A76C36C6AF824A2301027C /* IBuddy */;
 		};
-		B34AD1CE887A6785E5678187 /* PBXFileSystemSynchronizedBuildFileExceptionSet */ = {
+		B34AD1CE887A6785E5678187 /* Exceptions for "Widgets" folder in "IBuddyWidgets" target */ = {
 			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
 			membershipExceptions = (
-				IBuddyWidgets.entitlements,
 				Info.plist,
 			);
 			target = 687912D060EFB02D68280CFB /* IBuddyWidgets */;
@@ -95,30 +93,23 @@
 /* Begin PBXFileSystemSynchronizedRootGroup section */
 		0F60C5A21D23B50DC302CF1A /* UITests */ = {
 			isa = PBXFileSystemSynchronizedRootGroup;
-			explicitFileTypes = {
-			};
-			explicitFolders = (
-			);
 			path = UITests;
 			sourceTree = "<group>";
 		};
 		152C91847E30AA269A47AC98 /* AppTests */ = {
 			isa = PBXFileSystemSynchronizedRootGroup;
-			explicitFileTypes = {
-			};
-			explicitFolders = (
-			);
 			path = AppTests;
+			sourceTree = "<group>";
+		};
+		5A11E0F1A4B2C3D4E5F60718 /* Shared */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = Shared;
 			sourceTree = "<group>";
 		};
 		75460D3D79A6438B62C0565B /* App */ = {
 			isa = PBXFileSystemSynchronizedRootGroup;
 			exceptions = (
-				4D99F437858C6A40D12F96E1 /* PBXFileSystemSynchronizedBuildFileExceptionSet */,
-			);
-			explicitFileTypes = {
-			};
-			explicitFolders = (
+				4D99F437858C6A40D12F96E1 /* Exceptions for "App" folder in "IBuddy" target */,
 			);
 			path = App;
 			sourceTree = "<group>";
@@ -126,22 +117,9 @@
 		DA7223BEA0BB26D1A937DC07 /* Widgets */ = {
 			isa = PBXFileSystemSynchronizedRootGroup;
 			exceptions = (
-				B34AD1CE887A6785E5678187 /* PBXFileSystemSynchronizedBuildFileExceptionSet */,
-			);
-			explicitFileTypes = {
-			};
-			explicitFolders = (
+				B34AD1CE887A6785E5678187 /* Exceptions for "Widgets" folder in "IBuddyWidgets" target */,
 			);
 			path = Widgets;
-			sourceTree = "<group>";
-		};
-		5A11E0F1A4B2C3D4E5F60718 /* Shared */ = {
-			isa = PBXFileSystemSynchronizedRootGroup;
-			explicitFileTypes = {
-			};
-			explicitFolders = (
-			);
-			path = Shared;
 			sourceTree = "<group>";
 		};
 /* End PBXFileSystemSynchronizedRootGroup section */
@@ -244,8 +222,8 @@
 			dependencies = (
 			);
 			fileSystemSynchronizedGroups = (
-				DA7223BEA0BB26D1A937DC07 /* Widgets */,
 				5A11E0F1A4B2C3D4E5F60718 /* Shared */,
+				DA7223BEA0BB26D1A937DC07 /* Widgets */,
 			);
 			name = IBuddyWidgets;
 			packageProductDependencies = (
@@ -321,8 +299,8 @@
 				4F82EFC01E49457C4BC934EF /* PBXTargetDependency */,
 			);
 			fileSystemSynchronizedGroups = (
-				75460D3D79A6438B62C0565B /* App */,
 				5A11E0F1A4B2C3D4E5F60718 /* Shared */,
+				75460D3D79A6438B62C0565B /* App */,
 			);
 			name = IBuddy;
 			packageProductDependencies = (
@@ -356,9 +334,6 @@
 						TestTargetID = C2A76C36C6AF824A2301027C;
 					};
 					7320C35A781E7114416C7E17 = {
-						DevelopmentTeam = "";
-					};
-					C2A76C36C6AF824A2301027C = {
 						DevelopmentTeam = "";
 					};
 				};
