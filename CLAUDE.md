@@ -1,11 +1,12 @@
 # CLAUDE.md
 
-Read **[AGENTS.md](AGENTS.md)** first. It is the source of truth for commands, layer rules, the spec-first TDD workflow, and the "never do" list.
+Read **[AGENTS.md](AGENTS.md)** first. It is the source of truth for commands, layer rules, the spec-first workflow, and the "never do" list.
 
 Quick reminders for Claude Code:
 
-- Feature work starts with an OpenSpec change (`/openspec-propose`) and is applied with `/openspec-apply-change` **test-first**. Use the `tdd-scenario` skill.
-- Run `scripts/swift-test.sh` and `swift scripts/check-architecture.swift` before saying a task is done.
+- Feature work starts with an OpenSpec change (`/openspec-propose`). Stop after proposing. Apply it with `/openspec-apply-change` only when asked.
+- **The person tries it on a device before any tests.** Build first, install on the Simulator or iPhone, list what to try, then **stop and wait**. Only after they say it works, lock it in with the `tdd-scenario` skill. Bug fixes work the same way: fix, they confirm, then add the regression test.
+- While iterating, run `swift build` and only the targeted tests (`scripts/swift-test.sh <package> --filter <Name>`). Run the full `scripts/swift-test.sh`, `swift scripts/check-architecture.swift` and the other gates once, at the end, before saying a change is done.
 - Use the repo skills (`new-plugin`, `new-provider`, `new-capability-backend`, `ui-component`) instead of hand-scaffolding.
 - Before archiving a change, get it reviewed by the `swift-architect`, `security-reviewer` and `test-reviewer` agents.
 - Commits follow Conventional Commits. Do not add `Co-authored-by` or "Generated with" attribution lines.

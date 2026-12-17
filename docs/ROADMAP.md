@@ -5,7 +5,7 @@ Capabilities are added a little at a time. Each milestone:
 - ships as a **TestFlight build**;
 - ends with a **demo phrase** that works in the app **and** from the Action Button or Siri;
 - adds an **eval scenario** for that phrase;
-- is built **test-first from its spec scenarios** and meets the **Definition of Done** ([CONTRIBUTING.md](../CONTRIBUTING.md)).
+- is **tried on a device, then locked in with a test per spec scenario**, and meets the **Definition of Done** ([CONTRIBUTING.md](../CONTRIBUTING.md)).
 
 OpenSpec proposals are written **only for the next milestone**, so they reflect what the previous one taught us.
 

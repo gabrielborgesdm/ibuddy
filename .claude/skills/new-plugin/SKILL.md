@@ -21,7 +21,7 @@ Read `docs/WRITING_A_PLUGIN.md` and the Reminders reference plugin (`Packages/IB
    - one file per tool under `Tools/`;
    - a protocol over every system API (`<Thing>Store`), with the live implementation in the plugin and a fake in its tests;
    - `<Name>Card.swift`, built only from `IBuddyDesignSystem` components.
-4. Write the tests **test-first** with the `tdd-scenario` skill:
+4. Build the plugin and let the person try it on a device. After they approve, lock it in with the `tdd-scenario` skill:
    - `PluginContract.verify(...)`;
    - the tool tests, tagged with `.spec`;
    - snapshot tests for the card (light and dark mode, default and largest Dynamic Type).

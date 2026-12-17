@@ -1,9 +1,10 @@
 # Testing
 
-**Tests come first.** Specs describe behavior, and tests prove it. Every OpenSpec scenario is linked to at least one test, and CI enforces the link.
+**Specs describe behavior, a person approves it on a device, and tests lock it in.** Every OpenSpec scenario is linked to at least one test, and CI enforces the link. Tests are written after the behavior has been tried, so they prove what was agreed ([ADR 0014](decisions/0014-try-on-device-before-tests.md)).
 
-## The TDD loop
+## Locking in a scenario
 
+0. **Build and try it first.** Implement the change, run only `swift build` and the tests for the code you touched, then try it on the Simulator or iPhone. Start locking in once it works. Behavior nobody can check by hand (security invariants, `cloudAllowed`, translation, parsing) is the exception: write its test during the build.
 1. Write or pick a scenario from the OpenSpec change (`openspec/changes/<id>/specs/<capability>/spec.md`):
 
    ```markdown
@@ -13,7 +14,7 @@
    - **THEN** the confirmation is still shown
    ```
 
-2. **Red.** Write the test, tagged with the scenario, and watch it fail for the right reason:
+2. **Write the test**, tagged with the scenario:
 
    ```swift
    @Test(.spec("confirmations/untrusted-content-forces-confirmation"))
@@ -29,13 +30,13 @@
    }
    ```
 
-3. **Green.** Write the smallest code that makes it pass.
-4. **Refactor** while the tests stay green.
-5. Repeat for the next scenario. Each change's `tasks.md` lists a test task **before** each implementation task.
+3. **Pass.** Run only that test: `scripts/swift-test.sh <package> --filter <TestName>`.
+4. **Show it can fail.** Undo the production change (stash it, or comment out the key line), run the test, and see it fail for the right reason. Then restore the change.
+5. Repeat for the next scenario, then run the full suite and the gates **once**. Each change's `tasks.md` is grouped as Build, a "Try it" checkpoint, then Lock in.
 
 The scenario id is `<capability>/<slug>`. The slug is the title in lowercase, with each run of other characters replaced by `-`. `SpecTrait.slug(fromTitle:)` and `scripts/check-spec-coverage.swift` use the same rule.
 
-**Bugs** start with a failing test that reproduces the bug, before the fix.
+**Bugs:** fix the bug, confirm the fix on the device, then add a regression test that fails without the fix.
 
 ## Test pyramid
 

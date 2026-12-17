@@ -58,7 +58,7 @@ swift test --package-path Packages/IBuddyKit
 
 ## Contributing
 
-Read [CONTRIBUTING.md](CONTRIBUTING.md). Every change starts as an [OpenSpec](https://github.com/Fission-AI/OpenSpec) proposal and is built test-first from its scenarios.
+Read [CONTRIBUTING.md](CONTRIBUTING.md). Every change starts as an [OpenSpec](https://github.com/Fission-AI/OpenSpec) proposal is tried on a device, and is then locked in with a test for each of its scenarios.
 
 ## License
 
