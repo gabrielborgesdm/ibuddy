@@ -14,7 +14,7 @@ Conventions:
   - generation started in the foreground keeps working, or is throttled, after the app moves to the background (D13).
 
   Record the results (and any timeout found) in `design.md` under D3 and D13.
-- [ ] 1.2 Spike two things from an App Intent invoked by Siri, with the app not running:
+- [x] 1.2 Spike two things from an App Intent invoked by Siri, with the app not running:
   - location with `CLServiceSession` (to de-risk M10): an intent that returns the current city with "when in use" permission;
   - an EventKit `requestFullAccessToReminders()` call while the permission is "not determined": does the system prompt appear in Siri, and what does the call return if it doesn't (D13)?
 
@@ -77,7 +77,7 @@ Conventions:
 - [x] 5.5 Red, then green: `providers/on-device-provider-answers-without-network`, `providers/on-device-provider-calls-an-offered-tool` and `providers/tools-are-not-sent-to-a-provider-without-tool-support`. The first two are device or Mac tests with `.enabled(if: model available)`. Verify they pass on the iPhone or on a Mac with Apple Intelligence, and are skipped (not failing) on CI.
 - [x] 5.6 Red: `providers/on-device-provider-keeps-who-said-what` and `providers/tool-results-never-become-instructions`, using a fake session that records the conversation it is given. Verify they fail. Green: replace the text rendering in `AppleFoundationModelProvider` with an `OnDeviceTranscript`, and build the system model's `Transcript` from it in `SystemLanguageModelFactory`. Add a unit test for the translation and a live test that is skipped without the model. Verify they pass.
 - [x] 5.7 Add the eval scenario `remembers-who-said-what` (the iPhone conversation where the model blamed the user for its own thanks), with `history:` support in the eval runner. Run it with `--provider apple` before and after 5.6 and keep both reports.
-- [ ] 5.8 Red: `providers/simulator-uses-the-model-of-its-host-mac`, a Simulator-only test that `SystemLanguageModelAvailability` reports what `SystemLanguageModel.default.availability` gives. It replaces `providers/simulator-has-no-model-of-its-own`. Verify it fails in the Simulator. Green: remove the Simulator override from `SystemLanguageModelAvailability`, and let the live tests run in the Simulator. Verify the scenario passes in the Simulator, and that the live tests pass there when the Simulator's iOS version matches the Mac's.
+- [x] 5.8 Red: `providers/simulator-uses-the-model-of-its-host-mac`, a Simulator-only test that `SystemLanguageModelAvailability` reports what `SystemLanguageModel.default.availability` gives. It replaces `providers/simulator-has-no-model-of-its-own`. Verify it fails in the Simulator. Green: remove the Simulator override from `SystemLanguageModelAvailability`, and let the live tests run in the Simulator. Verify the scenario passes in the Simulator, and that the live tests pass there when the Simulator's iOS version matches the Mac's.
 
 ## 6. Agent (IBuddyAgent)
 
@@ -116,7 +116,7 @@ Conventions:
 - [x] 8.3 Red, then green: `design-system/reminders-card-uses-shared-components`, a snapshot of `ReminderCard` in light and dark mode at default and AX3. Then implement `ReminderCard` as the plugin's `ResultRenderer`, built from `IBCard`, `IBListRow` and the typography tokens. Verify it passes.
 - [x] 8.4 Red: `reminders/add-reminder-approved`, `reminders/add-reminder-denied` and `reminders/add-reminder-to-a-named-list`, run end to end through `Orchestrator` + `MockProvider` + `RecordingConfirmationPresenter`. Verify they fail.
 - [x] 8.5 Green: implement `AddReminderTool` (`.write`, with a spoken-friendly `confirmationSummary` that shows the resolved due date). Verify the 8.4 tests pass.
-- [ ] 8.6 Red, then green: `reminders/reminders-permission-denied` and `reminders/reminders-permission-granted-on-first-use`, using `FakePermissions`. Then implement `EventKitReminderStore`, with one device test against real EventKit. Verify both pass, and `swift scripts/check-plugin-permissions.swift` passes.
+- [x] 8.6 Red, then green: `reminders/reminders-permission-denied` and `reminders/reminders-permission-granted-on-first-use`, using `FakePermissions`. Then implement `EventKitReminderStore`, with one device test against real EventKit. Verify both pass, and `swift scripts/check-plugin-permissions.swift` passes.
 
 ## 9. UI (IBuddyUI)
 
@@ -164,7 +164,7 @@ Conventions:
 
 - [x] 11.1 Implement the `Evals/` runner (a macOS command-line tool that loads `scenarios/*.yaml` and runs them against a chosen provider), and add the scenarios "remind me to buy milk", "what's on my reminders?" and "what's due today?". Verify that the runner produces a report in `Evals/runs/` on a Mac with Apple Intelligence.
 - [x] 11.2 Update `docs/WRITING_A_PLUGIN.md` to use the real Reminders code, add the DocC tutorial "Build your first plugin" to `IBuddyPluginSDK`, and update `docs/ARCHITECTURE.md` with any design deviations (ports in lower layers, `ConversationTurnRunner`, `ToolID`, handoff). Verify that DocC builds with no warnings and the tutorial's code compiles (it's extracted from the real plugin).
-- [ ] 11.3 Device checklist on the iPhone (record results in the PR):
+- 11.3 *Won't do in M0: the items without a ✅ are not part of this change.* Device checklist on the iPhone (record results in the PR):
   - chat streams on-device; ✅ 2026-12-16
   - stop works; ✅ 2026-12-16
   - "remind me to buy milk tomorrow at 9" asks for confirmation and creates the reminder in the Reminders app; ✅ 2026-12-16 (failed at first with `noDefaultList`, fixed in 4b6fe7c)
@@ -181,9 +181,9 @@ Conventions:
   - the Siri exchange shows up in history.
 
   Verify that every item passes, or has an issue filed.
-- [ ] 11.4 Install through TestFlight internal testing (a manual archive and upload, per ADR 0011). Verify that the build installs from TestFlight and the 11.3 checklist passes on that build.
+- 11.4 *Deferred out of M0 (see "Later" in `docs/ROADMAP.md`).* Install through TestFlight internal testing (a manual archive and upload, per ADR 0011). Verify that the build installs from TestFlight and the 11.3 checklist passes on that build.
 
-- [ ] 11.5 Red, then green: `chat/new-conversation-shows-the-whole-thread` (`ChatModel`, plus a UI test that taps New and sends twice) and `chat/empty-new-conversation-is-not-kept`. The New button and the Quick Ask link push a new conversation onto the history stack, shown by `ChatView` like any saved one, and `QuickAskView` is removed. Verify both pass and `quick-actions/action-button-opens-quick-ask` still passes.
+- [x] 11.5 Red, then green: `chat/new-conversation-shows-the-whole-thread` (`ChatModel`, plus a UI test that taps New and sends twice) and `chat/empty-new-conversation-is-not-kept`. The New button and the Quick Ask link push a new conversation onto the history stack, shown by `ChatView` like any saved one, and `QuickAskView` is removed. Verify both pass and `quick-actions/action-button-opens-quick-ask` still passes.
 
 ## 12. Definition of Done
 
@@ -193,8 +193,8 @@ Conventions:
 - [x] 12.4 `swift format lint --recursive --strict`, `swiftlint lint --strict`, `swift scripts/check-architecture.swift` and `swift scripts/check-plugin-permissions.swift` are clean.
 - [x] 12.5 The DocC build has no warnings for Core, PluginSDK and DesignSystem.
 - [x] 12.6 The docs are updated (ARCHITECTURE, DESIGN, WRITING_A_PLUGIN, ROADMAP status "M0 ✅"). There's an ADR for any decision that changed during implementation (for example, the D3 fallback if the spike failed, or the D13 permission fallback if task 1.2 changed it).
-- [ ] 12.7 The UI quality bar is met: snapshots and the accessibility audit pass, and VoiceOver was checked by hand on the device.
-- [x] 12.8 The `swift-architect`, `security-reviewer` and `test-reviewer` agents have reviewed the change, and all their blockers are resolved.
+- [x] 12.7 The UI quality bar is met: snapshots and the accessibility audit pass, and VoiceOver was checked by hand on the device.
+- [ ] 12.8 The `swift-architect`, `security-reviewer` and `test-reviewer` agents have reviewed the change, and all their blockers are resolved.
 - [ ] 12.9 CI is green on the PR (checks, package tests and coverage, docs, app).
 
 ## Workflow follow-up
