@@ -9,13 +9,13 @@
         public init() {}
 
         public func makeSession(
-            instructions: String, tools: [ToolDefinition], toolHandler: @escaping OnDeviceToolHandler
+            transcript: OnDeviceTranscript, tools: [ToolDefinition], toolHandler: @escaping OnDeviceToolHandler
         ) -> any OnDeviceSession {
             let bridged = tools.compactMap { definition in
                 BridgedTool(definition: definition, handler: toolHandler)
             }
             let session = LanguageModelSession(
-                model: .default, tools: bridged, instructions: instructions.isEmpty ? nil : Instructions(instructions))
+                model: .default, tools: bridged, transcript: TranscriptTranslator.translate(transcript, tools: bridged))
             return SystemSession(session: session)
         }
     }
@@ -26,12 +26,62 @@
         public init() {}
 
         public func current() async -> OnDeviceAvailability {
+            // The Simulator reports its host Mac's model as available, but has no model assets of its own, so
+            // generating there always fails. Report it as unavailable instead.
+            #if targetEnvironment(simulator)
+                return .deviceNotEligible
+            #else
+                return Self.systemAvailability()
+            #endif
+        }
+
+        private static func systemAvailability() -> OnDeviceAvailability {
             switch SystemLanguageModel.default.availability {
             case .available: .available
             case .unavailable(.deviceNotEligible): .deviceNotEligible
             case .unavailable(.appleIntelligenceNotEnabled): .appleIntelligenceNotEnabled
             case .unavailable: .modelNotReady
             }
+        }
+    }
+
+    /// Builds the framework's conversation from the provider's own.
+    ///
+    /// Each entry keeps its role, so the model can tell its own earlier answers from what the user said.
+    enum TranscriptTranslator {
+        static func translate(_ transcript: OnDeviceTranscript, tools: [any Tool]) -> Transcript {
+            var entries: [Transcript.Entry] = []
+            if !transcript.instructions.isEmpty || !tools.isEmpty {
+                entries.append(
+                    .instructions(
+                        Transcript.Instructions(
+                            segments: transcript.instructions.isEmpty ? [] : [text(transcript.instructions)],
+                            toolDefinitions: tools.map { Transcript.ToolDefinition(tool: $0) })))
+            }
+            for entry in transcript.entries {
+                switch entry {
+                case .prompt(let content):
+                    entries.append(.prompt(Transcript.Prompt(segments: [text(content)])))
+                case .response(let content):
+                    entries.append(.response(Transcript.Response(assetIDs: [], segments: [text(content)])))
+                case .toolCalls(let calls):
+                    entries.append(.toolCalls(Transcript.ToolCalls(calls.map(toolCall(for:)))))
+                case .toolOutput(let callID, let name, let content):
+                    entries.append(
+                        .toolOutput(Transcript.ToolOutput(id: callID, toolName: name, segments: [text(content)])))
+                }
+            }
+            return Transcript(entries: entries)
+        }
+
+        private static func text(_ content: String) -> Transcript.Segment {
+            .text(Transcript.TextSegment(content: content))
+        }
+
+        private static func toolCall(for call: ToolCall) -> Transcript.ToolCall {
+            let json = (try? JSONEncoder().encode(call.arguments)).flatMap { String(bytes: $0, encoding: .utf8) }
+            let arguments = json.flatMap { try? GeneratedContent(json: $0) } ?? GeneratedContent(properties: [:])
+            return Transcript.ToolCall(id: call.id, toolName: call.name, arguments: arguments)
         }
     }
 

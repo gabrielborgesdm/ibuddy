@@ -51,6 +51,26 @@ struct ScenarioTests {
         }
     }
 
+    @Test("a scenario can start from earlier messages, each saying who said it")
+    func readsHistory() throws {
+        let scenario = try Scenario(
+            yaml: """
+                prompt: "Why?"
+                history:
+                  - "user: Hi"
+                  - "assistant: Hello! How can I help you?"
+                """, file: "h.yaml")
+        #expect(scenario.history == [.user("Hi"), .assistant("Hello! How can I help you?")])
+        #expect(try Scenario(yaml: "prompt: a", file: "n.yaml").history.isEmpty)
+    }
+
+    @Test("a history line that doesn't say who said it is refused")
+    func badHistoryLine() {
+        #expect(throws: ScenarioError.self) {
+            try Scenario(yaml: "prompt: a\nhistory: [\"Hi there\"]", file: "b.yaml")
+        }
+    }
+
     @Test("the scenarios in the repository all load")
     func repositoryScenariosLoad() throws {
         var directory = URL(fileURLWithPath: #filePath)

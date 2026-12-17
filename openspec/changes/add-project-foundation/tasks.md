@@ -75,6 +75,8 @@ Conventions:
   Verify they fail.
 - [x] 5.4 Green: implement `AppleFoundationModelProvider`: availability mapping, streaming, the `JSONSchema` → `DynamicGenerationSchema` conversion, `BridgedTool` with serialized calls, and the per-turn session table keyed by `turnID`. Verify the 5.3 tests pass.
 - [x] 5.5 Red, then green: `providers/on-device-provider-answers-without-network`, `providers/on-device-provider-calls-an-offered-tool` and `providers/tools-are-not-sent-to-a-provider-without-tool-support`. The first two are device or Mac tests with `.enabled(if: model available)`. Verify they pass on the iPhone or on a Mac with Apple Intelligence, and are skipped (not failing) on CI.
+- [x] 5.6 Red: `providers/on-device-provider-keeps-who-said-what` and `providers/tool-results-never-become-instructions`, using a fake session that records the conversation it is given. Verify they fail. Green: replace the text rendering in `AppleFoundationModelProvider` with an `OnDeviceTranscript`, and build the system model's `Transcript` from it in `SystemLanguageModelFactory`. Add a unit test for the translation and a live test that is skipped without the model. Verify they pass.
+- [x] 5.7 Add the eval scenario `remembers-who-said-what` (the iPhone conversation where the model blamed the user for its own thanks), with `history:` support in the eval runner. Run it with `--provider apple` before and after 5.6 and keep both reports.
 
 ## 6. Agent (IBuddyAgent)
 

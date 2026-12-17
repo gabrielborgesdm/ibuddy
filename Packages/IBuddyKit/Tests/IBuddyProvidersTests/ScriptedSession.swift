@@ -20,7 +20,7 @@ struct ScriptContext: Sendable {
 /// A fake Foundation Models session whose behavior is a closure.
 final class ScriptedSessionFactory: OnDeviceSessionFactory, Sendable {
     struct Made: Sendable {
-        let instructions: String
+        let transcript: OnDeviceTranscript
         let tools: [ToolDefinition]
     }
 
@@ -34,9 +34,9 @@ final class ScriptedSessionFactory: OnDeviceSessionFactory, Sendable {
     var made: [Made] { state.withLock { $0 } }
 
     func makeSession(
-        instructions: String, tools: [ToolDefinition], toolHandler: @escaping OnDeviceToolHandler
+        transcript: OnDeviceTranscript, tools: [ToolDefinition], toolHandler: @escaping OnDeviceToolHandler
     ) -> any OnDeviceSession {
-        state.withLock { $0.append(Made(instructions: instructions, tools: tools)) }
+        state.withLock { $0.append(Made(transcript: transcript, tools: tools)) }
         return Session(script: script, tools: tools, toolHandler: toolHandler)
     }
 

@@ -81,13 +81,12 @@ public final class AppleFoundationModelProvider: LLMProvider {
         }
         let bridge = TurnBridge()
         bridges.withLock { $0[request.turnID] = bridge }
-        let rendered = Self.render(request.messages)
+        let (transcript, prompt) = Self.transcript(for: request.messages)
         let handler: OnDeviceToolHandler = { name, arguments in
             try await bridge.handle(name: name, arguments: arguments)
         }
-        let session = factory.makeSession(
-            instructions: rendered.instructions, tools: request.tools, toolHandler: handler)
-        await bridge.start(session: session, prompt: rendered.prompt)
+        let session = factory.makeSession(transcript: transcript, tools: request.tools, toolHandler: handler)
+        await bridge.start(session: session, prompt: prompt)
         return bridge
     }
 
@@ -121,30 +120,36 @@ public final class AppleFoundationModelProvider: LLMProvider {
 
     // MARK: Rendering
 
-    /// Splits a conversation into what the session is told up front and what it is asked now.
+    /// Splits a conversation into what the session starts from and what it is asked now.
     ///
-    /// The session is built from text, so earlier turns and tool results go into the instructions. When the
-    /// conversation ends with a user message, that message is the prompt.
-    static func render(_ messages: [ChatMessage]) -> (instructions: String, prompt: String) {
+    /// System messages become the instructions. Every other message stays a separate entry with its own role,
+    /// so the model can tell its own earlier answers from what the user said, and tool output is never part of
+    /// the instructions. When the conversation ends with a user message, that message is the prompt.
+    static func transcript(for messages: [ChatMessage]) -> (transcript: OnDeviceTranscript, prompt: String) {
         var history = messages
         var prompt = "Continue, using the conversation above."
         if let last = history.last, last.role == .user {
             prompt = last.content
             history.removeLast()
         }
-        let lines = history.map { message -> String in
+        var instructions: [String] = []
+        var entries: [OnDeviceTranscript.Entry] = []
+        for message in history {
             switch message.role {
-            case .system: message.content
-            case .user: "User: \(message.content)"
+            case .system:
+                if !message.content.isEmpty { instructions.append(message.content) }
+            case .user:
+                entries.append(.prompt(message.content))
             case .assistant:
-                (message.content.isEmpty
-                    ? []
-                    : ["Assistant: \(message.content)"]
-                        + message.toolCalls.map { "Assistant called \($0.name)." }).joined(separator: "\n")
+                // A message that only made tool calls has no text, and still counts.
+                if !message.content.isEmpty { entries.append(.response(message.content)) }
+                if !message.toolCalls.isEmpty { entries.append(.toolCalls(message.toolCalls)) }
             case .tool:
-                message.toolResult.map { "Result of \($0.name): \($0.content)" } ?? ""
+                if let result = message.toolResult {
+                    entries.append(.toolOutput(callID: result.callID, name: result.name, content: result.content))
+                }
             }
         }
-        return (lines.filter { !$0.isEmpty }.joined(separator: "\n"), prompt)
+        return (OnDeviceTranscript(instructions: instructions.joined(separator: "\n\n"), entries: entries), prompt)
     }
 }

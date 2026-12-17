@@ -28,6 +28,9 @@ Scenarios run against the Reminders plugin over a few reminders that live in mem
 name: remind-me-to-buy-milk          # defaults to the file name
 description: Adds a reminder after asking the user to confirm
 prompt: "remind me to buy milk tomorrow at 9"
+history:                             # optional: what was said before the prompt, oldest first
+  - "user: hi"
+  - "assistant: Hello! How can I help you?"
 expect:                              # every line is optional
   tools: [add_reminder]              # the tools the model must call, in order; [] means none
   confirmations: 1                   # how many times the user must be asked

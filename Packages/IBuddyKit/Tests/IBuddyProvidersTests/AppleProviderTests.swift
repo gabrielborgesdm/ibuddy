@@ -88,19 +88,6 @@ struct AppleProviderTests {
         #expect(events == [.text("Hello"), .text(", world"), .finished(nil)])
     }
 
-    @Test("system messages become instructions and the last user message becomes the prompt")
-    func instructionsAndPrompt() async throws {
-        let (provider, factory) = provider()
-        let request = ChatRequest(
-            turnID: UUID(),
-            messages: [.system("Be brief."), .user("first"), .assistant("reply"), .user("second")])
-        _ = try await collect(provider, request)
-        let made = try #require(factory.made.first)
-        #expect(made.instructions.contains("Be brief."))
-        #expect(made.instructions.contains("first") && made.instructions.contains("reply"))
-        #expect(!made.instructions.contains("second"))
-    }
-
     // MARK: Tool bridge (D3)
 
     @Test("a follow-up stream with the same turn id resumes the suspended tool call")
@@ -195,8 +182,11 @@ struct AppleProviderTests {
         #expect(text(in: events) == "Done.")
         let made = try #require(factory.made.first)
         #expect(made.tools == [weather])
-        #expect(made.instructions.contains("21 degrees"), "The tool result is part of what the model is given")
-        #expect(made.instructions.contains("weather in Lisbon?"))
+        #expect(
+            made.transcript.entries == [
+                .prompt("weather in Lisbon?"), .toolCalls([call]),
+                .toolOutput(callID: "call-1", name: "get_weather", content: "21 degrees"),
+            ], "The tool result is part of what the model is given")
     }
 
     @Test("finishing the turn resumes the suspended call with a cancellation and drops the session")

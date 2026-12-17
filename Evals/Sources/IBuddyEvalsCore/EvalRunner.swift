@@ -54,7 +54,7 @@ public struct EvalRunner: Sendable {
         let orchestrator = Orchestrator(
             catalog: catalog(), provider: provider, confirmations: confirmations)
         let request = TurnRequest(
-            messages: [.user(scenario.prompt)],
+            messages: scenario.history + [.user(scenario.prompt)],
             context: ToolContext(date: now, timeZone: timeZone, locale: locale), deadline: timeLimit)
 
         var tools: [String] = []

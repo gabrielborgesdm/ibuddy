@@ -1,4 +1,5 @@
 public import Foundation
+public import IBuddyCore
 
 /// What a scenario expects of a turn.
 public struct Expectations: Sendable, Hashable {
@@ -27,12 +28,18 @@ public struct Scenario: Sendable, Hashable {
     public let name: String
     public let summary: String
     public let prompt: String
+    /// What was said before the prompt, oldest first.
+    public let history: [ChatMessage]
     public let expectations: Expectations
 
-    public init(name: String, summary: String = "", prompt: String, expectations: Expectations = Expectations()) {
+    public init(
+        name: String, summary: String = "", prompt: String, history: [ChatMessage] = [],
+        expectations: Expectations = Expectations()
+    ) {
         self.name = name
         self.summary = summary
         self.prompt = prompt
+        self.history = history
         self.expectations = expectations
     }
 
@@ -61,7 +68,22 @@ public struct Scenario: Sendable, Hashable {
         if case .scalar(let given)? = root["name"] { name = given } else { name = fallback }
         let summary: String
         if case .scalar(let given)? = root["description"] { summary = given } else { summary = "" }
-        self.init(name: name, summary: summary, prompt: prompt, expectations: expectations)
+        var history: [ChatMessage] = []
+        if case .list(let lines)? = root["history"] {
+            history = try lines.map { try Self.message(from: $0, file: file) }
+        }
+        self.init(name: name, summary: summary, prompt: prompt, history: history, expectations: expectations)
+    }
+
+    /// A history line such as `user: Hi` or `assistant: Hello!`.
+    private static func message(from line: String, file: String) throws -> ChatMessage {
+        if line.hasPrefix("user:") {
+            return .user(line.dropFirst("user:".count).trimmingCharacters(in: .whitespaces))
+        }
+        if line.hasPrefix("assistant:") {
+            return .assistant(line.dropFirst("assistant:".count).trimmingCharacters(in: .whitespaces))
+        }
+        throw ScenarioError(file: file, message: "a history line starts with `user:` or `assistant:`: \(line)")
     }
 
     /// Every `*.yaml` scenario in `directory`, sorted by file name.

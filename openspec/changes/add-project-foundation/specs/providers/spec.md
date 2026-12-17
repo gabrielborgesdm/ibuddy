@@ -49,6 +49,10 @@ A provider SHALL report whether it can currently serve requests, and SHALL give 
 - **WHEN** the on-device model assets are not ready yet
 - **THEN** the on-device provider reports itself unavailable with the reason "model not ready"
 
+#### Scenario: Simulator has no model of its own
+- **WHEN** the app runs in the iOS Simulator, which reports the host Mac's model as available but cannot generate with it
+- **THEN** the on-device provider reports itself unavailable with the reason "device not eligible"
+
 ### Requirement: Provider errors are typed and user-presentable
 A provider SHALL fail with a typed error (unavailable, rate limited, context too long, cancelled, network, or unknown), and every error SHALL carry a localized message the user can understand.
 
@@ -70,3 +74,15 @@ The app SHALL include a provider backed by Apple's on-device system language mod
 #### Scenario: On-device provider calls an offered tool
 - **WHEN** a request offers a tool and the prompt clearly requires it
 - **THEN** the on-device provider emits a tool-call event for that tool
+
+#### Scenario: On-device provider keeps who said what
+- **WHEN** a request carries earlier user and assistant messages
+- **THEN** the model session receives them as separate user turns and model turns, in their original order
+- **AND** only the system message is given to the model as instructions
+- **AND** the newest user message is the prompt
+
+#### Scenario: Tool results never become instructions
+- **WHEN** a request carries earlier tool calls and their results
+- **THEN** the model session receives them as tool-call and tool-output entries in the conversation, after the turn that made the call
+- **AND** the instructions contain no tool output
+- **AND** an assistant message that only made tool calls is kept

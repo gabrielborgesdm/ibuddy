@@ -16,13 +16,47 @@ public protocol OnDeviceSession: Sendable {
     func respond(to prompt: String) -> AsyncThrowingStream<String, any Error>
 }
 
+/// What a new session is told before it answers: the instructions, and the conversation so far with who said
+/// each part.
+///
+/// The conversation is kept as separate entries, not as text, because the model can't reliably tell who said
+/// what in a transcript written out as text, and text in the instructions is trusted more than anything else.
+public struct OnDeviceTranscript: Sendable, Equatable {
+    /// One part of the conversation so far.
+    public enum Entry: Sendable, Equatable {
+        /// Something the user said.
+        case prompt(String)
+        /// Something the model said.
+        case response(String)
+        /// Tools the model asked for.
+        case toolCalls([ToolCall])
+        /// What a tool returned.
+        case toolOutput(callID: String, name: String, content: String)
+    }
+
+    /// What the model is told to do.
+    ///
+    /// Only system messages go here.
+    public var instructions: String
+    /// The conversation so far, oldest first.
+    ///
+    /// It doesn't include the prompt being answered.
+    public var entries: [Entry]
+
+    /// Creates a transcript.
+    public init(instructions: String, entries: [Entry] = []) {
+        self.instructions = instructions
+        self.entries = entries
+    }
+}
+
 /// Creates sessions for the on-device model.
 ///
 /// The real one wraps Foundation Models; tests use a scripted one.
 public protocol OnDeviceSessionFactory: Sendable {
-    /// Creates a session that follows `instructions` and may call `tools` through `toolHandler`.
+    /// Creates a session that starts from `transcript` and may call `tools` through `toolHandler`.
     func makeSession(
-        instructions: String, tools: [ToolDefinition], toolHandler: @escaping OnDeviceToolHandler
+        transcript: OnDeviceTranscript, tools: [ToolDefinition], toolHandler: @escaping OnDeviceToolHandler
     ) -> any OnDeviceSession
 }
 

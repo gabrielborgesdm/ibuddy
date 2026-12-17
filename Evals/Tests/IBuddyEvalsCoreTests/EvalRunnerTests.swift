@@ -40,6 +40,18 @@ struct EvalRunnerTests {
         #expect(outcome.failures.contains { $0.contains("add_reminder") })
     }
 
+    @Test("a scenario's earlier messages come before its prompt, with their roles")
+    func historyComesFirst() async throws {
+        let provider = MockProvider(responses: [.text("ok")])
+        let scenario = Scenario(
+            name: "h", prompt: "Why?", history: [.user("Hi"), .assistant("Hello!")], expectations: Expectations())
+
+        _ = await EvalRunner(provider: provider).run(scenario)
+
+        let messages = try #require(provider.requests.first).messages.filter { $0.role != .system }
+        #expect(messages == [.user("Hi"), .assistant("Hello!"), .user("Why?")])
+    }
+
     @Test("a provider that fails makes the scenario fail instead of stopping the run")
     func providerFailure() async {
         let outcome = await run(addMilk, responses: [.failure(.network)])

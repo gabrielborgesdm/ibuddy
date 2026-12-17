@@ -48,6 +48,73 @@
         }
     }
 
+    @Suite("Transcript translation")
+    struct TranscriptTranslationTests {
+        @Test("each entry keeps its role, in order, and tool calls keep their arguments")
+        func keepsRolesAndOrder() throws {
+            let call = ToolCall(id: "call-1", name: "get_weather", arguments: .object(["city": .string("Lisbon")]))
+            let transcript = OnDeviceTranscript(
+                instructions: "Be brief.",
+                entries: [
+                    .prompt("weather?"), .toolCalls([call]),
+                    .toolOutput(callID: "call-1", name: "get_weather", content: "21 degrees"),
+                    .response("It is 21."),
+                ])
+
+            let result = TranscriptTranslator.translate(transcript, tools: [])
+
+            #expect(result.count == 5)
+            let entries = Array(result)
+            guard case .instructions(let instructions) = entries[0] else {
+                Issue.record("not instructions")
+                return
+            }
+            guard case .prompt(let prompt) = entries[1] else {
+                Issue.record("not a prompt")
+                return
+            }
+            guard case .toolCalls(let calls) = entries[2] else {
+                Issue.record("not tool calls")
+                return
+            }
+            guard case .toolOutput(let output) = entries[3] else {
+                Issue.record("not tool output")
+                return
+            }
+            guard case .response(let response) = entries[4] else {
+                Issue.record("not a response")
+                return
+            }
+            #expect(text(of: instructions.segments) == "Be brief.")
+            #expect(text(of: prompt.segments) == "weather?")
+            #expect(calls.first?.toolName == "get_weather" && calls.first?.id == "call-1")
+            #expect(calls.first?.arguments.jsonString.contains("Lisbon") == true)
+            #expect(output.id == "call-1" && text(of: output.segments) == "21 degrees")
+            #expect(text(of: response.segments) == "It is 21.")
+        }
+
+        @Test("with no instructions and no tools, the conversation has no instructions entry")
+        func noInstructionsEntry() {
+            let result = TranscriptTranslator.translate(
+                OnDeviceTranscript(instructions: "", entries: [.prompt("hi")]), tools: [])
+            #expect(result.count == 1)
+        }
+
+        private func text(of segments: [Transcript.Segment]) -> String {
+            segments.compactMap { if case .text(let text) = $0 { text.content } else { nil } }.joined()
+        }
+    }
+
+    #if targetEnvironment(simulator)
+        @Suite("Apple on-device model in the Simulator")
+        struct SimulatorAvailabilityTests {
+            @Test(.spec("providers/simulator-has-no-model-of-its-own"))
+            func simulatorIsNotEligible() async {
+                #expect(await SystemLanguageModelAvailability().current() == .deviceNotEligible)
+            }
+        }
+    #endif
+
     @Suite("Apple on-device model (live)", .serialized)
     struct SystemLanguageModelLiveTests {
         private func provider() -> AppleFoundationModelProvider {
@@ -86,6 +153,30 @@
             }
             await provider.finishTurn(request.turnID)
             #expect(calls.first?.name == "get_weather")
+        }
+
+        @Test(
+            "the real model accepts a conversation with earlier turns and a tool round trip",
+            .enabled(if: systemModelIsAvailable, "Needs a device with Apple Intelligence available"))
+        func answersFromAStructuredHistory() async throws {
+            let call = ToolCall(id: "call-1", name: "get_weather", arguments: .object(["city": .string("Lisbon")]))
+            let request = ChatRequest(
+                turnID: UUID(),
+                messages: [
+                    .system("You are IBuddy. Answer in one short sentence."),
+                    .user("Hi"), .assistant("Hello! How can I help you?"),
+                    .user("Weather in Lisbon?"), .assistant("", toolCalls: [call]),
+                    .tool(ToolResultPayload(callID: "call-1", name: "get_weather", content: "21 degrees")),
+                    .assistant("It is 21 degrees."),
+                    .user("Which city did I ask about?"),
+                ], tools: [LLMProviderContract.weatherTool])
+            var answer = ""
+            let provider = provider()
+            for try await event in provider.stream(request) {
+                if case .text(let fragment) = event { answer += fragment }
+            }
+            await provider.finishTurn(request.turnID)
+            #expect(answer.contains("Lisbon"), "Got: \(answer)")
         }
 
         @Test(

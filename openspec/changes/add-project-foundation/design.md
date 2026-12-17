@@ -71,7 +71,7 @@ Foundation Models' `LanguageModelSession` **runs tools itself**: it calls `Tool.
   - when the orchestrator's follow-up `stream` call arrives with the same `turnID` and the pending call's result, returns that result, already wrapped by the orchestrator, to the session.
 - The provider keeps one `LanguageModelSession` per turn, in a table keyed by `turnID`. That way the session's own transcript stays consistent, and the stateless contract in D2 still holds from the orchestrator's point of view. No resume hook is needed in `ChatRequest`: the follow-up request itself carries the result.
 - If the session calls several tools before the first result returns, `BridgedTool` serializes them: each call is emitted, and the next is held until the previous one has been resumed.
-- If no suspended session exists for the `turnID` (after a handoff resume, a relaunch, or a re-route back to on-device), the provider starts a new session from the request's full history.
+- If no suspended session exists for the `turnID` (after a handoff resume, a relaunch, or a re-route back to on-device), the provider starts a new session from the request's full history. That history goes in as a structured conversation (user turns, model turns, tool calls and tool outputs), never as text inside the instructions. Flattened text made the small on-device model confuse its own earlier answers with the user's, and it gave tool output, which can be untrusted, the authority of instructions.
 - `finishTurn(_:)`, the follow-up stream being cancelled, or the turn being abandoned resumes any suspended continuation with a cancellation and drops the session.
 
 *Alternatives considered:*
