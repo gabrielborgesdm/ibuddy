@@ -3,6 +3,7 @@ import IBuddyPluginSDK
 import IBuddyTestSupport
 import SnapshotTesting
 import SwiftUI
+import Synchronization
 import Testing
 
 @testable import IBuddyPluginReminders
@@ -46,7 +47,15 @@ struct ReminderCardTests {
 
     @Test(.spec("reminders/tapping-the-card-opens-reminders"))
     func tappingTheCardOpensReminders() {
-        #expect(ReminderCard.remindersAppURL == URL(string: "x-apple-reminderkit://"))
+        let opened = Mutex<[URL]>([])
+        let openURL = OpenURLAction { url in
+            opened.withLock { $0.append(url) }
+            return .handled
+        }
+
+        ReminderCard.open(using: openURL)
+
+        #expect(opened.withLock { $0 } == [URL(string: "x-apple-reminderkit://")])
     }
 
     @Test("the plugin draws its attachments with its own renderer")

@@ -24,6 +24,11 @@ struct ReminderCard: View {
     /// Where a tap on the card goes: the Reminders app.
     static let remindersAppURL = URL(string: "x-apple-reminderkit://")
 
+    /// What a tap on the card does: opens the Reminders app.
+    static func open(using openURL: OpenURLAction) {
+        if let url = remindersAppURL { openURL(url) }
+    }
+
     let attachment: Attachment
     @Environment(\.locale) private var locale
     @Environment(\.timeZone) private var timeZone
@@ -31,7 +36,7 @@ struct ReminderCard: View {
 
     var body: some View {
         Button {
-            if let url = Self.remindersAppURL { openURL(url) }
+            Self.open(using: openURL)
         } label: {
             IBCard(title: attachment.title, systemImage: "checklist") {
                 ForEach(rows) { row in
