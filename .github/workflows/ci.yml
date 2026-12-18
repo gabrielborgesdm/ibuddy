@@ -75,11 +75,12 @@ jobs:
         run: |
           xcodebuild build -project IBuddy.xcodeproj -scheme IBuddy \
             -destination 'generic/platform=iOS Simulator' CODE_SIGNING_ALLOWED=NO
+      # The xcode-27 image has the iOS 27.3 SDK but its newest Simulators are iOS 27.2, without an iPhone 17 Pro.
       # Ad-hoc signing, not none: the Keychain test needs the app's entitlements, which only a signed build has.
       - name: Test (snapshots, UI, accessibility audit)
         run: |
           xcodebuild test -project IBuddy.xcodeproj -scheme IBuddy \
-            -destination 'platform=iOS Simulator,name=iPhone 17 Pro' \
+            -destination 'platform=iOS Simulator,name=iPhone 18 Pro,OS=27.2' \
             -resultBundlePath build/AppTests.xcresult \
             CODE_SIGN_IDENTITY=- CODE_SIGNING_ALLOWED=YES CODE_SIGN_STYLE=Manual DEVELOPMENT_TEAM=
       # The result bundle holds each failure's details and screenshots, such as which element an audit flagged.
