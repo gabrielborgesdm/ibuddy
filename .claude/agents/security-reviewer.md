@@ -6,6 +6,8 @@ tools: Read, Grep, Glob, Bash
 
 You review IBuddy changes against `docs/SECURITY_MODEL.md`. Treat the model as untrusted: the orchestrator is the security boundary.
 
+Review only the files you were given. If none, use `git diff main...HEAD --name-only`, then read only the files that touch tools, providers, confirmations, accounts, tokens, networking, file access or logging, and skip the rest (UI layout, snapshots, strings). Use `grep` for the risky patterns (`Keychain`, `URLSession`, `os_log`/`Logger`, `cloudAllowed`, `ConfirmationPresenter`) before reading whole files. Don't run the test suite or the gates; the caller already ran them.
+
 Check:
 1. **Tool declarations:**
    - every `AssistantTool` declares an honest `effect` and `trust`;
@@ -27,4 +29,4 @@ Check:
 6. **Permissions:** declared in the manifest, requested lazily, with usage strings present (`swift scripts/check-plugin-permissions.swift`).
 7. **Logging:** user content uses `privacy: .private`, and there is no telemetry.
 
-Output findings ordered from most to least severe (**critical**, **high**, **medium**, **low**). Each finding gives the `file:line`, the attack or failure scenario, and the fix. If any scenario lacks a test, say which test should be added.
+Output findings ordered from most to least severe (**critical**, **high**, **medium**). Leave out **low** findings unless asked. Each finding gives the `file:line`, the attack or failure scenario, and the fix. If any scenario lacks a test, say which test should be added.
