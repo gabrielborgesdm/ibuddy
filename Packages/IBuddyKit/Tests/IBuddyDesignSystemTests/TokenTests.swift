@@ -1,3 +1,4 @@
+import Foundation
 import IBuddyTestSupport
 import SwiftUI
 import Testing
@@ -17,12 +18,37 @@ struct TokenTests {
         #expect(Radius.bubble > Radius.chip)
     }
 
-    @Test(.spec("design-system/reduce-motion"))
+    @Test("Reduce Motion turns every motion token into no animation")
     func reduceMotionRemovesAnimation() {
         for motion in [Motion.standard, .quick, .emphasized] {
             #expect(motion.animation(reduceMotion: true) == nil, "\(motion) moves nothing")
             #expect(motion.animation(reduceMotion: false) != nil)
         }
+    }
+
+    /// The chat moves nothing on its own, so Reduce Motion holds as long as every animation goes through
+    /// `ibAnimation`, which drops the movement when Reduce Motion is on. A raw animation would ignore the setting.
+    @Test(.spec("design-system/reduce-motion"))
+    func everyAnimationRespectsReduceMotion() throws {
+        let root = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+            .deletingLastPathComponent().deletingLastPathComponent()
+        let folders = ["App", "Shared", "Widgets", "Packages/IBuddyKit/Sources", "Packages/IBuddyPlugins/Sources"]
+        let rawAnimation = /withAnimation|\.animation\(|\.transition\(/
+        var offenders: [String] = []
+        for folder in folders {
+            let url = root.appending(path: folder)
+            guard let files = FileManager.default.enumerator(at: url, includingPropertiesForKeys: nil) else { continue }
+            for case let file as URL in files
+            where file.pathExtension == "swift" && file.lastPathComponent != "Tokens.swift" {
+                let lines = try String(contentsOf: file, encoding: .utf8).split(separator: "\n")
+                for (index, line) in lines.enumerated() where line.contains(rawAnimation) {
+                    offenders.append("\(folder)/\(file.lastPathComponent):\(index + 1)")
+                }
+            }
+        }
+        #expect(FileManager.default.fileExists(atPath: root.appending(path: "App").path), "The scan found the sources")
+        #expect(offenders.isEmpty, "Use ibAnimation instead: \(offenders)")
     }
 
     @Test("reduce transparency makes surfaces opaque")
