@@ -54,34 +54,6 @@ jobs:
       - name: Evals runner (builds and its own tests; the evals themselves are not a gate)
         run: scripts/swift-test.sh Evals
 
-  ios-package-tests:
-    name: Package tests on iOS (snapshots, Dynamic Type)
-    runs-on: xcode-27
-    steps:
-      - uses: actions/checkout@v4
-      - uses: maxim-lobanov/setup-xcode@v1
-        with: { xcode-version: "${{ env.XCODE_VERSION }}" }
-      # The iOS-only tests (iOS snapshots, the largest text sizes, screen snapshots) run only in the Simulator.
-      - name: IBuddyKit tests on iOS
-        working-directory: Packages/IBuddyKit
-        run: |
-          xcodebuild test -scheme IBuddyKit-Package \
-            -destination 'platform=iOS Simulator,name=iPhone 18 Pro,OS=27.2' \
-            -resultBundlePath ../../build/IBuddyKit-iOS.xcresult
-      - name: IBuddyPlugins tests on iOS
-        working-directory: Packages/IBuddyPlugins
-        run: |
-          xcodebuild test -scheme IBuddyPlugins \
-            -destination 'platform=iOS Simulator,name=iPhone 18 Pro,OS=27.2' \
-            -resultBundlePath ../../build/IBuddyPlugins-iOS.xcresult
-      - name: Upload test results
-        if: failure()
-        uses: actions/upload-artifact@v4
-        with:
-          name: PackageTests-iOS.xcresult
-          path: build/*.xcresult
-          retention-days: 7
-
   docs:
     name: DocC (no warnings)
     runs-on: xcode-27
@@ -92,8 +64,10 @@ jobs:
       - name: Build documentation (no warnings in our sources)
         run: scripts/check-docc.sh
 
+  # Simulator tests (iOS snapshots, UI tests, the accessibility audit) took 20 to 30 minutes per run here, so they
+  # run on the developer's Mac instead (see docs/TESTING.md).
   app:
-    name: App build + snapshot/UI tests
+    name: App build
     runs-on: xcode-27
     steps:
       - uses: actions/checkout@v4
@@ -103,19 +77,3 @@ jobs:
         run: |
           xcodebuild build -project IBuddy.xcodeproj -scheme IBuddy \
             -destination 'generic/platform=iOS Simulator' CODE_SIGNING_ALLOWED=NO
-      # The xcode-27 image has the iOS 27.3 SDK but its newest Simulators are iOS 27.2, without an iPhone 17 Pro.
-      # Ad-hoc signing, not none: the Keychain test needs the app's entitlements, which only a signed build has.
-      - name: Test (snapshots, UI, accessibility audit)
-        run: |
-          xcodebuild test -project IBuddy.xcodeproj -scheme IBuddy \
-            -destination 'platform=iOS Simulator,name=iPhone 18 Pro,OS=27.2' \
-            -resultBundlePath build/AppTests.xcresult \
-            CODE_SIGN_IDENTITY=- CODE_SIGNING_ALLOWED=YES CODE_SIGN_STYLE=Manual DEVELOPMENT_TEAM=
-      # The result bundle holds each failure's details and screenshots, such as which element an audit flagged.
-      - name: Upload test results
-        if: failure()
-        uses: actions/upload-artifact@v4
-        with:
-          name: AppTests.xcresult
-          path: build/AppTests.xcresult
-          retention-days: 7

@@ -46,7 +46,7 @@ The scenario id is `<capability>/<slug>`. The slug is the title in lowercase, wi
 | **Contract** | Reusable suites that **every implementation of a port must pass**: `LLMProviderContract`, `PluginContract`, `KnowledgeSourceContract`, `CapabilityBackendContract` | Defined in `IBuddyTestSupport`; plugin authors run them for free |
 | **Integration** | Orchestrator + real plugins + `MockProvider` + in-memory services | `swift test` |
 | **HTTP providers** | Recorded request and response fixtures through a `URLProtocol` stub. **No network in CI** | `swift test` |
-| **Snapshot / UI** | Design-system components and plugin cards (light and dark mode, default and largest Dynamic Type), an XCUITest smoke test, `performAccessibilityAudit()` | `xcodebuild test` on a pinned simulator |
+| **Snapshot / UI** | Design-system components and plugin cards (light and dark mode, default and largest Dynamic Type), an XCUITest smoke test, `performAccessibilityAudit()` | `xcodebuild test` in the Simulator, on the developer's Mac before a change is done. Not in CI, where it took 20 to 30 minutes a run |
 | **Evals** | Real-model behavior on scenario files in `Evals/` | Manual or nightly. **Not a CI gate**, because model output varies |
 
 ## `IBuddyTestSupport`
@@ -60,7 +60,8 @@ This module ships test doubles and contracts, so tests never touch real models, 
 
 | Gate | Command | Fails when |
 |---|---|---|
-| Tests | `scripts/swift-test.sh` (each package), `xcodebuild test` | any test fails |
+| Tests | `scripts/swift-test.sh` (each package) on macOS. Mac snapshots are skipped there, because they depend on the Mac that recorded them | any test fails |
+| App build | `xcodebuild build` for the iOS Simulator | the app doesn't compile |
 | Spec coverage | `swift scripts/check-spec-coverage.swift` | a scenario in an archived spec, or in a change whose tasks are all checked, has no tagged test. Changes still in progress are reported (`12/111 tagged`) but don't fail, so proposal PRs and partly applied branches stay green |
 | Coverage | `scripts/check-coverage.sh 80` | line coverage across Core, PluginSDK, Agent and Services is below 80% |
 | Architecture | `swift scripts/check-architecture.swift` | a layer imports something it must not |
