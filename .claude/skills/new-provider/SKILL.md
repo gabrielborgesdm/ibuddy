@@ -11,7 +11,7 @@ description: Add a new LLMProvider (cloud or local) to IBuddyProviders with capa
    - the request and response mapping, including translating the shared tool format into the provider's own;
    - streaming parsing (SSE or the provider's format), emitting `.textDelta`, `.toolCall` and `.finished(usage)`.
 3. Get the API key from `SecretStore`, which is injected; never read it from the environment. Make all HTTP calls through the injected `HTTPClient`.
-4. **Tests, test-first** (`tdd-scenario` skill):
+4. **Tests** (`tdd-scenario` skill). The provider has no UI of its own, so its request mapping, translation and parsing get tests while you build; the conversation itself is tried in the app before the rest is locked in:
    - `LLMProviderContract.verify(provider)`;
    - recorded fixtures in `Tests/IBuddyProvidersTests/Fixtures/<name>/`, replayed with the `URLProtocol` stub. **No network in tests.**
 5. Register the provider in `AppEnvironment`, and add it to the Settings → Providers list.

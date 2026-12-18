@@ -25,13 +25,17 @@ xcodebuild -project IBuddy.xcodeproj -scheme IBuddy \
   -destination 'platform=iOS Simulator,name=iPhone 17 Pro' test # snapshot + UI tests
 ```
 
-## Workflow: spec first, then test-driven
+## Workflow: spec first, try it, then lock it in with tests
 
-1. **No feature code without an OpenSpec change.** Use `/openspec-propose <id>`, or the `openspec/changes/<id>/` folder.
-2. **TDD from scenarios.** Every `#### Scenario:` gets a test tagged `@Test(.spec("<capability>/<scenario-slug>"))`. Write it, **watch it fail**, make it pass, then refactor. The `tdd-scenario` skill walks through this.
-3. **Bugs start with a failing test** that reproduces them.
-4. Before archiving, ask the `swift-architect`, `security-reviewer` and `test-reviewer` agents to review the change.
-5. Meet the **Definition of Done** in [CONTRIBUTING.md](CONTRIBUTING.md).
+The person working with you validates behavior on a device **before** tests are written. Don't spend time on tests or full test runs for behavior nobody has seen yet. See [ADR 0014](docs/decisions/0014-try-on-device-before-tests.md).
+
+1. **No feature code without an OpenSpec change.** Use `/openspec-propose <id>`, or the `openspec/changes/<id>/` folder. After proposing, **stop**. Applying starts only when the person asks for it.
+2. **Build.** Implement the tasks. While iterating, run only `swift build` and the existing tests for the code you touched (`scripts/swift-test.sh <package> --filter <Name>`). Don't run the full suite, coverage, lint or spec coverage, and don't write the scenario tests yet. The exception is behavior nobody can check by hand (security invariants, `cloudAllowed`, tool-call translation, parsing): write its test now, and run only that test.
+3. **Try it. Stop and wait.** Build and install on the Simulator or iPhone, and give the person a short list of things to try, taken from the scenarios. Don't start step 4 until they say it works. If they ask for changes, go back to step 2 and update the spec if the behavior changed.
+4. **Lock in.** Write a test tagged `@Test(.spec("<capability>/<scenario-slug>"))` for every `#### Scenario:`, and **show it can fail**: run it once with the production change undone and see it fail for the right reason. The `tdd-scenario` skill walks through this.
+5. **Final gates, once.** Run the full suite and the checks in the Definition of Done in [CONTRIBUTING.md](CONTRIBUTING.md). Then ask the `swift-architect`, `security-reviewer` and `test-reviewer` agents to review the change before archiving.
+
+**Bugs:** fix the bug, let the person confirm the fix on the device, then add a regression test that fails without the fix.
 
 ## Layer rules (enforced by SwiftPM and `scripts/check-architecture.swift`)
 
@@ -65,7 +69,7 @@ App                 ← everything; it is the composition root (AppEnvironment)
 | Skill (`.claude/skills/`) | Use it to |
 |---|---|
 | `openspec-*` | explore, propose, apply and archive changes |
-| `tdd-scenario` | run the red, green, refactor loop for each spec scenario |
+| `tdd-scenario` | lock in an approved change with a `.spec`-tagged test for each scenario |
 | `new-plugin` | scaffold a plugin with its contract tests, card snapshot and catalog entry |
 | `new-provider` | scaffold an `LLMProvider` with its contract tests and HTTP fixtures |
 | `new-capability-backend` | add a backend to a capability (music, places, …) |

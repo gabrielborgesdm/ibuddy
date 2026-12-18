@@ -1,30 +1,27 @@
 # Contributing to IBuddy
 
-Thanks for helping. This project is **spec-driven** and **test-first**: every change starts as an OpenSpec proposal, and every scenario in that proposal becomes a failing test before any code is written.
+Thanks for helping. This project is **spec-driven**: every change starts as an OpenSpec proposal, is tried on a device, and is then locked in with a test for every scenario in that proposal ([ADR 0014](docs/decisions/0014-try-on-device-before-tests.md)).
 
 ## One-time setup
 
 1. Install Xcode 26 or later, then run `brew install swiftlint lefthook openspec`.
 2. Run `cp Config/Local.xcconfig.example Config/Local.xcconfig` and set `DEVELOPMENT_TEAM` and `BUNDLE_ID_PREFIX`. This file is gitignored, so never commit your team ID.
-3. Run `lefthook install`. This installs hooks that format, lint and check architecture on every commit, and run the unit tests and spec coverage on every push.
+3. Run `lefthook install`. This installs hooks that format, lint and check architecture on every commit, and check spec coverage on every push. The unit tests run in CI on every pull request.
 
 ## The workflow
 
 ```
-explore → propose → review → apply (TDD) → review agents → archive → PR
+explore → propose → review → build → try it on a device → lock in with tests → review agents → archive → PR
 ```
 
 1. **Explore (optional).** Run `/openspec-explore` to think through an idea before there is a plan.
 2. **Propose.** Run `/openspec-propose <change-id>`, or write `openspec/changes/<change-id>/` by hand. The change contains `proposal.md`, `design.md`, `tasks.md` and spec deltas, written as `### Requirement:` and `#### Scenario:` with **WHEN** and **THEN**. Then run `openspec validate --all --strict`.
 3. **Get the proposal reviewed** before writing code. Open a draft PR with only the proposal.
-4. **Apply with TDD.** For each scenario:
-   - write a test tagged `@Test(.spec("<capability>/<scenario-slug>"))` and watch it fail;
-   - write the code that makes it pass;
-   - refactor.
-
-   See [docs/TESTING.md](docs/TESTING.md).
-5. **Self-review.** Ask the `swift-architect`, `security-reviewer` and `test-reviewer` agents to review the change, or go through their checklists by hand.
-6. **Archive.** Run `/openspec-archive-change <change-id>`. This merges the deltas into `openspec/specs/`.
+4. **Build.** Implement the tasks. While iterating, run `swift build` and only the tests for the code you touched. Behavior nobody can check by hand (security invariants, `cloudAllowed`, translation, parsing) gets its test now.
+5. **Try it** on the Simulator or iPhone, scenario by scenario. If it's not right, go back to Build, and update the spec if the behavior changed.
+6. **Lock in.** Once it works, write a test tagged `@Test(.spec("<capability>/<scenario-slug>"))` for each scenario, and see each one fail with the production change undone. Then run the full suite and the Definition of Done checks once. See [docs/TESTING.md](docs/TESTING.md).
+7. **Self-review.** Ask the `swift-architect`, `security-reviewer` and `test-reviewer` agents to review the change, or go through their checklists by hand.
+8. **Archive.** Run `/openspec-archive-change <change-id>`. This merges the deltas into `openspec/specs/`.
 
 ## Definition of Done
 

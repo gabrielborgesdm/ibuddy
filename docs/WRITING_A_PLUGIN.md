@@ -1,6 +1,6 @@
 # Writing a plugin
 
-> **Status:** the SDK lands with `add-project-foundation` (M0). This guide describes the contract. Its code samples will be replaced with the Reminders reference plugin once it exists. The DocC tutorial *"Build your first plugin"* in `IBuddyPluginSDK` will be the canonical version.
+The canonical walk-through is the DocC tutorial **Build your first plugin** in `IBuddyPluginSDK`. It follows the Reminders plugin, whose code is the reference for everything below, and a test keeps the tutorial's code identical to the plugin.
 
 ## Fastest path
 
@@ -15,18 +15,27 @@ Run the **`new-plugin`** skill in Claude Code. It scaffolds:
 
 ## Anatomy
 
+This is the Reminders plugin as it ships:
+
 ```
 Packages/IBuddyPlugins/
 ├── Sources/IBuddyPluginReminders/
-│   ├── RemindersPlugin.swift        // IBuddyPlugin: manifest + tools + renderers
-│   ├── Tools/ListRemindersTool.swift // AssistantTool, effect .read
-│   ├── Tools/AddReminderTool.swift   // AssistantTool, effect .write (confirmation)
+│   ├── RemindersPlugin.swift         // IBuddyPlugin: manifest, tools, renderers
+│   ├── ListRemindersTool.swift       // AssistantTool, effect .read
+│   ├── AddReminderTool.swift         // AssistantTool, effect .write (asks first)
 │   ├── ReminderStore.swift           // protocol over EventKit, so it can be faked
-│   └── ReminderCard.swift            // ResultRenderer built from design-system components
+│   ├── EventKitReminderStore.swift   // the real store
+│   ├── FakeReminderStore.swift       // in memory, debug builds only, for tests and evals
+│   ├── ReminderFormatting.swift      // dates, list names and the JSON the model sees
+│   ├── ReminderCard.swift            // ResultRenderer built from design-system components
+│   └── Resources/Localizable.xcstrings
 └── Tests/IBuddyPluginRemindersTests/
-    ├── RemindersContractTests.swift  // PluginContract.verify(...)
-    ├── ToolTests.swift               // tagged .spec("reminders/…")
-    └── ReminderCardSnapshotTests.swift
+    ├── ListRemindersTests.swift      // tagged .spec("reminders/…")
+    ├── AddReminderTests.swift
+    ├── PermissionTests.swift         // denied, granted on first use, needs the app
+    ├── ReminderCardTests.swift       // snapshots, light and dark
+    ├── EventKitStoreDeviceTests.swift // real EventKit, only with IBUDDY_DEVICE_TESTS=1
+    └── NoOutboundTrafficTests.swift  // a turn with the plugin sends nothing over the network
 ```
 
 ## Rules
@@ -34,15 +43,21 @@ Packages/IBuddyPlugins/
 1. **Import only `IBuddyPluginSDK`** (plus Apple frameworks). CI fails otherwise.
 2. **Declare everything in the manifest:**
    - `routingHints`, so the agent can find your plugin;
-   - `permissions`, which must have usage strings in `App/Info.plist`;
+   - `permissions`, which must have usage strings in `App/Info.plist` (`swift scripts/check-plugin-permissions.swift` checks);
    - `provides` and `requires` for services;
    - `dataPolicy.cloudAllowed`.
-3. **Declare each tool's `effect` and `trust` honestly.** Writes go through confirmation automatically.
-4. **Put every system API behind a protocol** (`ReminderStore` over `EKEventStore`), so tests use fakes.
+3. **Declare each tool's `effect` and `trust` honestly.** Writes go through confirmation automatically. Output that other people can write, such as reminders in a shared list, email, files or web pages, is `.untrusted`.
+4. **Put every system API behind a protocol** (`ReminderStore` over `EKEventStore`), so tests use fakes. Ask for a permission inside the tool with `permissions.requireAccess(to:)`, and return what it gives you when access isn't granted.
 5. **Render cards with design-system components**, and add snapshot tests in light and dark mode at the default and largest text sizes.
-6. **Pass `PluginContract`**, and tag a test for every scenario in your plugin's spec.
+6. **Pass `PluginContract`** (from `IBuddyTestSupport`), and tag a test for every scenario in your plugin's spec.
 7. **Use services from other plugins** through `context.service(KnowledgeService.self)`, and keep working (in a reduced form) when the service is missing.
 
 ## Registering
 
-Add the plugin to `App/PluginCatalog.swift`, which is the only place plugins are listed. Plugins are compiled into the app, because App Store rule 2.5.2 forbids downloaded code. If you want to add tools without an app release, write an **MCP server** instead (M12).
+Add the plugin to the catalog in `App/AppEnvironment.swift`, which is the only place plugins are listed:
+
+```swift
+PluginRegistration(RemindersPlugin.self)
+```
+
+ Plugins are compiled into the app, because App Store rule 2.5.2 forbids downloaded code. If you want to add tools without an app release, write an **MCP server** instead (M12).

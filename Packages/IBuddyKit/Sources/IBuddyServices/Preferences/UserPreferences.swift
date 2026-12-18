@@ -1,0 +1,82 @@
+public import Foundation
+public import IBuddyCore
+internal import Synchronization
+
+/// The user's settings, stored in the app group so the app and its extensions agree.
+public final class UserPreferences: @unchecked Sendable {  // SAFETY: UserDefaults is thread-safe.
+    private let defaults: UserDefaults
+    /// Held while a stored list is read, changed and written back, so two changes can't lose each other.
+    private let listsLock = Mutex(())
+
+    private enum Key {
+        static let alwaysAllowed = "preferences.alwaysAllowedTools"
+        static let disabledPlugins = "preferences.disabledPlugins"
+        static let routingMode = "preferences.routingMode"
+        static let defaultProvider = "preferences.defaultProviderID"
+        static let memoryCloudConsent = "preferences.memoryCloudConsent"
+    }
+
+    /// Creates preferences backed by `defaults`.
+    public init(defaults: UserDefaults) {
+        self.defaults = defaults
+    }
+
+    /// The preferences stored in the app group `identifier`.
+    public static func appGroup(identifier: String) -> Self? {
+        UserDefaults(suiteName: identifier).map { Self(defaults: $0) }
+    }
+
+    /// The write tools the user chose to always allow, keyed by their stable ids.
+    public var alwaysAllowedTools: Set<ToolID> {
+        Set((defaults.stringArray(forKey: Key.alwaysAllowed) ?? []).compactMap { ToolID(rawValue: $0) })
+    }
+
+    /// Allows or stops always allowing a tool.
+    public func setAlwaysAllowed(_ allowed: Bool, for tool: ToolID) {
+        listsLock.withLock { _ in
+            var tools = alwaysAllowedTools
+            if allowed { tools.insert(tool) } else { tools.remove(tool) }
+            defaults.set(tools.map(\.rawValue).sorted(), forKey: Key.alwaysAllowed)
+        }
+    }
+
+    /// Whether a plugin is enabled.
+    ///
+    /// Plugins are enabled until the user turns them off.
+    public func isPluginEnabled(_ pluginID: String) -> Bool {
+        !(defaults.stringArray(forKey: Key.disabledPlugins) ?? []).contains(pluginID)
+    }
+
+    /// Enables or disables a plugin.
+    ///
+    /// Its data is kept either way.
+    public func setPluginEnabled(_ enabled: Bool, pluginID: String) {
+        listsLock.withLock { _ in
+            var disabled = Set(defaults.stringArray(forKey: Key.disabledPlugins) ?? [])
+            if enabled { disabled.remove(pluginID) } else { disabled.insert(pluginID) }
+            defaults.set(disabled.sorted(), forKey: Key.disabledPlugins)
+        }
+    }
+
+    /// How models are chosen.
+    ///
+    /// The default is ``RoutingMode/fallbackChain``.
+    public var routingMode: RoutingMode {
+        get { defaults.string(forKey: Key.routingMode).flatMap(RoutingMode.init(rawValue:)) ?? .fallbackChain }
+        set { defaults.set(newValue.rawValue, forKey: Key.routingMode) }
+    }
+
+    /// The provider the user picked as their default.
+    public var defaultProviderID: ProviderID? {
+        get { defaults.string(forKey: Key.defaultProvider).map { ProviderID($0) } }
+        set { defaults.set(newValue?.rawValue, forKey: Key.defaultProvider) }
+    }
+
+    /// Whether profile memory may be sent to cloud models.
+    ///
+    /// The default is allowed.
+    public var memoryCloudConsent: Bool {
+        get { defaults.object(forKey: Key.memoryCloudConsent) as? Bool ?? true }
+        set { defaults.set(newValue, forKey: Key.memoryCloudConsent) }
+    }
+}

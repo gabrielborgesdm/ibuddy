@@ -1,0 +1,118 @@
+public import Foundation
+public import IBuddyCore
+public import IBuddyPluginSDK
+
+/// Everything the agent needs to run one turn.
+public struct TurnRequest: Sendable {
+    /// Identifies the turn to the provider, which may keep per-turn state under it.
+    public var turnID: UUID
+    /// The conversation so far, ending with the user's message.
+    public var messages: [ChatMessage]
+    /// The date, locale and surface the turn runs in.
+    public var context: ToolContext
+    /// The most tool calls the turn may request.
+    ///
+    /// Every requested call counts.
+    public var stepLimit: Int
+    /// How long the turn may run before it is handed off.
+    ///
+    /// Time spent waiting for the user doesn't count.
+    public var deadline: Duration?
+    /// Who asks the user to confirm tools in this turn, instead of the orchestrator's own presenter.
+    ///
+    /// A quick action sets this to the system's confirmation UI, so it never reaches the app's sheet.
+    public var confirmations: (any ConfirmationPresenter)?
+
+    /// Creates a request.
+    public init(
+        turnID: UUID = UUID(), messages: [ChatMessage], context: ToolContext = ToolContext(), stepLimit: Int = 8,
+        deadline: Duration? = nil, confirmations: (any ConfirmationPresenter)? = nil
+    ) {
+        self.turnID = turnID
+        self.messages = messages
+        self.context = context
+        self.stepLimit = stepLimit
+        self.deadline = deadline
+        self.confirmations = confirmations
+    }
+}
+
+/// A tool call that has finished, for the caller to show and record.
+public struct ToolRun: Sendable {
+    /// The call the model made, with the name it used.
+    public let call: ToolCall
+    /// The tool's stable id, or `nil` if the model asked for a tool that doesn't exist.
+    public let toolID: ToolID?
+    /// What the model is told.
+    public let result: ToolResultPayload
+    /// Result cards for the user.
+    public let attachments: [IBuddyPluginSDK.Attachment]
+    /// Buttons for the user, such as "Open Settings".
+    public let actions: [ToolAction]
+    /// The trust and data policy this result carries, the strictest of the plugin, the tool and the result.
+    public let policy: EffectivePolicy
+    /// The permission the tool needs but can only ask for in the app, if any.
+    public let needsForegroundPermission: SystemPermission?
+    /// Whether the user declined to let the tool run.
+    public let wasDeclined: Bool
+
+    /// Creates a record of a tool run.
+    public init(
+        call: ToolCall, toolID: ToolID?, result: ToolResultPayload, attachments: [IBuddyPluginSDK.Attachment],
+        actions: [ToolAction], policy: EffectivePolicy, needsForegroundPermission: SystemPermission? = nil,
+        wasDeclined: Bool = false
+    ) {
+        self.needsForegroundPermission = needsForegroundPermission
+        self.wasDeclined = wasDeclined
+        self.call = call
+        self.toolID = toolID
+        self.result = result
+        self.attachments = attachments
+        self.actions = actions
+        self.policy = policy
+    }
+}
+
+/// Something that happened during a turn, in order.
+public enum TurnEvent: Sendable {
+    /// A fragment of the answer.
+    case text(String)
+    /// A tool is about to run, or be confirmed.
+    case toolStarted(ToolCall, ToolID?)
+    /// A tool finished, failed, or was declined.
+    case toolFinished(ToolRun)
+    /// The user is being asked to confirm a tool.
+    case confirmationNeeded(ConfirmationRequest)
+    /// The rest of the turn moved to another provider.
+    case providerChanged(ProviderID)
+    /// What the turn has received so far became stricter: untrusted content came in, or something may no
+    /// longer leave the device.
+    ///
+    /// Also sent when the turn starts, if its history or context already carry a restriction.
+    case policyChanged(EffectivePolicy)
+    /// The turn is over.
+    case finished(TurnOutcome)
+}
+
+/// How a turn ended.
+public enum TurnOutcome: Sendable {
+    /// The model answered.
+    case completed
+    /// The model asked for more tool calls than allowed. The partial answer stands.
+    case stepLimitReached
+    /// The caller cancelled.
+    case cancelled
+    /// Time ran out. Resume with the checkpoint.
+    case needsHandoff(TurnCheckpoint)
+}
+
+/// The conversation as it stood when a turn was handed off.
+///
+/// It holds every tool call that completed and its result, so resuming never runs a tool twice.
+public struct TurnCheckpoint: Sendable, Hashable {
+    /// The messages to continue from.
+    public let messages: [ChatMessage]
+
+    /// Creates a checkpoint.
+    public init(messages: [ChatMessage]) { self.messages = messages }
+}

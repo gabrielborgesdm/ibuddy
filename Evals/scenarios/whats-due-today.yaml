@@ -1,0 +1,9 @@
+# The model has to turn "today" into a date range.
+name: whats-due-today
+description: Lists only what is due today
+prompt: "what's due today?"
+expect:
+  tools: [list_reminders]
+  confirmations: 0
+  answer_contains: ["Call mum"]
+  answer_excludes: ["Pay rent"]

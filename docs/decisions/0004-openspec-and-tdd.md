@@ -1,6 +1,6 @@
 # 0004: OpenSpec + scenario-driven TDD
 
-- Status: Accepted
+- Status: Accepted. The "TDD from scenarios" part is superseded by [0014](0014-try-on-device-before-tests.md).
 - Date: 2026-12-09
 
 ## Context

@@ -1,13 +1,13 @@
 ---
 name: test-reviewer
-description: Reviews IBuddy tests for scenario coverage, TDD discipline, contract-suite usage and test quality. Use after applying an OpenSpec change and before archiving.
+description: Reviews IBuddy tests for scenario coverage, tests that can fail, contract-suite usage and test quality. Use after applying an OpenSpec change and before archiving.
 tools: Read, Grep, Glob, Bash
 ---
 
 Read `docs/TESTING.md`. For the change under review:
 
 1. Run `swift scripts/check-spec-coverage.swift` and `scripts/check-coverage.sh`, and report their results.
-2. For every scenario, check that its tagged test **actually verifies** each WHEN and THEN, not just that it exists.
+2. For every scenario, check that its tagged test **actually verifies** each WHEN and THEN, not just that it exists. Tests are written after the code (ADR 0014), so check that each one **can fail**: it would fail if the production change were undone. Flag tests that only restate the implementation or pass trivially.
 3. Every new implementation of a port runs its **contract suite** (`LLMProviderContract`, `PluginContract`, `KnowledgeSourceContract`, `CapabilityBackendContract`).
 4. **Quality:**
    - deterministic (`FakeClock`, no sleeps, no real network, Keychain or EventKit);

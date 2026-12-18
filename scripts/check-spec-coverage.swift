@@ -98,7 +98,7 @@ if !unknownChanges.isEmpty {
 let tagPattern = try NSRegularExpression(pattern: #"\.spec\(\s*"([^"]+)"\s*\)"#)
 var tagged: Set<String> = []
 let testRoots = [
-    "Packages/IBuddyKit/Tests", "Packages/IBuddyPlugins/Tests", "IBuddyAppTests", "IBuddyUITests", "Evals",
+    "Packages/IBuddyKit/Tests", "Packages/IBuddyPlugins/Tests", "AppTests", "UITests", "Evals",
 ]
 for root in testRoots {
     for file in files(under: root, named: ".swift") {

@@ -1,9 +1,10 @@
 # Testing
 
-**Tests come first.** Specs describe behavior, and tests prove it. Every OpenSpec scenario is linked to at least one test, and CI enforces the link.
+**Specs describe behavior, a person approves it on a device, and tests lock it in.** Every OpenSpec scenario is linked to at least one test, and CI enforces the link. Tests are written after the behavior has been tried, so they prove what was agreed ([ADR 0014](decisions/0014-try-on-device-before-tests.md)).
 
-## The TDD loop
+## Locking in a scenario
 
+0. **Build and try it first.** Implement the change, run only `swift build` and the tests for the code you touched, then try it on the Simulator or iPhone. Start locking in once it works. Behavior nobody can check by hand (security invariants, `cloudAllowed`, translation, parsing) is the exception: write its test during the build.
 1. Write or pick a scenario from the OpenSpec change (`openspec/changes/<id>/specs/<capability>/spec.md`):
 
    ```markdown
@@ -13,7 +14,7 @@
    - **THEN** the confirmation is still shown
    ```
 
-2. **Red.** Write the test, tagged with the scenario, and watch it fail for the right reason:
+2. **Write the test**, tagged with the scenario:
 
    ```swift
    @Test(.spec("confirmations/untrusted-content-forces-confirmation"))
@@ -29,13 +30,13 @@
    }
    ```
 
-3. **Green.** Write the smallest code that makes it pass.
-4. **Refactor** while the tests stay green.
-5. Repeat for the next scenario. Each change's `tasks.md` lists a test task **before** each implementation task.
+3. **Pass.** Run only that test: `scripts/swift-test.sh <package> --filter <TestName>`.
+4. **Show it can fail.** Undo the production change (stash it, or comment out the key line), run the test, and see it fail for the right reason. Then restore the change.
+5. Repeat for the next scenario, then run the full suite and the gates **once**. Each change's `tasks.md` is grouped as Build, a "Try it" checkpoint, then Lock in.
 
 The scenario id is `<capability>/<slug>`. The slug is the title in lowercase, with each run of other characters replaced by `-`. `SpecTrait.slug(fromTitle:)` and `scripts/check-spec-coverage.swift` use the same rule.
 
-**Bugs** start with a failing test that reproduces the bug, before the fix.
+**Bugs:** fix the bug, confirm the fix on the device, then add a regression test that fails without the fix.
 
 ## Test pyramid
 
@@ -45,7 +46,7 @@ The scenario id is `<capability>/<slug>`. The slug is the title in lowercase, wi
 | **Contract** | Reusable suites that **every implementation of a port must pass**: `LLMProviderContract`, `PluginContract`, `KnowledgeSourceContract`, `CapabilityBackendContract` | Defined in `IBuddyTestSupport`; plugin authors run them for free |
 | **Integration** | Orchestrator + real plugins + `MockProvider` + in-memory services | `swift test` |
 | **HTTP providers** | Recorded request and response fixtures through a `URLProtocol` stub. **No network in CI** | `swift test` |
-| **Snapshot / UI** | Design-system components and plugin cards (light and dark mode, default and largest Dynamic Type), an XCUITest smoke test, `performAccessibilityAudit()` | `xcodebuild test` on a pinned simulator |
+| **Snapshot / UI** | Design-system components and plugin cards (light and dark mode, default and largest Dynamic Type), an XCUITest smoke test, `performAccessibilityAudit()` | `xcodebuild test` in the Simulator, on the developer's Mac before a change is done. Not in CI, where it took 20 to 30 minutes a run |
 | **Evals** | Real-model behavior on scenario files in `Evals/` | Manual or nightly. **Not a CI gate**, because model output varies |
 
 ## `IBuddyTestSupport`
@@ -59,7 +60,8 @@ This module ships test doubles and contracts, so tests never touch real models, 
 
 | Gate | Command | Fails when |
 |---|---|---|
-| Tests | `scripts/swift-test.sh` (each package), `xcodebuild test` | any test fails |
+| Tests | `scripts/swift-test.sh` (each package) on macOS. Mac snapshots are skipped there, because they depend on the Mac that recorded them | any test fails |
+| App build | `xcodebuild build` for the iOS Simulator | the app doesn't compile |
 | Spec coverage | `swift scripts/check-spec-coverage.swift` | a scenario in an archived spec, or in a change whose tasks are all checked, has no tagged test. Changes still in progress are reported (`12/111 tagged`) but don't fail, so proposal PRs and partly applied branches stay green |
 | Coverage | `scripts/check-coverage.sh 80` | line coverage across Core, PluginSDK, Agent and Services is below 80% |
 | Architecture | `swift scripts/check-architecture.swift` | a layer imports something it must not |
@@ -73,7 +75,12 @@ scripts/swift-test.sh                                 # IBuddyKit (works with Xc
 scripts/swift-test.sh Packages/IBuddyPlugins          # plugins
 scripts/swift-test.sh Packages/IBuddyKit --filter Orchestrator
 xcodebuild -project IBuddy.xcodeproj -scheme IBuddy \
-  -destination 'platform=iOS Simulator,name=iPhone 17 Pro' test
+  -destination 'platform=iOS Simulator,name=iPhone 17 Pro' \
+  CODE_SIGN_IDENTITY=- CODE_SIGNING_ALLOWED=YES CODE_SIGN_STYLE=Manual DEVELOPMENT_TEAM= test
 ```
+
+> iOS snapshots are named with an `-ios` suffix, so they sit beside the macOS ones. Record them on the pinned simulator (iPhone 17 Pro) after reviewing the images.
+
+> Sign ad hoc as above rather than turning signing off. The Keychain test needs the entitlements that only a signed build carries.
 
 > `scripts/swift-test.sh` exists because `IBuddyTestSupport` is a library that imports Swift Testing. Xcode's toolchain supports this out of the box, but Command Line Tools need extra framework search paths. The script adds them when it detects Command Line Tools.

@@ -20,7 +20,7 @@ IBuddy is one assistant that:
 4. **Quick to invoke.** Every capability works from a quick action, not only inside the app.
 5. **Provider-agnostic and extensible.** Models, plugins, capability backends (Apple Music or Spotify, MapKit or Google Places) and knowledge sources are all swappable extension points.
 6. **Native and accessible.** It follows Apple's Human Interface Guidelines and Liquid Glass, supports Dynamic Type, VoiceOver and dark mode, and uses no web views.
-7. **Open and spec-driven.** It's MIT licensed. Every behavior is specified in OpenSpec and built test-first.
+7. **Open and spec-driven.** It's MIT licensed. Every behavior is specified in OpenSpec and covered by a test for each scenario.
 
 ## North-star scenarios
 

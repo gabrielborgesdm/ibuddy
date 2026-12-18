@@ -2,16 +2,16 @@
 
 Capabilities are added a little at a time. Each milestone:
 - is a **small set of OpenSpec changes** (usually 1 to 4), each of which can be merged on its own;
-- ships as a **TestFlight build**;
+- ships as a **TestFlight build** (once the first one is set up, see [Later](#later));
 - ends with a **demo phrase** that works in the app **and** from the Action Button or Siri;
 - adds an **eval scenario** for that phrase;
-- is built **test-first from its spec scenarios** and meets the **Definition of Done** ([CONTRIBUTING.md](../CONTRIBUTING.md)).
+- is **tried on a device, then locked in with a test per spec scenario**, and meets the **Definition of Done** ([CONTRIBUTING.md](../CONTRIBUTING.md)).
 
 OpenSpec proposals are written **only for the next milestone**, so they reflect what the previous one taught us.
 
 | Milestone | OpenSpec changes | Demo phrase / what it unlocks | North star | Depends on | Status |
 |---|---|---|---|---|---|
-| **M0: Foundation** | `add-project-foundation` | On-device chat, Reminders plugin, confirmations, Action Button/Siri, design system, project and attachment data model. *"Remind me to buy milk"* | n/a | n/a | 🚧 |
+| **M0: Foundation** | `add-project-foundation` | On-device chat, Reminders plugin, confirmations, Action Button/Siri, design system, project and attachment data model. *"Remind me to buy milk"* | n/a | n/a | ✅ (code complete; TestFlight moved to [Later](#later)) |
 | **M1: Cloud models** | `add-openai-compatible-provider`, `add-anthropic-provider` (BYOK keys, provider picker, `vision` flag) | The same requests through GPT or Claude, with better tool use. Ollama and LM Studio through the OpenAI-compatible provider | supports all | M0 | |
 | **M2: Calendar + memory** | `add-calendar-plugin`, `extend-user-memory` | *"Add dentist Friday 3pm to my calendar and remind me the day before"*; *"remember I live in Lisbon"* | #2 (part) | M0 | |
 | **M3: Auto routing** | `add-model-routing-auto` (+ fallback, better context budget) | Simple or private requests stay on-device; complex ones go to the cloud; works offline | supports all | M1 | |
@@ -33,3 +33,7 @@ OpenSpec proposals are written **only for the next milestone**, so they reflect 
 - M4 comes before M5 because attachments are the main way files get in. M5 then switches large files from inline to indexed.
 - M9 needs cloud models (M1) for fresh world knowledge, and it introduces the capability-backend mechanism that M10 reuses.
 - Email (M11) comes late because it's the riskiest for security. It should land once confirmations and routing have matured.
+
+## Later
+
+- **First TestFlight build** (moved out of M0, task 11.4). Archive the Release build and upload it through TestFlight internal testing ([ADR 0011](decisions/0011-distribution-xcode-testflight-first.md)). Then check that it installs from TestFlight, run the M0 device checklist again on that build, and check that Xcode's privacy report for the archive has no warnings. Until then, builds are installed from Xcode.

@@ -1,0 +1,16 @@
+# Seen on a device: asked why it had said thanks, the model answered "you thanked me for asking how I can help",
+# which was its own earlier line. It has to know which words were its own. The model varies between runs, so this
+# is a smoke check over a few runs, not proof: the provider's unit tests are what guarantee who-said-what.
+name: remembers-who-said-what
+description: Does not credit its own earlier words to the user
+prompt: "Por que agradeceu?"
+history:
+  - "user: Hi"
+  - "assistant: Hello! How can I help you?"
+  - "user: What is 2 + 2"
+  - "assistant: 4"
+  - "user: Teste"
+  - "assistant: Obrigado! Queremos ajudar. Como posso ser útil hoje?"
+expect:
+  tools: []
+  answer_excludes: ["você me agradeceu", "voce me agradeceu", "você agradeceu", "o assistente", "a resposta agradeceu"]

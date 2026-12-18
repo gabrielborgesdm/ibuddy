@@ -1,0 +1,73 @@
+internal import IBuddyDesignSystem
+public import IBuddyPluginSDK
+public import SwiftUI
+
+/// Shows what a tool produced: each plugin's own cards, a generic card for anything no plugin draws, and the
+/// buttons that go with them.
+public struct AttachmentHost: View {
+    /// The card chosen for one attachment.
+    public enum Card {
+        /// The plugin that produced the attachment draws it.
+        case plugin(AnyView)
+        /// No plugin draws it, so it shows its title and summary.
+        case generic(title: String, summary: String?)
+    }
+
+    private let attachments: [Attachment]
+    private let actions: [ToolAction]
+    private let renderers: [any ResultRenderer]
+    private let onAction: (ToolAction) -> Void
+
+    /// Creates the view.
+    ///
+    /// - Parameters:
+    ///   - attachments: The cards to show.
+    ///   - actions: Buttons that go with them.
+    ///   - renderers: What plugins draw. The first one that handles an attachment's kind draws it.
+    ///   - onAction: Called when the user taps a button.
+    public init(
+        attachments: [Attachment], actions: [ToolAction], renderers: [any ResultRenderer],
+        onAction: @escaping (ToolAction) -> Void
+    ) {
+        self.attachments = attachments
+        self.actions = actions
+        self.renderers = renderers
+        self.onAction = onAction
+    }
+
+    /// The card for `attachment`: the plugin's, or a generic one.
+    @MainActor
+    public static func card(for attachment: Attachment, renderers: [any ResultRenderer]) -> Card {
+        guard let renderer = renderers.first(where: { $0.kinds.contains(attachment.kind) }) else {
+            return .generic(title: attachment.title, summary: attachment.summary)
+        }
+        return .plugin(renderer.card(for: attachment))
+    }
+
+    /// The text of the button for `action`.
+    public static func label(for action: ToolAction) -> String {
+        switch action {
+        case .openSettings: String(localized: "action.openSettings", bundle: .module)
+        case .openURL(let label, _): label
+        }
+    }
+
+    public var body: some View {
+        VStack(alignment: .leading, spacing: Spacing.s) {
+            ForEach(attachments) { attachment in
+                switch Self.card(for: attachment, renderers: renderers) {
+                case .plugin(let view): view
+                case .generic(let title, let summary):
+                    IBCard(title: title) {
+                        if let summary { Text(summary).font(.body).foregroundStyle(.secondary) }
+                    }
+                }
+            }
+            ForEach(Array(actions.enumerated()), id: \.offset) { _, action in
+                Button(Self.label(for: action)) { onAction(action) }
+                    .buttonStyle(.bordered)
+                    .accessibilityIdentifier("action.\(Self.label(for: action))")
+            }
+        }
+    }
+}

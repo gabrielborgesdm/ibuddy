@@ -1,0 +1,133 @@
+import IBuddyAgent
+import IBuddyPluginSDK
+import IBuddyServices
+import IBuddyUI
+import SwiftUI
+
+/// One conversation, saved or about to be started.
+///
+/// A new conversation is created when the screen opens and shown exactly like a saved one, with the keyboard
+/// ready. If it is left without a message, it is deleted, so it doesn't clutter history.
+///
+/// If a quick action handed a saved conversation off and it is still running, the screen shows what is saved
+/// and refreshes when the turn finishes. If the quick action needed a permission, the app asks for it and
+/// answers again.
+struct ConversationScreen: View {
+    let environment: AppEnvironment
+    let route: ConversationRoute
+    /// Called after the screen is left and a new conversation that stayed empty was removed.
+    let onLeave: () -> Void
+    @State private var conversationID: UUID?
+    @State private var model: ChatModel?
+
+    var body: some View {
+        Group {
+            if let model {
+                ChatView(
+                    model: model, renderers: environment.catalog.renderers(), autofocus: isNew, onAction: perform)
+            } else {
+                ProgressView()
+            }
+        }
+        .navigationBarTitleDisplayMode(.inline)
+        .task(id: route) { await open() }
+        .onDisappear(perform: leave)
+    }
+
+    private var isNew: Bool {
+        if case .new = route { true } else { false }
+    }
+
+    private func open() async {
+        switch route {
+        case .existing(let id):
+            conversationID = id
+            model = await load(id)
+            if let permission = environment.router.takePendingAccess(for: id) {
+                await finish(afterAskingFor: permission)
+            } else if await environment.handoff.isRunning(id) {
+                await environment.handoff.waitUntilFinished(id)
+                model = await load(id)
+            }
+        case .new:
+            guard model == nil, let conversation = try? await environment.stack.conversations.createConversation()
+            else { return }
+            conversationID = conversation.id
+            model = ChatModel(conversationID: conversation.id, runner: environment.turns)
+        }
+    }
+
+    private func load(_ id: UUID) async -> ChatModel {
+        let stored = (try? await environment.stack.conversations.messages(in: id)) ?? []
+        return ChatModel(conversationID: id, runner: environment.turns, history: ChatItem.items(from: stored))
+    }
+
+    /// Removes a new conversation that was never used, then lets history read again.
+    private func leave() {
+        guard isNew, let conversationID, model?.items.isEmpty == true else {
+            onLeave()
+            return
+        }
+        let store = environment.stack.conversations
+        Task {
+            try? await store.deleteIfEmpty(conversationID)
+            onLeave()
+        }
+    }
+
+    /// Asks for the permission the quick action couldn't, and answers the original request if it is allowed.
+    private func finish(afterAskingFor permission: SystemPermission) async {
+        guard
+            let conversationID,
+            let prompt = try? await environment.continuation.prepare(conversationID, permission: permission),
+            let model
+        else { return }
+        model.draft = prompt
+        model.send()
+    }
+
+    private func perform(_ action: ToolAction) {
+        switch action {
+        case .openSettings:
+            if let url = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(url) }
+        case .openURL(_, let url):
+            UIApplication.shared.open(url)
+        }
+    }
+}
+
+/// Settings.
+struct SettingsScreen: View {
+    let environment: AppEnvironment
+    @State private var providers: ProvidersSettingsModel
+    @State private var plugins: PluginsSettingsModel
+    @State private var memory: MemorySettingsModel
+
+    init(environment: AppEnvironment) {
+        self.environment = environment
+        let orchestrator = environment.orchestrator
+        _providers = State(
+            initialValue: ProvidersSettingsModel(
+                statuses: { await orchestrator.providerStatuses() }, preferences: environment.preferences))
+        _plugins = State(
+            initialValue: PluginsSettingsModel(
+                catalog: environment.catalog, preferences: environment.preferences,
+                permissions: environment.permissions))
+        _memory = State(
+            initialValue: MemorySettingsModel(memory: environment.memory, preferences: environment.preferences))
+    }
+
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        // A sheet has no navigation of its own. Without a stack the rows are disabled and there is no title bar.
+        NavigationStack {
+            SettingsView(providers: providers, plugins: plugins, memory: memory) {
+                if let url = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(url) }
+            }
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) { Button("settings.done") { dismiss() } }
+            }
+        }
+    }
+}

@@ -1,0 +1,70 @@
+import Foundation
+import IBuddyCore
+import IBuddyEvalsCore
+import IBuddyProviders
+
+/// `ibuddy-evals [--provider apple|mock] [--scenarios <dir>] [--out <dir>] [--only <name>]`
+///
+/// Runs the scenario files against a provider and writes a report. Exits with 1 if any scenario fails and
+/// 2 if the provider can't run at all. Model output varies between runs, so this is not a CI gate.
+
+func option(_ name: String) -> String? {
+    let arguments = CommandLine.arguments
+    guard let index = arguments.firstIndex(of: name), arguments.indices.contains(index + 1) else { return nil }
+    return arguments[index + 1]
+}
+
+func fail(_ message: String, code: Int32) -> Never {
+    FileHandle.standardError.write(Data((message + "\n").utf8))
+    exit(code)
+}
+
+let providerName = option("--provider") ?? "apple"
+let scenariosURL = URL(fileURLWithPath: option("--scenarios") ?? "Evals/scenarios")
+let outputURL = URL(fileURLWithPath: option("--out") ?? "Evals/runs")
+
+let provider: any LLMProvider
+switch providerName {
+case "apple":
+    #if canImport(FoundationModels)
+        provider = AppleFoundationModelProvider(
+            factory: SystemLanguageModelFactory(), availabilitySource: SystemLanguageModelAvailability())
+    #else
+        fail("The on-device model needs macOS 26.", code: 2)
+    #endif
+case "mock":
+    provider = MockProvider()
+default:
+    fail("Unknown provider “\(providerName)”. Use apple or mock.", code: 2)
+}
+
+if case .unavailable(let reason) = await provider.availability() {
+    fail("The \(providerName) provider can't run: \(reason.userMessage)", code: 2)
+}
+
+var scenarios: [Scenario]
+do {
+    scenarios = try Scenario.load(from: scenariosURL)
+} catch {
+    fail("Could not read the scenarios in \(scenariosURL.path): \(error)", code: 2)
+}
+if let only = option("--only") { scenarios = scenarios.filter { $0.name == only } }
+guard !scenarios.isEmpty else { fail("No scenarios to run.", code: 2) }
+
+let runner = EvalRunner(provider: provider)
+var outcomes: [EvalOutcome] = []
+for scenario in scenarios {
+    print("▶︎ \(scenario.name): \(scenario.prompt)")
+    let outcome = await runner.run(scenario)
+    print(outcome.passed ? "  ✅ passed" : "  ❌ \(outcome.error ?? outcome.failures.joined(separator: "; "))")
+    outcomes.append(outcome)
+}
+
+let report = EvalReport(provider: providerName, date: Date(), outcomes: outcomes)
+do {
+    let file = try report.write(to: outputURL)
+    print("\n\(report.passedCount) of \(outcomes.count) scenarios passed. Report: \(file.path)")
+} catch {
+    fail("Could not write the report: \(error)", code: 2)
+}
+exit(report.passedCount == outcomes.count ? 0 : 1)

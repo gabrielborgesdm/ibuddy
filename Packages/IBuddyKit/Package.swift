@@ -22,12 +22,22 @@ let package = Package(
         .library(name: "IBuddyUI", targets: ["IBuddyUI"]),
         .library(name: "IBuddyTestSupport", targets: ["IBuddyTestSupport"]),
     ],
+    dependencies: [
+        // ADR 0006: approved dependencies, pinned to exact versions.
+        .package(url: "https://github.com/gonzalezreal/swift-markdown-ui", exact: "2.4.1"),
+        .package(url: "https://github.com/pointfreeco/swift-snapshot-testing", exact: "1.19.7"),
+    ],
     targets: [
         // Domain types and ports. No dependencies.
-        .target(name: "IBuddyCore", swiftSettings: swiftSettings),
+        .target(name: "IBuddyCore", resources: [.process("Resources")], swiftSettings: swiftSettings),
 
         // Design tokens and shared SwiftUI components. Re-exported to plugins by the SDK.
-        .target(name: "IBuddyDesignSystem", swiftSettings: swiftSettings),
+        .target(
+            name: "IBuddyDesignSystem",
+            dependencies: [.product(name: "MarkdownUI", package: "swift-markdown-ui")],
+            resources: [.process("Resources")],
+            swiftSettings: swiftSettings
+        ),
 
         // The ONLY module plugins may import. Semver-versioned public surface.
         .target(
@@ -57,6 +67,7 @@ let package = Package(
         .target(
             name: "IBuddyUI",
             dependencies: ["IBuddyAgent", "IBuddyPluginSDK", "IBuddyDesignSystem", "IBuddyServices"],
+            resources: [.process("Resources")],
             swiftSettings: swiftSettings
         ),
 
@@ -70,6 +81,45 @@ let package = Package(
         .testTarget(
             name: "IBuddyCoreTests",
             dependencies: ["IBuddyCore", "IBuddyTestSupport"],
+            swiftSettings: swiftSettings
+        ),
+        .testTarget(
+            name: "IBuddyAgentTests",
+            dependencies: ["IBuddyAgent", "IBuddyProviders", "IBuddyServices", "IBuddyTestSupport"],
+            swiftSettings: swiftSettings
+        ),
+        .testTarget(
+            name: "IBuddyUITests",
+            dependencies: [
+                "IBuddyUI", "IBuddyAgent", "IBuddyServices", "IBuddyTestSupport",
+                .product(name: "SnapshotTesting", package: "swift-snapshot-testing"),
+            ],
+            exclude: ["__Snapshots__"],
+            swiftSettings: swiftSettings
+        ),
+        .testTarget(
+            name: "IBuddyProvidersTests",
+            dependencies: ["IBuddyProviders", "IBuddyTestSupport"],
+            swiftSettings: swiftSettings
+        ),
+        .testTarget(
+            name: "IBuddyServicesTests",
+            dependencies: ["IBuddyServices", "IBuddyTestSupport"],
+            swiftSettings: swiftSettings
+        ),
+        .testTarget(
+            name: "IBuddyPluginSDKTests",
+            dependencies: ["IBuddyPluginSDK", "IBuddyTestSupport"],
+            swiftSettings: swiftSettings
+        ),
+        .testTarget(
+            name: "IBuddyDesignSystemTests",
+            dependencies: [
+                "IBuddyDesignSystem",
+                "IBuddyTestSupport",
+                .product(name: "SnapshotTesting", package: "swift-snapshot-testing"),
+            ],
+            exclude: ["__Snapshots__"],
             swiftSettings: swiftSettings
         ),
         .testTarget(

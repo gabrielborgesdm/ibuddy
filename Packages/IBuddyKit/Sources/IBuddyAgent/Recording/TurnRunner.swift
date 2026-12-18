@@ -1,0 +1,58 @@
+public import Foundation
+public import IBuddyCore
+public import IBuddyPluginSDK
+
+/// What the user asked, and where.
+public struct TurnInput: Sendable {
+    /// The conversation the message belongs to.
+    public var conversationID: UUID
+    /// The user's message.
+    public var text: String
+    /// The surface the message came from.
+    public var surface: Surface
+    /// How long the turn may run before it is handed off.
+    public var deadline: Duration?
+    /// The most tool calls the turn may request.
+    public var stepLimit: Int
+    /// Who confirms tools in this turn, instead of the app's own presenter.
+    public var confirmations: (any ConfirmationPresenter)?
+
+    /// Creates an input.
+    public init(
+        conversationID: UUID, text: String, surface: Surface = .app, deadline: Duration? = nil, stepLimit: Int = 8,
+        confirmations: (any ConfirmationPresenter)? = nil
+    ) {
+        self.confirmations = confirmations
+        self.conversationID = conversationID
+        self.text = text
+        self.surface = surface
+        self.deadline = deadline
+        self.stepLimit = stepLimit
+    }
+}
+
+/// What the app, Siri, the Action Button and Shortcuts call to answer a message.
+///
+/// Every surface goes through this, so every turn is saved in its conversation the same way.
+public protocol TurnRunner: Sendable {
+    /// Saves the user's message, answers it, and reports what happens.
+    ///
+    /// The stream fails with ``TurnError/conversationBusy`` if the conversation already has a running turn.
+    func run(_ input: TurnInput) -> AsyncThrowingStream<TurnEvent, any Error>
+
+    /// Continues a turn that ended with "needs handoff", from what was saved.
+    ///
+    /// `confirmations` replaces the app's own presenter for this turn, when it isn't `nil`.
+    func resume(
+        _ conversationID: UUID, surface: Surface, deadline: Duration?, confirmations: (any ConfirmationPresenter)?
+    ) -> AsyncThrowingStream<TurnEvent, any Error>
+}
+
+extension TurnRunner {
+    /// Continues a turn that ended with "needs handoff", confirming with the app's own presenter.
+    public func resume(
+        _ conversationID: UUID, surface: Surface, deadline: Duration?
+    ) -> AsyncThrowingStream<TurnEvent, any Error> {
+        resume(conversationID, surface: surface, deadline: deadline, confirmations: nil)
+    }
+}

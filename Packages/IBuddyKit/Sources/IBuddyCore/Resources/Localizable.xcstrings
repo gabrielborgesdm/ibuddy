@@ -1,0 +1,242 @@
+{
+  "sourceLanguage": "en",
+  "strings": {
+    "provider.error.unavailable": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The model isn't available right now."
+          }
+        }
+      }
+    },
+    "provider.error.rateLimited": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The model is busy. Try again in a moment."
+          }
+        }
+      }
+    },
+    "provider.error.contextTooLong": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This conversation is too long for the model. Try a shorter message or a model with a larger context window."
+          }
+        }
+      }
+    },
+    "provider.error.cancelled": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Stopped."
+          }
+        }
+      }
+    },
+    "provider.error.network": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't reach the model. Check your connection."
+          }
+        }
+      }
+    },
+    "provider.error.unknown": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Something went wrong. Please try again."
+          }
+        }
+      }
+    },
+    "provider.unavailable.deviceNotEligible": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This device doesn't support Apple Intelligence."
+          }
+        }
+      }
+    },
+    "provider.unavailable.turnedOff": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Apple Intelligence is turned off. Turn it on in Settings."
+          }
+        }
+      }
+    },
+    "provider.unavailable.modelNotReady": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The on-device model isn't ready yet. It may still be downloading."
+          }
+        }
+      }
+    },
+    "provider.unavailable.missingConfiguration": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This provider isn't set up yet."
+          }
+        }
+      }
+    },
+    "turn.error.busy": {
+      "comment": "Shown when a message is sent while the conversation already has a running turn.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "IBuddy is still answering your last message in this conversation. Wait for it to finish, or stop it."
+          }
+        }
+      }
+    },
+    "turn.error.generic": {
+      "comment": "Shown when a turn fails for a reason with no specific message.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Something went wrong. Please try again."
+          }
+        }
+      }
+    },
+    "routing.error.dataCannotLeaveDevice": {
+      "comment": "Shown when restricted data would have to be sent to a cloud model.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This conversation includes data that can't leave your device, and the on-device model isn't available. Turn on Apple Intelligence, or remove that data from the request."
+          }
+        }
+      }
+    },
+    "routing.error.noProvider": {
+      "comment": "Heading of the message shown when no provider is available. Each provider's reason follows.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No model can answer right now."
+          }
+        }
+      }
+    },
+    "routing.error.onDeviceOnly": {
+      "comment": "Shown with the reason when the on-device model is unavailable in on-device only mode.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "On-device only is turned on, so IBuddy won't use a cloud model."
+          }
+        }
+      }
+    },
+    "quickAction.handoff": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This is taking a while. Continue in IBuddy to see the rest."
+          }
+        }
+      }
+    },
+    "quickAction.declined": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Okay, I didn't do that."
+          }
+        }
+      }
+    },
+    "quickAction.noAnswer": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "I don't have an answer for that."
+          }
+        }
+      }
+    },
+    "quickAction.stopped": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Stopped."
+          }
+        }
+      }
+    },
+    "quickAction.openApp": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open IBuddy to fix this."
+          }
+        }
+      }
+    },
+    "quickAction.needsAccess %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "IBuddy needs access to %@. Continue in IBuddy to allow it and finish your request."
+          }
+        }
+      }
+    }
+  },
+  "version": "1.0"
+}

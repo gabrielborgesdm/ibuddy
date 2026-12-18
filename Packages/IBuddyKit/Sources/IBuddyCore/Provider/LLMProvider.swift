@@ -1,0 +1,161 @@
+public import Foundation
+
+/// A model provider: Apple's on-device model, a cloud API, or a local runtime.
+///
+/// The agent talks to every model through this contract. A turn with tools is several `stream` calls:
+/// when the model emits ``ChatEvent/toolCall(_:)``, the agent runs the tool and calls `stream` again
+/// with the result added to the history.
+public protocol LLMProvider: Sendable {
+    /// A stable identifier, for example `apple.foundation-model`.
+    var id: ProviderID { get }
+    /// The name shown to the user.
+    var displayName: String { get }
+    /// What the provider can do.
+    var capabilities: ProviderCapabilities { get }
+    /// Counts tokens the way this provider's model does, as closely as it can be estimated.
+    ///
+    /// The default is a conservative estimate that errs on the side of too many tokens.
+    var tokenEstimator: any TokenEstimator { get }
+
+    /// Whether the provider can serve requests right now, and if not, why.
+    func availability() async -> ProviderAvailability
+
+    /// Streams the response to `request`.
+    ///
+    /// The stream ends with a single ``ChatEvent/finished(_:)``, or fails with a ``ProviderError``.
+    /// Cancelling the consumer ends the stream promptly.
+    func stream(_ request: ChatRequest) -> AsyncThrowingStream<ChatEvent, any Error>
+
+    /// Tells the provider a turn is over, whatever its outcome, so it can release per-turn state.
+    func finishTurn(_ turnID: UUID) async
+}
+
+extension LLMProvider {
+    /// A conservative estimate: about one token per three bytes.
+    public var tokenEstimator: any TokenEstimator { ConservativeTokenEstimator() }
+
+    /// Does nothing.
+    ///
+    /// Providers that keep per-turn state override it.
+    public func finishTurn(_: UUID) async {}
+}
+
+/// Identifies a provider.
+public struct ProviderID: Sendable, Hashable, Codable, ExpressibleByStringLiteral, CustomStringConvertible {
+    /// The identifier text.
+    public let rawValue: String
+
+    /// Creates an id from text.
+    public init(_ rawValue: String) { self.rawValue = rawValue }
+
+    public init(stringLiteral value: String) { self.rawValue = value }
+
+    public var description: String { rawValue }
+}
+
+/// What a provider can do.
+///
+/// The agent never asks for a feature the provider doesn't declare.
+public struct ProviderCapabilities: Sendable, Hashable {
+    /// Whether responses arrive progressively.
+    public var supportsStreaming: Bool
+    /// Whether the provider accepts tool definitions and emits tool calls.
+    public var supportsToolCalling: Bool
+    /// Whether the provider accepts images.
+    public var supportsVision: Bool
+    /// Whether the model runs on the device, so restricted data may be sent to it.
+    public var isOnDevice: Bool
+    /// The context window, in tokens.
+    public var contextWindowTokens: Int
+    /// The model's knowledge cutoff, when known.
+    public var knowledgeCutoff: Date?
+    /// The most tools to offer in one request.
+    public var maxTools: Int
+
+    /// Creates a capability description.
+    public init(
+        supportsStreaming: Bool = true,
+        supportsToolCalling: Bool = true,
+        supportsVision: Bool = false,
+        isOnDevice: Bool,
+        contextWindowTokens: Int,
+        knowledgeCutoff: Date? = nil,
+        maxTools: Int
+    ) {
+        self.supportsStreaming = supportsStreaming
+        self.supportsToolCalling = supportsToolCalling
+        self.supportsVision = supportsVision
+        self.isOnDevice = isOnDevice
+        self.contextWindowTokens = contextWindowTokens
+        self.knowledgeCutoff = knowledgeCutoff
+        self.maxTools = maxTools
+    }
+}
+
+/// Why a provider can't serve requests.
+public enum UnavailableReason: Sendable, Hashable, Codable {
+    /// The device can't run the model.
+    case deviceNotEligible
+    /// The user turned the feature off.
+    case turnedOffByUser
+    /// The model is still downloading or preparing.
+    case modelNotReady
+    /// The provider needs setup, such as an API key.
+    case missingConfiguration
+
+    /// The Core String Catalog key of the user-facing explanation.
+    public var userMessageKey: String {
+        switch self {
+        case .deviceNotEligible: "provider.unavailable.deviceNotEligible"
+        case .turnedOffByUser: "provider.unavailable.turnedOff"
+        case .modelNotReady: "provider.unavailable.modelNotReady"
+        case .missingConfiguration: "provider.unavailable.missingConfiguration"
+        }
+    }
+
+    /// The explanation, localized.
+    public var userMessage: String { localized(String.LocalizationValue(userMessageKey)) }
+}
+
+/// Whether a provider can serve requests right now.
+public enum ProviderAvailability: Sendable, Hashable {
+    case available
+    case unavailable(UnavailableReason)
+
+    /// Whether requests can be served.
+    public var isAvailable: Bool {
+        if case .available = self { return true }
+        return false
+    }
+}
+
+/// A failure of a provider, every one with a message the user can understand.
+public enum ProviderError: Error, Sendable, Hashable {
+    /// The provider can't serve requests.
+    case unavailable(UnavailableReason)
+    /// The provider is busy.
+    case rateLimited
+    /// The request is larger than the context window.
+    case contextTooLong
+    /// The consumer cancelled.
+    case cancelled
+    /// The provider couldn't be reached.
+    case network
+    /// Anything else.
+    case unknown
+
+    /// The Core String Catalog key of the user-facing message.
+    public var userMessageKey: String {
+        switch self {
+        case .unavailable(let reason): reason.userMessageKey
+        case .rateLimited: "provider.error.rateLimited"
+        case .contextTooLong: "provider.error.contextTooLong"
+        case .cancelled: "provider.error.cancelled"
+        case .network: "provider.error.network"
+        case .unknown: "provider.error.unknown"
+        }
+    }
+
+    /// The message to show the user, localized.
+    public var userMessage: String { localized(String.LocalizationValue(userMessageKey)) }
+}

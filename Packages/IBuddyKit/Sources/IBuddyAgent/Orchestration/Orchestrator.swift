@@ -1,0 +1,195 @@
+internal import Foundation
+public import IBuddyCore
+internal import IBuddyPluginSDK
+internal import Synchronization
+
+/// Runs a turn: asks the model, runs the tools it requests, and feeds the results back until it answers.
+///
+/// Turns in different conversations run at the same time. The orchestrator suspends at every `await`, so
+/// one turn waiting on a model never holds up another.
+public actor Orchestrator {
+    let catalog: PluginCatalog
+    let providers: [any LLMProvider]
+    let routing: @Sendable () -> RoutingConfiguration
+    let confirmations: any ConfirmationPresenter
+    let alwaysAllow: any AlwaysAllowStore
+    let clock: any Clock<Duration>
+    let context: ContextAssembler
+    let router: any ToolRouter
+
+    /// Creates an orchestrator.
+    ///
+    /// - Parameters:
+    ///   - catalog: The plugins whose tools the model may use.
+    ///   - providers: The models that may serve a turn, in the order of the user's Settings.
+    ///   - confirmations: Asks the user before a tool with side effects runs.
+    ///   - alwaysAllow: The write tools the user chose to always allow.
+    ///   - routing: The user's routing settings. Read again at the start of each turn.
+    ///   - clock: Measures turn deadlines. Tests pass a fake one.
+    ///   - context: Builds the system message of every request. By default it has the date, time, time zone
+    ///     and locale, and what enabled plugins add.
+    ///   - router: Chooses which tools are offered for each request. By default, the ones whose plugin's
+    ///     routing hints match the request.
+    public init(
+        catalog: PluginCatalog, providers: [any LLMProvider], confirmations: any ConfirmationPresenter,
+        alwaysAllow: any AlwaysAllowStore = NoAlwaysAllow(),
+        routing: @escaping @Sendable () -> RoutingConfiguration = { RoutingConfiguration() },
+        clock: any Clock<Duration> = ContinuousClock(), context: ContextAssembler? = nil,
+        router: any ToolRouter = KeywordToolRouter()
+    ) {
+        self.catalog = catalog
+        self.providers = providers
+        self.routing = routing
+        self.confirmations = confirmations
+        self.alwaysAllow = alwaysAllow
+        self.clock = clock
+        self.context = context ?? ContextAssembler(catalog: catalog)
+        self.router = router
+    }
+
+    /// Creates an orchestrator that uses one provider.
+    public init(
+        catalog: PluginCatalog, provider: any LLMProvider, confirmations: any ConfirmationPresenter,
+        clock: any Clock<Duration> = ContinuousClock(), context: ContextAssembler? = nil,
+        router: any ToolRouter = KeywordToolRouter()
+    ) {
+        self.init(
+            catalog: catalog, providers: [provider], confirmations: confirmations, clock: clock, context: context,
+            router: router)
+    }
+
+    /// Runs `request` and reports what happens.
+    ///
+    /// Cancel the task that reads the stream to cancel the turn: streaming stops and no tool that hasn't
+    /// started will run.
+    public func run(_ request: TurnRequest) -> AsyncThrowingStream<TurnEvent, any Error> {
+        AsyncThrowingStream { continuation in
+            let task = Task {
+                do {
+                    let outcome = try await self.execute(request, sink: TurnSink(continuation))
+                    continuation.yield(.finished(outcome))
+                    continuation.finish()
+                } catch is CancellationError {
+                    continuation.yield(.finished(.cancelled))
+                    continuation.finish()
+                } catch {
+                    continuation.finish(throwing: error)
+                }
+            }
+            continuation.onTermination = { _ in task.cancel() }
+        }
+    }
+
+    // MARK: The turn
+
+    private func execute(_ request: TurnRequest, sink: TurnSink) async throws -> TurnOutcome {
+        let control = TurnControl()
+        let route = TurnRoute(configuration: routing())
+        let deadline = makeDeadline(limit: request.deadline)
+        let watcher = deadline.map { deadline in
+            Task {
+                do {
+                    try await deadline.waitUntilExpired()
+                    control.expire()
+                } catch {}
+            }
+        }
+        do {
+            let outcome = try await TurnTimeBudget.$current.withValue(deadline) {
+                try await loop(request, sink: sink, control: control, route: route)
+            }
+            await finish(request, route: route, watcher: watcher, deadline: deadline)
+            return outcome
+        } catch {
+            await finish(request, route: route, watcher: watcher, deadline: deadline)
+            throw error
+        }
+    }
+
+    private func makeDeadline(limit: Duration?) -> (any TurnDeadline)? {
+        guard let limit else { return nil }
+        let clock = self.clock
+        return Self.makeDeadline(on: clock, limit: limit)
+    }
+
+    /// Opens the clock existential so the deadline can be generic over it.
+    private static func makeDeadline<TimeSource: Clock<Duration>>(
+        on clock: TimeSource, limit: Duration
+    )
+        -> any TurnDeadline
+    {
+        ClockDeadline(clock: clock, limit: limit)
+    }
+
+    private func finish(
+        _ request: TurnRequest, route: TurnRoute, watcher: Task<Void, Never>?, deadline: (any TurnDeadline)?
+    ) async {
+        watcher?.cancel()
+        await deadline?.close()
+        for provider in route.usedProviders { await provider.finishTurn(request.turnID) }
+    }
+
+    // MARK: The loop
+
+    private func loop(
+        _ request: TurnRequest, sink: TurnSink, control: TurnControl, route: TurnRoute
+    ) async throws -> TurnOutcome {
+        var messages = request.messages
+        var steps = 0
+        // What the turn starts with: restricted or untrusted history, and context from restricted plugins.
+        var policy = EffectivePolicy.ofHistory(messages).combining(await context.policy(for: request.context))
+        if policy != .initial { sink(.policyChanged(policy)) }
+        let available = await catalog.tools()
+        while true {
+            if control.isExpired { return .needsHandoff(TurnCheckpoint(messages: messages)) }
+            let response = try await ask(
+                Prompt(messages: messages, available: available, request: request),
+                turn: Turn(
+                    sink: sink, control: control, route: route, cloudAllowed: policy.cloudAllowed,
+                    tainted: policy.trust == .untrusted))
+            try Task.checkCancellation()
+            if control.isExpired { return .needsHandoff(TurnCheckpoint(messages: messages)) }
+            if response.calls.isEmpty { return .completed }
+
+            messages.append(.assistant(response.text, toolCalls: response.calls).labelled(by: policy))
+            let assistantIndex = messages.count - 1
+            for (index, call) in response.calls.enumerated() {
+                steps += 1
+                if steps > request.stepLimit { return .stepLimitReached }
+                try Task.checkCancellation()
+                if control.isExpired {
+                    return .needsHandoff(
+                        TurnCheckpoint(
+                            messages: Self.keepingCompleted(index, of: messages, assistantAt: assistantIndex)))
+                }
+                let run = try await perform(
+                    call, offered: response.offered,
+                    in: ToolTurn(
+                        context: request.context, tainted: policy.trust == .untrusted, sink: sink,
+                        confirmations: request.confirmations ?? confirmations))
+                let combined = policy.combining(run.policy)
+                if combined != policy {
+                    policy = combined
+                    sink(.policyChanged(policy))
+                }
+                messages.append(.tool(run.result).labelled(by: policy))
+                sink(.toolFinished(run))
+            }
+        }
+    }
+
+    /// The history with only the first `completed` calls of the assistant message at `index` kept.
+    private static func keepingCompleted(
+        _ completed: Int, of messages: [ChatMessage], assistantAt index: Int
+    )
+        -> [ChatMessage]
+    {
+        var kept = messages
+        if completed == 0 {
+            kept.remove(at: index)
+        } else {
+            kept[index].toolCalls = Array(kept[index].toolCalls.prefix(completed))
+        }
+        return kept
+    }
+}

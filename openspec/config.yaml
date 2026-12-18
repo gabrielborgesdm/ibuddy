@@ -9,9 +9,13 @@ context: |
   Layer rules are enforced by SwiftPM and scripts/check-architecture.swift: plugins import only IBuddyPluginSDK;
   Core imports no Apple service frameworks; Agent never imports SwiftUI/UIKit; UI never imports Providers.
   Dependencies are injected (App/AppEnvironment.swift is the only composition root); no singletons or global state.
-  TDD is mandatory: every "#### Scenario:" gets a failing Swift Testing test tagged
-  @Test(.spec("<capability>/<scenario-slug>")) before the code that makes it pass; slug = lowercased title with
-  each run of non-alphanumerics replaced by "-". scripts/check-spec-coverage.swift fails CI on untagged scenarios.
+  A person tries each change on the Simulator or iPhone before tests are written (docs/decisions/0014).
+  Apply in two phases: Build (implement; only swift build and targeted tests), then stop for the person to try it;
+  after they approve, Lock in: every "#### Scenario:" gets a Swift Testing test tagged
+  @Test(.spec("<capability>/<scenario-slug>")) that is shown to fail with the production change undone; slug =
+  lowercased title with each run of non-alphanumerics replaced by "-". Behavior nobody can check by hand (security
+  invariants, cloudAllowed, translation, parsing) gets its test during Build.
+  scripts/check-spec-coverage.swift fails CI on untagged scenarios.
   Security invariants: tools declare effect (.read/.write/.externalSend/.destructive) and trust
   (.trusted/.untrusted); side-effecting tools always go through ConfirmationPresenter; after untrusted content
   enters a turn, every side-effecting tool confirms even if always-allowed (.externalSend/.destructive can never be
@@ -36,14 +40,15 @@ rules:
     - Call out any change to IBuddyPluginSDK's public API and its semver impact
   tasks:
     - Order tasks bottom-up (Core → PluginSDK → Services → Providers → Agent → plugins → UI → App)
-    - For each scenario, put a "write failing test" task before its implementation task
+    - "Group tasks in three sections. 1 Build: implementation tasks (plus tests only for behavior nobody can check by hand). 2 Try it: one checkpoint task listing what the person tries on the Simulator or iPhone, by scenario. 3 Lock in: one task per scenario group to write its .spec-tagged tests and show each fails with the change undone"
     - End with a Definition of Done section (spec coverage, coverage gate, lint, architecture, DocC, docs/ADR, UI quality bar, review agents)
 
 operations:
   apply:
     guidance:
-      - Use the tdd-scenario skill. Never write production code before its scenario test has been seen failing
-      - Run scripts/swift-test.sh, swift scripts/check-architecture.swift and swift scripts/check-spec-coverage.swift before marking a task group done
+      - Build first. While iterating, run only swift build and the tests for the code you touched (scripts/swift-test.sh <package> --filter <Name>); never the full suite or the gates
+      - When the Build tasks are done, install on the Simulator or iPhone, list what to try by scenario, and STOP. Do not write the scenario tests or tick the "Try it" task until the person says it works
+      - After approval, use the tdd-scenario skill to lock in every scenario, then run the full suite and all Definition of Done gates once
       - Report failures with their output; never skip or weaken tests to get green
   archive:
     guidance:
