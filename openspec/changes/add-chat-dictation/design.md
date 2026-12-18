@@ -35,7 +35,7 @@ Each new type is in the lowest layer that can hold it. All of it follows the lay
 | Module | New | Imports |
 |---|---|---|
 | `IBuddyCore` | `DictationService` protocol; `DictationEvent`, `DictationError`, `DictationLanguage`, `DictationInstallState`; `DictationInsertion` (pure text joining) | Foundation only |
-| `IBuddyServices` | `SpeechAnalyzerDictationService`; `SpeechPermissionAdapter` and `CompositePermissionAdapter`; `recentDictationLocales` in `UserPreferences` | Core, PluginSDK, Speech, AVFAudio |
+| `IBuddyServices` | `SpeechAnalyzerDictationService`; `SpeechPermissionAdapter` (dictation's own broker); `recentDictationLocales` in `UserPreferences` | Core, PluginSDK, Speech, AVFAudio |
 | `IBuddyDesignSystem` | `ComposerDictation` (state and actions as plain values), `DictationTranscript`, `DictationLevelMeter`, `LanguageChip`, `ComposerNotice`; `Composer` takes an optional `ComposerDictation` | SwiftUI only |
 | `IBuddyUI` | `DictationModel`, `DictationLanguagePicker`, wiring in `ChatView` | Agent, PluginSDK, DesignSystem, Services (never Providers) |
 | `IBuddyTestSupport` | `FakeDictationService` | Core |
@@ -94,9 +94,9 @@ Default when the list is empty: the active keyboard's language, then `Locale.pre
 
 The picker (`DictationLanguagePicker`) sorts by the language's name in the app's language, with its region, so variants of one language sit together. A second line shows the language's own name when it differs. Search matches both names and the code. "Recent" repeats the recent languages above the full list, and is hidden while searching.
 
-### Permissions through the existing broker
+### Permissions through a broker of its own
 
-`SystemPermissionsBroker` takes one `SystemPermissionAdapter`. A `CompositePermissionAdapter` sends `.microphone` and `.speech` to a new `SpeechPermissionAdapter` (`AVAudioApplication` and `SFSpeechRecognizer.requestAuthorization`) and everything else to `EventKitPermissionAdapter`, so there is still one broker. The model asks for both on the first tap and shows the "Open Settings" notice when either is denied. No pre-prompt screen: the system prompt is shown where the intent is clear, and the `Info.plist` strings explain why.
+Dictation gets its own `SystemPermissionsBroker` over a new `SpeechPermissionAdapter` (`AVAudioApplication` and `SFSpeechRecognizer.requestAuthorization`). The plugins' broker keeps `EventKitPermissionAdapter` alone, so no plugin can ask for the microphone or speech recognition. (An earlier draft routed both through one broker with a composite adapter; the security review asked for the split.) The model asks for both on the first tap and shows the "Open Settings" notice when either is denied. No pre-prompt screen: the system prompt is shown where the intent is clear, and the `Info.plist` strings explain why.
 
 ### The composer stays compatible
 

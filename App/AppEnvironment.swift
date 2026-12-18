@@ -23,6 +23,10 @@ final class AppEnvironment: Sendable {
         ///
         /// Debug builds only.
         var usesMockProvider = false
+        /// Plays scripted words instead of listening to the microphone, and grants dictation's permissions.
+        ///
+        /// Debug builds only.
+        var usesMockDictation = false
 
         /// The configuration for this launch.
         static func current(
@@ -33,6 +37,7 @@ final class AppEnvironment: Sendable {
             #if DEBUG
                 configuration.usesMockProvider = arguments.contains("--mock-provider")
                 configuration.inMemory = arguments.contains("--in-memory")
+                configuration.usesMockDictation = arguments.contains("--mock-dictation")
             #endif
             return configuration
         }
@@ -42,6 +47,9 @@ final class AppEnvironment: Sendable {
     let preferences: UserPreferences
     let memory: UserMemory
     let permissions: SystemPermissionsBroker
+    let dictation: any DictationService
+    /// Asks for the microphone and speech recognition, for dictation.
+    let dictationPermissions: any PermissionsBroker
     let catalog: PluginCatalog
     let orchestrator: Orchestrator
     let turns: ConversationTurnRunner
@@ -86,6 +94,7 @@ final class AppEnvironment: Sendable {
         self.preferences = preferences
         self.memory = memory
         self.permissions = permissions
+        (self.dictation, self.dictationPermissions) = Self.makeDictation(configuration)
         self.catalog = catalog
         self.orchestrator = orchestrator
         self.turns = turns
@@ -99,6 +108,16 @@ final class AppEnvironment: Sendable {
     }
 
     // MARK: Parts
+
+    /// What turns speech into text, and what asks for the permissions it needs.
+    ///
+    /// Dictation gets a broker of its own, so the microphone is never one of the plugins' permissions.
+    private static func makeDictation(_ configuration: Configuration) -> (any DictationService, any PermissionsBroker) {
+        #if DEBUG
+            if configuration.usesMockDictation { return (ScriptedDictationService(), GrantingPermissions()) }
+        #endif
+        return (SpeechAnalyzerDictationService(), SystemPermissionsBroker(adapter: SpeechPermissionAdapter()))
+    }
 
     /// Why the environment couldn't be built.
     enum SetupError: Error {

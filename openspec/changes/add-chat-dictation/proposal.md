@@ -35,7 +35,7 @@ None. The `chat` and `design-system` capabilities are still part of the unarchiv
 - **`IBuddyDesignSystem`:** the Composer gains the mic, live transcript, level meter, language chip and notice. Without dictation it looks exactly as it does today.
 - **`IBuddyUI`:** a `DictationModel`, the language picker, and the wiring in `ChatView`.
 - **`IBuddyTestSupport`:** a fake dictation service.
-- **`App`:** `AppEnvironment` wiring, and the `NSMicrophoneUsageDescription` and `NSSpeechRecognitionUsageDescription` keys in `Info.plist`. The privacy manifest needs no change, because audio is neither stored nor sent anywhere.
+- **`App`:** `AppEnvironment` wiring, and the `NSMicrophoneUsageDescription` and `NSSpeechRecognitionUsageDescription` keys in `Info.plist`. The privacy manifest gains one required-reason declaration, `NSPrivacyAccessedAPICategoryActiveKeyboards` with reason `54BD.1`, because the default language is read from the active keyboard and never leaves the device. Audio is neither stored nor sent anywhere, so nothing else changes.
 - **Docs:** `docs/DESIGN.md`, `docs/ARCHITECTURE.md` and `docs/ROADMAP.md`.
 
 ## Out of scope

@@ -93,6 +93,58 @@ struct UserPreferencesTests {
         #expect(preferences.alwaysAllowedTools.count == count)
     }
 
+    @Test("dictation languages chosen at the same time are all kept")
+    func concurrentDictationLanguagesAreAllKept() async {
+        for _ in 0..<50 {
+            let suite = TemporaryDefaults()
+            defer { suite.remove() }
+            let preferences = UserPreferences(defaults: suite.defaults)
+            let identifiers = ["en-US", "pt-BR", "ja-JP", "es-MX"]
+
+            await withTaskGroup(of: Void.self) { group in
+                for identifier in identifiers {
+                    group.addTask { preferences.useDictationLocale(identifier) }
+                }
+            }
+
+            #expect(Set(preferences.recentDictationLocales) == Set(identifiers))
+        }
+    }
+
+    @Test(.spec("dictation/recent-languages-keep-the-last-four"))
+    func recentDictationLanguagesKeepTheLastFour() {
+        let suite = TemporaryDefaults()
+        defer { suite.remove() }
+        let preferences = UserPreferences(defaults: suite.defaults)
+
+        for identifier in ["en-US", "pt-BR", "es-MX", "fr-FR", "ja-JP"] { preferences.useDictationLocale(identifier) }
+
+        let relaunched = UserPreferences(defaults: suite.defaults)
+        #expect(relaunched.recentDictationLocales == ["ja-JP", "fr-FR", "es-MX", "pt-BR"], "Most recent first")
+    }
+
+    @Test("a dictation language used again moves to the front and is listed once")
+    func repeatedDictationLanguageMovesToTheFront() {
+        let suite = TemporaryDefaults()
+        defer { suite.remove() }
+        let preferences = UserPreferences(defaults: suite.defaults)
+
+        for identifier in ["en-US", "pt-BR", "es-MX", "en-US"] { preferences.useDictationLocale(identifier) }
+
+        #expect(preferences.recentDictationLocales == ["en-US", "es-MX", "pt-BR"])
+    }
+
+    @Test("a dictation language is forgotten without touching the others")
+    func forgettingADictationLanguage() {
+        let suite = TemporaryDefaults()
+        defer { suite.remove() }
+        let preferences = UserPreferences(defaults: suite.defaults)
+        preferences.useDictationLocale("en-US")
+        preferences.useDictationLocale("pt-BR")
+        preferences.forgetDictationLocale("en-US")
+        #expect(UserPreferences(defaults: suite.defaults).recentDictationLocales == ["pt-BR"])
+    }
+
     @Test("plugins are enabled until the user turns them off")
     func pluginEnablement() {
         let suite = TemporaryDefaults()

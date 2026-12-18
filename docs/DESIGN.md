@@ -23,6 +23,16 @@ The standard for iOS UI is **SwiftUI following Apple's [Human Interface Guidelin
 
 `MessageBubble`, `StreamingText`, `MarkdownText`, `Composer` (attachment chips, stop/send morph), `IBCard`, `IBListRow`, `ConfirmationCard`, `EmptyState`. `CitationChip` and `ProviderBadge` arrive with the milestones that need them (M1 and M5).
 
+Dictation adds five more, all driven by one `ComposerDictation` value that holds plain text and closures, so the design system never imports a speech framework:
+
+- `Composer` with a `ComposerDictation` shows a mic just before send. Without one it looks and behaves as before. While listening, and at accessibility text sizes, the words or the field take the first row and the controls a second one.
+- `DictationTranscript` takes the field's place while listening. Settled words are primary and words that may still change are secondary. It grows to six lines and then scrolls with the newest words in view. New words replace the old without animation, so nothing shows twice while the recognizer corrects itself. VoiceOver reads only the settled words.
+- `DictationLevelMeter`: seven bars that follow the voice, or a still `waveform` symbol with Reduce Motion on.
+- `LanguageChip`: a globe, the language's name and a chevron, dropping to a short code when space is tight. Its label always has the full name.
+- `ComposerNotice`: one line above the field for a denied permission, an offline or failed download, or an interrupted session, with "Open Settings" or "Try Again" when there is something to do.
+
+Snapshots of these use the opaque surface: over glass, dimmed text and the chip's fill are drawn with vibrancy, which snapshots don't capture.
+
 Plugins **must** build their result cards from these components. The SDK re-exports the design system, so a plugin's card looks like the rest of the app.
 
 ### Liquid Glass

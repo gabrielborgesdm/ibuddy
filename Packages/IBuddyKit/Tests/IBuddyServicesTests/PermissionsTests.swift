@@ -214,3 +214,15 @@ struct PluginContextTests {
         #expect(await log.entries.isEmpty)
     }
 }
+
+@Suite("Speech permission adapter")
+struct SpeechPermissionAdapterTests {
+    @Test("it answers only for the microphone and speech recognition, so it can't grant a plugin anything")
+    func answersOnlyForDictation() async {
+        let adapter = SpeechPermissionAdapter()
+
+        #expect(await adapter.status(of: .reminders) == .notDetermined)
+        #expect(await adapter.requestAccess(to: .reminders) == .unavailable)
+        #expect(await adapter.requestAccess(to: .calendarWriteOnly) == .unavailable)
+    }
+}

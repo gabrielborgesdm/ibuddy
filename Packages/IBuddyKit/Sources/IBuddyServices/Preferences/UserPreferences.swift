@@ -14,6 +14,7 @@ public final class UserPreferences: @unchecked Sendable {  // SAFETY: UserDefaul
         static let routingMode = "preferences.routingMode"
         static let defaultProvider = "preferences.defaultProviderID"
         static let memoryCloudConsent = "preferences.memoryCloudConsent"
+        static let recentDictationLocales = "dictation.recentLocales"
     }
 
     /// Creates preferences backed by `defaults`.
@@ -78,5 +79,25 @@ public final class UserPreferences: @unchecked Sendable {  // SAFETY: UserDefaul
     public var memoryCloudConsent: Bool {
         get { defaults.object(forKey: Key.memoryCloudConsent) as? Bool ?? true }
         set { defaults.set(newValue, forKey: Key.memoryCloudConsent) }
+    }
+}
+
+extension UserPreferences: DictationLanguageMemory {
+    public var recentDictationLocales: [String] {
+        defaults.stringArray(forKey: Key.recentDictationLocales) ?? []
+    }
+
+    public func useDictationLocale(_ identifier: String) {
+        listsLock.withLock { _ in
+            var recent = recentDictationLocales.filter { $0 != identifier }
+            recent.insert(identifier, at: 0)
+            defaults.set(Array(recent.prefix(DictationLanguageMemoryLimit.count)), forKey: Key.recentDictationLocales)
+        }
+    }
+
+    public func forgetDictationLocale(_ identifier: String) {
+        listsLock.withLock { _ in
+            defaults.set(recentDictationLocales.filter { $0 != identifier }, forKey: Key.recentDictationLocales)
+        }
     }
 }

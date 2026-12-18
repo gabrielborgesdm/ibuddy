@@ -12,6 +12,7 @@ OpenSpec proposals are written **only for the next milestone**, so they reflect 
 | Milestone | OpenSpec changes | Demo phrase / what it unlocks | North star | Depends on | Status |
 |---|---|---|---|---|---|
 | **M0: Foundation** | `add-project-foundation` | On-device chat, Reminders plugin, confirmations, Action Button/Siri, design system, project and attachment data model. *"Remind me to buy milk"* | n/a | n/a | ✅ (code complete; TestFlight moved to [Later](#later)) |
+| **Dictation** | `add-chat-dictation` | Speak a message into the chat composer, on the device, in any language it supports, then edit and send it. Lands before M1 | n/a | M0 | |
 | **M1: Cloud models** | `add-openai-compatible-provider`, `add-anthropic-provider` (BYOK keys, provider picker, `vision` flag) | The same requests through GPT or Claude, with better tool use. Ollama and LM Studio through the OpenAI-compatible provider | supports all | M0 | |
 | **M2: Calendar + memory** | `add-calendar-plugin`, `extend-user-memory` | *"Add dentist Friday 3pm to my calendar and remind me the day before"*; *"remember I live in Lisbon"* | #2 (part) | M0 | |
 | **M3: Auto routing** | `add-model-routing-auto` (+ fallback, better context budget) | Simple or private requests stay on-device; complex ones go to the cloud; works offline | supports all | M1 | |
@@ -24,7 +25,7 @@ OpenSpec proposals are written **only for the next milestone**, so they reflect 
 | **M10: Location + places** | `add-location-context`, `add-places-capability` (MapKit, then Google Places) | *"Top-rated restaurants near me"*, with a map card | **#4** done | M1, M9 | |
 | **M11: Email** | `add-accounts`, `add-mail-imap`, `add-mail-send` | *"Anything from the airline in my email?"* → *"reply that I'll be late"* | **#2** done | M1, M2 (M5) | |
 | **M12: Remote plugins** | `add-mcp-remote-plugins` (+ OAuth) | Connect any MCP server without an app release | extends all | M11 | |
-| **M13: Polish + reach** | `add-voice-quick-ask`, `add-spotify-backend`, `add-shortcuts-bridge`, `add-proxy-provider`, `polish-onboarding-and-brand`, App Store readiness | Voice-first Quick Ask, Spotify, Shortcuts as tools, no-key mode through the proxy, App Store submission | extends all | the milestones before it | |
+| **M13: Polish + reach** | `add-voice-quick-ask` (reuses `DictationService` from `add-chat-dictation`), `add-spotify-backend`, `add-shortcuts-bridge`, `add-proxy-provider`, `polish-onboarding-and-brand`, App Store readiness | Voice-first Quick Ask, Spotify, Shortcuts as tools, no-key mode through the proxy, App Store submission | extends all | the milestones before it | |
 
 ## Why this order
 

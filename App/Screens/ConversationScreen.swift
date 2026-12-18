@@ -1,4 +1,5 @@
 import IBuddyAgent
+import IBuddyCore
 import IBuddyPluginSDK
 import IBuddyServices
 import IBuddyUI
@@ -19,12 +20,14 @@ struct ConversationScreen: View {
     let onLeave: () -> Void
     @State private var conversationID: UUID?
     @State private var model: ChatModel?
+    @State private var dictation: DictationModel?
 
     var body: some View {
         Group {
             if let model {
                 ChatView(
-                    model: model, renderers: environment.catalog.renderers(), autofocus: isNew, onAction: perform)
+                    model: model, renderers: environment.catalog.renderers(), autofocus: isNew, dictation: dictation,
+                    onAction: perform)
             } else {
                 ProgressView()
             }
@@ -42,19 +45,31 @@ struct ConversationScreen: View {
         switch route {
         case .existing(let id):
             conversationID = id
-            model = await load(id)
+            adopt(await load(id))
             if let permission = environment.router.takePendingAccess(for: id) {
                 await finish(afterAskingFor: permission)
             } else if await environment.handoff.isRunning(id) {
                 await environment.handoff.waitUntilFinished(id)
-                model = await load(id)
+                adopt(await load(id))
             }
         case .new:
             guard model == nil, let conversation = try? await environment.stack.conversations.createConversation()
             else { return }
             conversationID = conversation.id
-            model = ChatModel(conversationID: conversation.id, runner: environment.turns)
+            adopt(ChatModel(conversationID: conversation.id, runner: environment.turns))
         }
+    }
+
+    /// Shows `chat`, with dictation into its draft.
+    private func adopt(_ chat: ChatModel) {
+        model = chat
+        // The old chat's dictation stops before the new one takes the microphone.
+        if let old = dictation { Task { await old.stop() } }
+        dictation = DictationModel(
+            chat: chat, service: environment.dictation, permissions: environment.dictationPermissions,
+            memory: environment.preferences, announcer: SystemDictationAnnouncer(),
+            keyboardLanguage: SystemDictationSupport.keyboardLanguage, openSettings: SystemDictationSupport.openSettings
+        )
     }
 
     private func load(_ id: UUID) async -> ChatModel {

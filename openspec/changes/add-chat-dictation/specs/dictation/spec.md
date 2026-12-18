@@ -104,7 +104,7 @@ The person SHALL be able to dictate in any language the device supports, one at 
 
 #### Scenario: Language no longer supported
 - **WHEN** the saved language is no longer supported by the device
-- **THEN** dictation uses the default language and the saved one is no longer listed under "Recent"
+- **THEN** dictation uses the next recent language that the device still supports, or the default language when there is none, and the saved one is no longer listed under "Recent"
 
 ### Requirement: A language is chosen by default
 When no language has been chosen, dictation SHALL use the first of these that the device supports: the active keyboard's language, the user's preferred languages in order, then English (United States).
