@@ -88,8 +88,14 @@ enum ReminderFormatting {
             .folding(options: [.caseInsensitive, .diacriticInsensitive], locale: nil)
     }
 
+    /// The error for a list that doesn't exist, naming the lists that do.
+    ///
+    /// Untrusted whichever tool returns it: shared lists are named by other people.
     static func unknownList(_ requested: String, available: [String]) -> ToolOutput {
-        .error("There is no list named '\(requested)'. Available lists: \(available.joined(separator: ", ")).")
+        var output = ToolOutput.error(
+            "There is no list named '\(requested)'. Available lists: \(available.joined(separator: ", ")).")
+        output.trust = .untrusted
+        return output
     }
 
     // MARK: What the model and the card read
