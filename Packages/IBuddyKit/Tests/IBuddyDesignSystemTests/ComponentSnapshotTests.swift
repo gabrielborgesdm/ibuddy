@@ -4,7 +4,7 @@ import Testing
 
 @testable import IBuddyDesignSystem
 
-@Suite("Component snapshots")
+@Suite("Component snapshots", .disabled(if: isMacInCI, "Mac snapshots are checked on the Mac that recorded them"))
 @MainActor
 struct ComponentSnapshotTests {
     private static let answer = """

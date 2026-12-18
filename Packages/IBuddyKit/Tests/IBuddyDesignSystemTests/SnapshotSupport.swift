@@ -1,3 +1,4 @@
+import Foundation
 import SnapshotTesting
 import SwiftUI
 import Testing
@@ -8,6 +9,16 @@ import Testing
     import AppKit
 #elseif canImport(UIKit)
     import UIKit
+#endif
+
+/// Whether these tests run on a Mac in CI.
+///
+/// Mac snapshots depend on the Mac that recorded them (OS version, screen scale, colour profile), so CI skips them
+/// and checks the iOS ones in the Simulator instead. GitHub sets `CI`; tests inside the Simulator don't see it.
+#if os(macOS)
+    let isMacInCI = ProcessInfo.processInfo.environment["CI"] != nil
+#else
+    let isMacInCI = false
 #endif
 
 /// The ways a component is snapshotted.

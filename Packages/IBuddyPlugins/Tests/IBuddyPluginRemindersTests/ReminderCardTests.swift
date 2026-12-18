@@ -1,3 +1,4 @@
+import Foundation
 import IBuddyPluginSDK
 import IBuddyTestSupport
 import SnapshotTesting
@@ -10,6 +11,16 @@ import Testing
     import AppKit
 #elseif canImport(UIKit)
     import UIKit
+#endif
+
+/// Whether these tests run on a Mac in CI.
+///
+/// Mac snapshots depend on the Mac that recorded them (OS version, screen scale, colour profile), so CI skips them
+/// and checks the iOS ones in the Simulator instead. GitHub sets `CI`; tests inside the Simulator don't see it.
+#if os(macOS)
+    let isMacInCI = ProcessInfo.processInfo.environment["CI"] != nil
+#else
+    let isMacInCI = false
 #endif
 
 @Suite("Reminders: card")
@@ -66,7 +77,9 @@ struct ReminderCardTests {
         return variants
     }
 
-    @Test(.spec("design-system/reminders-card-uses-shared-components"))
+    @Test(
+        .spec("design-system/reminders-card-uses-shared-components"),
+        .disabled(if: isMacInCI, "Mac snapshots are checked on the Mac that recorded them"))
     func remindersCardMatchesTheApp() {
         let card = RemindersRenderer().card(for: attachment)
         for variant in Self.variants {
