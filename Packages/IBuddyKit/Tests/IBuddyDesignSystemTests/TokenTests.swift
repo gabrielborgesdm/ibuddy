@@ -26,8 +26,9 @@ struct TokenTests {
         }
     }
 
-    /// The chat moves nothing on its own, so Reduce Motion holds as long as every animation goes through
-    /// `ibAnimation`, which drops the movement when Reduce Motion is on. A raw animation would ignore the setting.
+    /// Every animation goes through `ibAnimation`, which drops the movement when Reduce Motion is on.
+    ///
+    /// The chat moves nothing on its own, so this is what keeps it still. A raw animation would ignore the setting.
     @Test(.spec("design-system/reduce-motion"))
     func everyAnimationRespectsReduceMotion() throws {
         let root = URL(fileURLWithPath: #filePath)
