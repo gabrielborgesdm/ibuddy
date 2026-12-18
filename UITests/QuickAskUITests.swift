@@ -46,6 +46,27 @@ final class QuickAskUITests: XCTestCase {
     }
 }
 
+extension QuickAskUITests {
+    /// Scenario: .spec("chat/empty-new-conversation-is-not-kept").
+    ///
+    /// Leaving a new conversation without sending anything leaves history as it was.
+    @MainActor
+    func testEmptyNewConversationIsNotKept() {
+        let app = XCUIApplication()
+        app.launchArguments = ["--mock-provider", "--in-memory"]
+        app.launch()
+
+        let empty = app.staticTexts["No conversations yet"]
+        XCTAssertTrue(empty.waitForExistence(timeout: 10), "History starts empty")
+        app.buttons["New conversation"].tap()
+        XCTAssertTrue(composerField(in: app).waitForExistence(timeout: 10), "The new conversation is open")
+
+        app.navigationBars.buttons.firstMatch.tap()
+
+        XCTAssertTrue(empty.waitForExistence(timeout: 10), "No empty conversation is kept in history")
+    }
+}
+
 /// The composer's text field, whether SwiftUI exposes it as a text field or a text view.
 @MainActor
 func composerField(in app: XCUIApplication) -> XCUIElement {
