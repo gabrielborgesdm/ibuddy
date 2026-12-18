@@ -116,6 +116,27 @@ for rule in rules {
     }
 }
 
+// Code that hears the microphone keeps audio and transcripts in memory: it may not write, record or send anything.
+// (spec dictation/nothing-is-sent-or-saved-while-dictating)
+let microphonePaths = ["\(kit)/IBuddyServices/Dictation", "\(kit)/IBuddyUI/Dictation"]
+let microphoneForbidden = [
+    "AVAudioFile", "AVAudioRecorder", "FileManager", ".write(to", "createFile", "URLSession", "URLRequest",
+    "import Network", "NWConnection",
+]
+for path in microphonePaths {
+    for file in swiftFiles(under: path) {
+        guard let text = try? String(contentsOfFile: file, encoding: .utf8) else { continue }
+        for (index, line) in text.components(separatedBy: .newlines).enumerated() {
+            let code = line.trimmingCharacters(in: .whitespaces)
+            guard !code.hasPrefix("//") else { continue }
+            for symbol in microphoneForbidden where code.contains(symbol) {
+                violations.append(
+                    "\(file):\(index + 1): uses \(symbol). Dictation may not write, record or send audio or text")
+            }
+        }
+    }
+}
+
 if violations.isEmpty {
     print("✔ architecture: \(checkedFiles) files respect the layer rules")
 } else {

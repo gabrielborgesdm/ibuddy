@@ -217,6 +217,18 @@ What the implementation settled, where it differs from the first sketch:
 - **The permission prompt wait is set per turn.** `PermissionPromptWait` is a task-local the quick-action runner sets, so one broker serves both the app (no wait) and intents (10 s).
 - **The tool bridge to the on-device model (D3)** was verified on a Mac with Apple Intelligence, not yet on an iPhone. See ADR 0013.
 
+### 5.2 Dictation in the composer
+
+Dictation never goes through the agent. It turns speech into draft text, and the draft is sent like typed text. See [ADR 0015](decisions/0015-on-device-dictation.md).
+
+- **`DictationService`** (Core) is the port: supported languages, install state, `prepare` (download with progress), `start` (a stream of provisional and settled text, the audio level, interruptions and the end), `finish` and `cancel`. `DictationLanguageMemory` remembers the last four languages, and `UserPreferences` implements it.
+- **`SpeechAnalyzerDictationService`** (Services) implements it with `SpeechAnalyzer`: `SpeechTranscriber`, or `DictationTranscriber` for a language the first doesn't handle. An `AVAudioEngine` tap converts the microphone's audio to the analyzer's format in memory. Audio is never written to disk or sent anywhere. Route changes restart capture once, and an audio-session interruption ends the session.
+- **`DictationModel`** (UI) owns the flow: permissions through a `PermissionsBroker` of its own, over `SpeechPermissionAdapter`, so the plugins' broker can never ask for the microphone, the language (recent, then the keyboard's, the preferred languages, English (United States)), downloads, and one commit step that every way of stopping goes through. That step waits up to one second for the recognizer's last correction, then writes the words into the draft at the cursor with `DictationInsertion`. With VoiceOver on it announces "Listening" and starts capture only after the announcement ends. `stop()`, called when the chat goes away, ends capture and keeps the words.
+- **The composer** (`ComposerDictation` in DesignSystem) gets plain values and closures, so the design system doesn't import Speech.
+- **Tests and UI tests** use `FakeDictationService` (TestSupport) and, in debug builds, `--mock-dictation`, which installs `ScriptedDictationService` and grants the permissions so no system prompt appears.
+
+M13's voice Quick Ask reuses `DictationService`.
+
 ## 6. Security
 
 See [SECURITY_MODEL.md](SECURITY_MODEL.md). In summary:

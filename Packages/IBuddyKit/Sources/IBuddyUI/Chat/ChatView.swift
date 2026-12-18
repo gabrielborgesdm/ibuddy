@@ -8,6 +8,8 @@ public struct ChatView: View {
     private let renderers: [any ResultRenderer]
     private let onAction: (ToolAction) -> Void
     private let autofocus: Bool
+    private let dictation: DictationModel?
+    @Environment(\.scenePhase) private var scenePhase
 
     /// Creates the view.
     ///
@@ -15,12 +17,14 @@ public struct ChatView: View {
     ///   - model: The conversation.
     ///   - renderers: What plugins draw for their attachments.
     ///   - autofocus: Whether the keyboard comes up as soon as the view appears, as it does for a new conversation.
+    ///   - dictation: Speaking a message into the composer, or `nil` for a composer without a mic.
     ///   - onAction: Called when the user taps a button next to a card, such as "Open Settings".
     public init(
         model: ChatModel, renderers: [any ResultRenderer] = [], autofocus: Bool = false,
-        onAction: @escaping (ToolAction) -> Void = { _ in }
+        dictation: DictationModel? = nil, onAction: @escaping (ToolAction) -> Void = { _ in }
     ) {
         self.model = model
+        self.dictation = dictation
         self.renderers = renderers
         self.autofocus = autofocus
         self.onAction = onAction
@@ -50,12 +54,21 @@ public struct ChatView: View {
             }
         }
         .safeAreaInset(edge: .bottom) {
-            Composer(
-                text: $model.draft, isStreaming: model.isStreaming, autofocus: autofocus, onSend: model.send,
-                onStop: model.stop
-            )
-            .padding(.horizontal, Spacing.l)
-            .padding(.bottom, Spacing.s)
+            ChatComposer(model: model, autofocus: autofocus, dictation: dictation)
+                .padding(.horizontal, Spacing.l)
+                .padding(.bottom, Spacing.s)
+        }
+        .task(id: dictation.map(ObjectIdentifier.init)) { await dictation?.load() }
+        .onDisappear {
+            guard let dictation else { return }
+            Task { await dictation.stop() }
+        }
+        .onChange(of: scenePhase) { _, phase in if phase == .background { dictation?.didEnterBackground() } }
+        .sheet(
+            isPresented: Binding(
+                get: { dictation?.isPickerPresented ?? false }, set: { dictation?.isPickerPresented = $0 })
+        ) {
+            if let dictation { DictationLanguagePicker(model: dictation) }
         }
     }
 
@@ -83,5 +96,25 @@ public struct ChatView: View {
                 }
             }
         }
+    }
+}
+
+/// The composer, in a view of its own.
+///
+/// The microphone level and the live words change many times a second. Only this view reads them, so only it
+/// redraws, not the conversation above it.
+private struct ChatComposer: View {
+    @Bindable var model: ChatModel
+    let autofocus: Bool
+    let dictation: DictationModel?
+
+    var body: some View {
+        Composer(
+            text: $model.draft, isStreaming: model.isStreaming, autofocus: autofocus,
+            dictation: dictation?.composerDictation(),
+            onSend: {
+                if let dictation { dictation.send() } else { model.send() }
+            }, onStop: model.stop
+        )
     }
 }

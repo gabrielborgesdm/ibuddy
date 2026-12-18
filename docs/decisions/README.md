@@ -18,3 +18,4 @@ We record significant decisions as [MADR](https://adr.github.io/madr/) files: `N
 | [0012](0012-process-boundaries.md) | Process and data boundaries | Accepted |
 | [0013](0013-m0-implementation-decisions.md) | Decisions made while building M0 | Accepted |
 | [0014](0014-try-on-device-before-tests.md) | Try it on a device before writing the tests | Accepted |
+| [0015](0015-on-device-dictation.md) | Dictation runs on the device and never goes through the agent | Accepted |

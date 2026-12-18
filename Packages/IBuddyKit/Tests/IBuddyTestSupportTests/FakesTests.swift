@@ -182,3 +182,93 @@ struct FakesTests {
         func search(_: String) async throws -> [WebResult] { [] }
     }
 }
+
+@Suite("FakeDictationService")
+struct FakeDictationServiceTests {
+    private let english = DictationLanguage(identifier: "en-US")
+
+    private func collect(_ stream: AsyncThrowingStream<DictationEvent, any Error>) async throws -> [DictationEvent] {
+        var events: [DictationEvent] = []
+        for try await event in stream { events.append(event) }
+        return events
+    }
+
+    @Test("emitted events reach the session, and finish delivers its script then ends it")
+    func scriptedSession() async throws {
+        let fake = FakeDictationService(finishDelivers: [.settled("Call Ana.")])
+        let stream = fake.start(language: english)
+        fake.emit(.provisional("call Ana"))
+        fake.emit(.level(0.5))
+        await fake.finish()
+        let events = try await collect(stream)
+        #expect(events == [.provisional("call Ana"), .level(0.5), .settled("Call Ana."), .ended])
+        #expect(fake.calls == [.start(language: "en-US"), .finish])
+        #expect(!fake.isListening)
+    }
+
+    @Test("a fake that never answers finish leaves the session open until it is cancelled")
+    func silentFinish() async throws {
+        let fake = FakeDictationService(finishDelivers: nil)
+        let stream = fake.start(language: english)
+        await fake.finish()
+        #expect(fake.isListening)
+        await fake.cancel()
+        #expect(try await collect(stream).isEmpty)
+        #expect(fake.calls == [.start(language: "en-US"), .finish, .cancel])
+    }
+
+    @Test("interruption, failure and a failing start end the session")
+    func endings() async throws {
+        let fake = FakeDictationService()
+        let interrupted = fake.start(language: english)
+        fake.emit(.interrupted)
+        fake.endSession()
+        #expect(try await collect(interrupted) == [.interrupted, .ended])
+
+        let failing = fake.start(language: english)
+        fake.fail(with: .failed)
+        await #expect(throws: DictationError.failed) { try await collect(failing) }
+
+        fake.failNextStart(with: .permissionDenied)
+        await #expect(throws: DictationError.permissionDenied) { try await collect(fake.start(language: english)) }
+    }
+
+    @Test("install states, a successful download, a failed one and offline")
+    func downloads() async throws {
+        let arabic = DictationLanguage(identifier: "ar-SA")
+        let fake = FakeDictationService(installStates: ["ar-SA": .notInstalled])
+        #expect(await fake.installState(of: arabic) == .notInstalled)
+        #expect(await fake.installState(of: english) == .installed)
+        #expect(await fake.installState(of: DictationLanguage(identifier: "xx")) == .unsupported)
+
+        var progress: [Double] = []
+        for try await step in fake.prepare(arabic) { progress.append(step) }
+        #expect(progress == [0.5, 1])
+        #expect(await fake.installState(of: arabic) == .installed)
+
+        let failing = FakeDictationService(download: .fails(.assetDownloadFailed, after: [0.2]))
+        await #expect(throws: DictationError.assetDownloadFailed) { for try await _ in failing.prepare(arabic) {} }
+
+        let offline = FakeDictationService(isOffline: true)
+        await #expect(throws: DictationError.offline) { for try await _ in offline.prepare(arabic) {} }
+    }
+
+    @Test("a waiting download is finished by the test, and cancelling it is recorded")
+    func waitingDownload() async throws {
+        let arabic = DictationLanguage(identifier: "ar-SA")
+        let fake = FakeDictationService(installStates: ["ar-SA": .notInstalled], download: .waits)
+        let stream = fake.prepare(arabic)
+        fake.reportProgress(0.3)
+        fake.completeDownload(of: arabic)
+        var progress: [Double] = []
+        for try await step in stream { progress.append(step) }
+        #expect(progress == [0.3, 1])
+        #expect(await fake.installState(of: arabic) == .installed)
+
+        let task = Task { for try await _ in fake.prepare(arabic) {} }
+        while !fake.calls.contains(.prepare(language: "ar-SA")) || fake.calls.count < 2 { await Task.yield() }
+        task.cancel()
+        _ = await task.result
+        while !fake.calls.contains(.cancelledPreparation(language: "ar-SA")) { await Task.yield() }
+    }
+}

@@ -19,6 +19,7 @@ IBuddy reads personal data and lets a language model call tools that change thin
 | A plugin overreaching | Plugins import only the SDK (enforced). Each gets its own storage and Keychain namespace. Permissions are declared in the manifest, asked for lazily, and checked against `Info.plist` in CI | SDK, Services, scripts |
 | File access escaping its scope | Access is limited to security-scoped bookmarks the user picked, with `NSFileCoordinator` for writes. No paths outside the grant | Services: `FileAccess` |
 | A malicious MCP server | MCP tools default to `.untrusted` with a `.write` effect. Each server is added and authorized explicitly. OAuth tokens are stored per server | `remote-plugins` |
+| Speech leaving the device | Dictation runs only on-device (`SpeechAnalyzer` with installed assets, never server recognition). Audio and the transcript stay in memory until they become draft text, and nothing is sent or saved before the person sends. `scripts/check-architecture.swift` fails if the dictation folders use file writing, recording or networking APIs. Dictation has its own permission broker, so no plugin can ask for the microphone. Leaving the chat stops the microphone | Services: `SpeechAnalyzerDictationService`; UI: `DictationModel` (spec `dictation`) |
 | Runaway loops or cost | Step limit per turn, cancellation, intent deadlines, token usage shown per provider | Agent |
 
 ## Rules for contributors

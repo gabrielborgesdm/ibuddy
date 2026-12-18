@@ -35,6 +35,19 @@ Plugins build their result cards from ``IBCard`` and ``IBListRow``, so a card lo
 - ``Composer``
 - ``ConfirmationCard``
 
+### Dictation
+
+The composer gets a mic when it is given a ``ComposerDictation``. While the person speaks, the field is replaced by a
+``DictationTranscript`` that dims the words that may still change, and the controls move to a second row with a
+``LanguageChip`` and a ``DictationLevelMeter``. A ``ComposerNotice`` above the field says what went wrong and what to
+do about it.
+
+- ``ComposerDictation``
+- ``DictationTranscript``
+- ``DictationLevelMeter``
+- ``LanguageChip``
+- ``ComposerNotice``
+
 ### Cards and lists
 
 - ``IBCard``
