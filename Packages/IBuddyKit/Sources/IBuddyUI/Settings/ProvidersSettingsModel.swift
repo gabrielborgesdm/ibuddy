@@ -13,6 +13,16 @@ public struct ProviderRow: Identifiable, Sendable, Hashable {
     public let isAvailable: Bool
     /// Why it can't, in words the user can read. `nil` when it is available.
     public let unavailableReason: String?
+    /// Why it can't, as the provider reports it. `nil` when it is available.
+    public let reason: UnavailableReason?
+}
+
+/// One entry of the "Preferred model" picker.
+public struct ProviderChoice: Identifiable, Sendable, Hashable {
+    public let id: ProviderID
+    public let name: String
+    /// A short note shown next to the name, such as "Signed out".
+    public let note: String?
 }
 
 /// The state of Settings → Providers: which models are available, and how they are chosen.
@@ -49,13 +59,32 @@ public final class ProvidersSettingsModel {
     /// Reads where each provider stands again.
     public func refresh() async {
         rows = await statuses().map { status in
-            var reason: String?
+            var message: String?
+            var reason: UnavailableReason?
             if case .unavailable(let why) = status.availability {
-                reason = userMessage(for: ProviderError.unavailable(why))
+                message = userMessage(for: ProviderError.unavailable(why))
+                reason = why
             }
             return ProviderRow(
                 id: status.id, name: status.displayName, isOnDevice: status.isOnDevice,
-                isAvailable: status.availability.isAvailable, unavailableReason: reason)
+                isAvailable: status.availability.isAvailable, unavailableReason: message, reason: reason)
+        }
+    }
+
+    /// What the "Preferred model" picker lists.
+    ///
+    /// ChatGPT is listed only while the user is signed in, or while it is already the preferred model, when it is
+    /// marked as signed out so the choice never disappears silently.
+    public var defaultChoices: [ProviderChoice] {
+        rows.compactMap { row in
+            let needsSignIn = row.id == .chatGPT && (row.reason == .signedOut || row.reason == .planNotEligible)
+            if needsSignIn {
+                guard row.id == defaultProviderID else { return nil }
+                return ProviderChoice(
+                    id: row.id, name: row.name,
+                    note: String(localized: "settings.defaultProvider.signedOut", bundle: .module))
+            }
+            return ProviderChoice(id: row.id, name: row.name, note: nil)
         }
     }
 }

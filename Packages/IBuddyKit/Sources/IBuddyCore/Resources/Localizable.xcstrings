@@ -236,6 +236,127 @@
           }
         }
       }
+    },
+    "provider.unavailable.modelNotOffered": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The chosen model isn't offered anymore."
+          }
+        }
+      }
+    },
+    "provider.unavailable.planNotEligible": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Your ChatGPT plan doesn't include IBuddy."
+          }
+        }
+      }
+    },
+    "provider.unavailable.serviceUnavailable": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ChatGPT isn't available right now. Try again in a moment."
+          }
+        }
+      }
+    },
+    "provider.unavailable.signedOut": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "You're signed out of ChatGPT. Sign in again to use your plan."
+          }
+        }
+      }
+    },
+    "provider.unavailable.usageLimitReached": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Your ChatGPT plan's usage limit is reached. Manage usage, or answer on-device."
+          }
+        }
+      }
+    },
+    "quickAction.finishInApp": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "You can finish this in IBuddy."
+          }
+        }
+      }
+    },
+    "stop.dataMustStayOnDevice": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This conversation has data that can't leave your device."
+          }
+        }
+      }
+    },
+    "stop.modelNotOffered %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ doesn't offer the model you chose. Choose another in Settings."
+          }
+        }
+      }
+    },
+    "stop.network %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ can't be reached right now."
+          }
+        }
+      }
+    },
+    "stop.rateLimited %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ is limiting requests. Try again in a moment."
+          }
+        }
+      }
+    },
+    "turn.error.nothingToResume": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "That message was already answered, or you've moved on from it."
+          }
+        }
+      }
     }
   },
   "version": "1.0"

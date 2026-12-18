@@ -64,10 +64,12 @@ protocol LLMProvider: Sendable {
 
 Each provider translates the shared tool format into its own:
 - Foundation Models: `DynamicGenerationSchema`;
-- OpenAI: function calling;
+- ChatGPT (the user's plan, through the Responses API): `function_call` and `function_call_output` items;
 - Anthropic: `tool_use`.
 
 The future self-hostable proxy is just another provider.
+
+**ChatGPT.** `ChatGPTProvider` (Providers) streams `POST /v1/responses` with `store: false` and maps what OpenAI says to typed `ProviderError`s through `ChatGPTErrorMapping`. It knows nothing about sign-in: it gets an `AccessTokenSource` (Core) that hands it a valid token, renews it once after a rejection, says why there is no session and ends a session OpenAI refused. `ChatGPTAccount` (Services) is the actor that implements it: OAuth code with PKCE and OIDC against `auth.openai.com`, a loopback listener for the redirect, renewal, the model list, and sign-out with revocation. Its tokens live in the Keychain under `dev.ibuddy.account.openai.chatgpt`, a service name `KeychainSecretStore` gives plugins no way to reach (they get `dev.ibuddy.secrets.<pluginId>`). See [ADR 0016](decisions/0016-chatgpt-sign-in-on-ios.md).
 
 ### 3.2 Plugins
 
@@ -77,7 +79,7 @@ There are three kinds, all behind one interface:
 - The **Shortcuts bridge** (later) runs the user's Shortcuts.
 
 ```swift
-// SDK 0.1.0. `backgroundWork()` is not part of 0.1.0: it arrives with Knowledge indexing (M5),
+// SDK 0.2.0. `backgroundWork()` is not part of 0.2.0: it arrives with Knowledge indexing (M5),
 // as an additive method with a default implementation.
 protocol IBuddyPlugin: Sendable {
     static var manifest: PluginManifest { get } // id, name, version, sdkVersion, summary, category,
@@ -123,9 +125,9 @@ protocol PluginContext: Sendable {
 
 **Tool identity.** A tool has a permanent `ToolID` (`<pluginId>.<toolName>`), used for preferences, routing history and logs. The name the model sees is the plain tool name, and it is qualified as `<pluginId>_<tool>` only when two enabled plugins declare the same name.
 
-**Ports live below their implementers.** The SDK declares `PluginStorage`, `SecretStore`, `PermissionsBroker` and `HTTPClient`, and Core declares `ConfirmationPresenter`, so the Agent and plugins depend on protocols only. Services and the App implement them.
+**Ports live below their implementers.** The SDK declares `PluginStorage` and `PermissionsBroker`, and Core declares `SecretStore`, `HTTPClient`, `AccessTokenSource` and `ConfirmationPresenter`, so the Agent, providers and plugins depend on protocols only. Services and the App implement them. `IBuddyPluginSDK` re-exports Core, so a plugin still sees `SecretStore` and `HTTPClient` through `import IBuddyPluginSDK`. `HTTPClient.lines(for:)` streams a response line by line, and its default implementation buffers through `send`.
 
-**Versioning.** `SemanticVersion.sdk` is `0.1.0`. A plugin loads only when it targets the same major version, and while the major version is 0 the same minor version too.
+**Versioning.** `SemanticVersion.sdk` is `0.2.0`. A plugin loads only when it targets the same major version, and while the major version is 0 the same minor version too.
 
 ### 3.3 Capabilities with backends the user can swap
 
@@ -194,10 +196,10 @@ Each project is exposed to Siri and Shortcuts as a `ProjectEntity`.
 1. **Assemble context:** context providers plus the project's instructions.
 2. **Route tools:** choose plugins by their `routingHints`, and include only their tools plus a few core tools. `search_knowledge` is included whenever the current scope has sources.
 3. **Route the model** (`ModelRoutingPolicy`):
-   - the modes are user default, `auto`, `onDeviceOnly` and `cloudOnly`;
-   - `auto` looks at knowledge freshness, how many tools are needed, the context length and whether vision is needed;
+   - the modes are `userDefault` (the initial one: only the preferred model), `fallbackChain` (preferred, then on-device, then others), `onDeviceOnly` and `cloudOnly`; `auto` is M3;
    - **`cloudAllowed` is enforced at every level, and the strictest setting wins**;
-   - if the network or the cloud fails, it falls back to on-device, and the other way round.
+   - **a provider that can't serve ends the turn instead of the app switching on its own.** `ModelRoutingPolicy.decide` returns `.serve([providers])` or `.stop(ProviderStop)`. The stop names the reason (`StopReason`: unavailable, network, rate limited, model not offered, data must stay on-device) and offers the next allowed provider. Only `fallbackChain` moves to the next provider by itself, once, before any output, on a network or availability failure. A rate limit stops in every mode;
+   - restricted data (`cloudAllowed == false`) stops in `userDefault` with "must stay on-device", and continues on-device in `fallbackChain`, announced with `conversationStaysOnDevice`. A conversation the user chose to finish on-device stays on-device.
 4. **Ingest attachments** for the chosen model.
 5. **Context budget:** trim or summarize history, attachments and tool output to fit the model's window.
 6. **Loop:** stream, call tools, feed results back, up to a step limit, with cancellation.
@@ -211,11 +213,15 @@ What the implementation settled, where it differs from the first sketch:
 - **`ConversationTurnRunner` is the one entry point for every surface.** The app, Siri, the Action Button and Shortcuts all call `TurnRunner.run` / `resume`, which saves each turn in its conversation as it happens. `Orchestrator` itself writes nothing. `QuickActionRunner` wraps it for intents: new conversation in General, soft deadline, hand-off.
 - **Confirmations belong to the turn.** `TurnRequest.confirmations` replaces the orchestrator's presenter for one turn, so an intent turn asks through the system's confirmation UI while the app's sheet isn't involved. `SurfaceConfirmationPresenter` is the app's default and can be switched to another surface. `ConfirmationPolicy` is a pure function of effect, always-allow and taint.
 - **Tools are keyed by `ToolID`** (`<pluginId>.<toolName>`) everywhere that outlives a turn: always-allow choices, routing history, logs.
-- **Ports in lower layers.** Core declares `KeychainAccess`, `LogSink`, `ConfirmationPresenter`, `RoutingMode`, `TurnTimeBudget`, the turn errors and the `LLMProvider.tokenEstimator`. The SDK declares `PluginStorage`, `SecretStore`, `PermissionsBroker`, `HTTPClient`. Services and the App implement them.
+- **Ports in lower layers.** Core declares `KeychainAccess`, `LogSink`, `ConfirmationPresenter`, `RoutingMode`, `TurnTimeBudget`, `SecretStore`, `HTTPClient`, `AccessTokenSource`, the turn errors and the `LLMProvider.tokenEstimator`. The SDK declares `PluginStorage` and `PermissionsBroker`. Services and the App implement them.
 - **Data policy travels with messages.** A saved message stores the turn's effective `cloudAllowed`, the source that restricted it and whether it holds untrusted content, so a later turn that includes it is restricted the same way until it is trimmed out. This is conservative: restricted history keeps a turn on-device while it is in the request.
 - **The time budget stops while the user is asked.** `TurnTimeBudget.paused` wraps confirmations and system permission prompts.
 - **The permission prompt wait is set per turn.** `PermissionPromptWait` is a task-local the quick-action runner sets, so one broker serves both the app (no wait) and intents (10 s).
 - **The tool bridge to the on-device model (D3)** was verified on a Mac with Apple Intelligence, not yet on an iPhone. See ADR 0013.
+
+**Stopped turns.** The turn ends with `TurnOutcome.providerStopped(ProviderStop, TurnCheckpoint)`. The checkpoint keeps the history, the completed tool calls and any streamed text, so continuing never runs a tool twice. `ConversationTurnRunner` saves the stop on the assistant message (`StoredStop`: the reason as JSON, the offered provider and whether it is retired). `TurnRunner.resume(…, provider:)` continues from the checkpoint with the chosen provider for that one turn. It bypasses routing but still enforces `cloudAllowed` and a conversation that stays on the device. See [ADR 0017](decisions/0017-stop-instead-of-switch.md). A new user message, or an answered resume, retires the stop's actions, and the card becomes a note. Quick actions return the stop's message and the conversation holds the card, so opening IBuddy shows what to do. The UI side is `ProviderStopCard` (see [DESIGN.md](DESIGN.md)).
+
+**Schema V2.** SwiftData has `SchemaV1` and `SchemaV2`, with a lightweight migration. V2 adds the stored stop to a message and the "stays on-device" mark to a conversation.
 
 ### 5.2 Dictation in the composer
 

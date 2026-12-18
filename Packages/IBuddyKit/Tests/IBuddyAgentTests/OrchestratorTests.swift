@@ -231,9 +231,9 @@ struct OrchestratorTests {
 
     @Test("a provider failure ends the turn with that error and still finishes the turn")
     func providerFailure() async throws {
-        let provider = MockProvider(responses: [.failure(.network)])
+        let provider = MockProvider(responses: [.failure(.unknown)])
         let turn = request()
-        await #expect(throws: ProviderError.network) {
+        await #expect(throws: ProviderError.unknown) {
             try await orchestrator(provider, tools: []).run(turn).collectAll()
         }
         #expect(provider.finishedTurns == [turn.turnID])

@@ -84,7 +84,9 @@ public actor Orchestrator {
 
     private func execute(_ request: TurnRequest, sink: TurnSink) async throws -> TurnOutcome {
         let control = TurnControl()
-        let route = TurnRoute(configuration: routing())
+        var configuration = routing()
+        configuration.staysOnDevice = configuration.staysOnDevice || request.staysOnDevice
+        let route = TurnRoute(configuration: configuration)
         let deadline = makeDeadline(limit: request.deadline)
         let watcher = deadline.map { deadline in
             Task {
@@ -142,11 +144,16 @@ public actor Orchestrator {
         let available = await catalog.tools()
         while true {
             if control.isExpired { return .needsHandoff(TurnCheckpoint(messages: messages)) }
-            let response = try await ask(
-                Prompt(messages: messages, available: available, request: request),
+            let response: Response
+            switch try await askOrStop(
+                messages, available: available, request: request,
                 turn: Turn(
                     sink: sink, control: control, route: route, cloudAllowed: policy.cloudAllowed,
-                    tainted: policy.trust == .untrusted))
+                    tainted: policy.trust == .untrusted), policy: policy)
+            {
+            case .answered(let answered): response = answered
+            case .ended(let outcome): return outcome
+            }
             try Task.checkCancellation()
             if control.isExpired { return .needsHandoff(TurnCheckpoint(messages: messages)) }
             if response.calls.isEmpty { return .completed }
@@ -167,14 +174,39 @@ public actor Orchestrator {
                     in: ToolTurn(
                         context: request.context, tainted: policy.trust == .untrusted, sink: sink,
                         confirmations: request.confirmations ?? confirmations))
-                let combined = policy.combining(run.policy)
-                if combined != policy {
-                    policy = combined
-                    sink(.policyChanged(policy))
-                }
+                policy = Self.widened(policy, by: run.policy, sink: sink)
                 messages.append(.tool(run.result).labelled(by: policy))
                 sink(.toolFinished(run))
             }
+        }
+    }
+
+    /// The policy once a tool's has been added to it, announced when it changed.
+    private static func widened(_ policy: EffectivePolicy, by other: EffectivePolicy, sink: TurnSink) -> EffectivePolicy
+    {
+        let combined = policy.combining(other)
+        if combined != policy { sink(.policyChanged(combined)) }
+        return combined
+    }
+
+    /// What asking a provider came to: its response, or the end of the turn.
+    private enum Asked {
+        case answered(Response)
+        case ended(TurnOutcome)
+    }
+
+    /// Asks the providers, and turns a stop into the outcome that ends the turn, keeping the text that streamed.
+    private func askOrStop(
+        _ messages: [ChatMessage], available: [CatalogTool], request: TurnRequest, turn: Turn,
+        policy: EffectivePolicy
+    ) async throws -> Asked {
+        do {
+            return .answered(
+                try await ask(Prompt(messages: messages, available: available, request: request), turn: turn))
+        } catch let stopped as TurnStopped {
+            var kept = messages
+            if !stopped.partialText.isEmpty { kept.append(.assistant(stopped.partialText).labelled(by: policy)) }
+            return .ended(.providerStopped(stopped.stop, TurnCheckpoint(messages: kept)))
         }
     }
 

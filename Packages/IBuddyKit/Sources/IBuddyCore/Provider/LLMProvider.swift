@@ -53,6 +53,11 @@ public struct ProviderID: Sendable, Hashable, Codable, ExpressibleByStringLitera
     public var description: String { rawValue }
 }
 
+extension ProviderID {
+    /// The ChatGPT plan provider.
+    public static let chatGPT: ProviderID = "openai.chatgpt"
+}
+
 /// What a provider can do.
 ///
 /// The agent never asks for a feature the provider doesn't declare.
@@ -93,7 +98,7 @@ public struct ProviderCapabilities: Sendable, Hashable {
 }
 
 /// Why a provider can't serve requests.
-public enum UnavailableReason: Sendable, Hashable, Codable {
+public enum UnavailableReason: Sendable, Hashable, Codable, CaseIterable {
     /// The device can't run the model.
     case deviceNotEligible
     /// The user turned the feature off.
@@ -102,6 +107,16 @@ public enum UnavailableReason: Sendable, Hashable, Codable {
     case modelNotReady
     /// The provider needs setup, such as an API key.
     case missingConfiguration
+    /// The user isn't signed in to the provider's account, or the account's session ended.
+    case signedOut
+    /// The account's plan doesn't include the service.
+    case planNotEligible
+    /// The plan's usage limit is reached.
+    case usageLimitReached
+    /// The provider's service is down or can't be reached on its side.
+    case serviceUnavailable
+    /// The chosen model isn't offered to this account anymore.
+    case modelNotOffered
 
     /// The Core String Catalog key of the user-facing explanation.
     public var userMessageKey: String {
@@ -110,6 +125,11 @@ public enum UnavailableReason: Sendable, Hashable, Codable {
         case .turnedOffByUser: "provider.unavailable.turnedOff"
         case .modelNotReady: "provider.unavailable.modelNotReady"
         case .missingConfiguration: "provider.unavailable.missingConfiguration"
+        case .signedOut: "provider.unavailable.signedOut"
+        case .planNotEligible: "provider.unavailable.planNotEligible"
+        case .usageLimitReached: "provider.unavailable.usageLimitReached"
+        case .serviceUnavailable: "provider.unavailable.serviceUnavailable"
+        case .modelNotOffered: "provider.unavailable.modelNotOffered"
         }
     }
 

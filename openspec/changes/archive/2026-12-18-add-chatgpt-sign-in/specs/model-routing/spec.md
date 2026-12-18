@@ -1,0 +1,139 @@
+# Spec Delta
+
+## ADDED Requirements
+
+### Requirement: The initial routing mode stops instead of switching
+Until the user picks a routing mode, it SHALL be "Only the preferred model", and Settings SHALL list it first. The switching mode, "Preferred, then on-device, then others", SHALL be used only when the user picks it. A routing mode the user picked SHALL be kept.
+
+#### Scenario: New users start with the preferred model only
+- **WHEN** the user has never picked a routing mode
+- **THEN** Settings shows "Only the preferred model" selected, listed first
+- **AND** a turn whose provider can't serve it stops instead of switching
+
+### Requirement: A turn stops when its provider can't serve it
+When the provider chosen for a turn can't serve it, because it is unavailable, unreachable, rate limited or out of plan usage, before or during its answer, the turn SHALL stop, except as "Routing falls back when the chosen provider cannot serve" allows. No other provider SHALL be contacted. The chat SHALL show a warning that names the provider, the reason and the fix, and SHALL offer the next available, allowed provider when there is one.
+
+#### Scenario: Offline cloud default stops the turn
+- **WHEN** the routing mode is "Only the preferred model", the default provider is ChatGPT, and the device is offline
+- **THEN** the turn stops with a warning that ChatGPT can't be reached, offering Retry and Answer on-device
+- **AND** the on-device model is not asked
+
+#### Scenario: Unavailable on-device model offers ChatGPT
+- **WHEN** the routing mode is "Only the preferred model", no default provider is chosen, Apple Intelligence is turned off, and the user is signed in to ChatGPT
+- **THEN** the turn stops with a warning that the on-device model is turned off, offering Answer with ChatGPT
+- **AND** nothing is sent to OpenAI
+
+#### Scenario: Failure mid-answer keeps the streamed text
+- **WHEN** the turn's provider fails after some text has streamed, in any routing mode
+- **THEN** the streamed text stays, followed by the warning and its offer
+
+### Requirement: The user can answer a stopped turn with the offered provider
+Choosing the offered provider SHALL answer the same message with it, for that turn only, without sending the message again and without running again any tool that already ran. The warning SHALL stay in the conversation above the answer. The next turn SHALL use the default provider again.
+
+#### Scenario: Answer on-device after a stop
+- **WHEN** a turn stopped because ChatGPT's plan limit is reached and the user taps Answer on-device
+- **THEN** the on-device model answers the same message, and the conversation shows the warning followed by that answer
+
+#### Scenario: Offered provider is used for one turn only
+- **WHEN** the user answered a stopped turn on-device and then sends a new message
+- **THEN** the new message goes to the default provider
+
+#### Scenario: Tools already run are not run again
+- **WHEN** a turn stopped after a reminder was added, and the user continues it on-device
+- **THEN** the on-device model continues from the reminder's result, and the reminder is not added a second time
+
+#### Scenario: Retry uses the same provider
+- **WHEN** a turn stopped because ChatGPT couldn't be reached and the user taps Retry once the device is online
+- **THEN** ChatGPT answers the same message
+
+### Requirement: The warning's fix can lead to the answer
+Signing in from the warning SHALL answer the stopped turn with ChatGPT once sign-in succeeds and, after a first sign-in with that account, once the user taps Continue on the welcome sheet. After the user opens Manage usage from the warning, the warning SHALL offer Retry.
+
+#### Scenario: Signing in from the warning answers with ChatGPT
+- **WHEN** a turn stopped because the user is signed out of ChatGPT, and the user taps Sign in on the warning, signs in, and taps Continue on the welcome sheet if it is shown
+- **THEN** ChatGPT answers the same message
+
+#### Scenario: Retry after managing usage
+- **WHEN** a turn stopped because ChatGPT's plan limit is reached, and the user opens Manage usage from the warning and comes back
+- **THEN** the warning offers Retry, and tapping it asks ChatGPT to answer the same message
+
+### Requirement: A stopped turn's actions last until the conversation moves on
+A stopped turn's warning SHALL keep its actions only until the user sends another message in that conversation. After that, the warning SHALL stay as a note without actions. A resumed turn that stops again SHALL update the same warning with the new reason and offers.
+
+#### Scenario: A new message retires the warning's actions
+- **WHEN** a turn stopped and the user sends another message in the same conversation without using the warning
+- **THEN** the warning stays as a note without actions, and the stopped message is not answered later
+
+#### Scenario: Retry that stops again
+- **WHEN** the user taps Retry on a stopped turn and it stops again
+- **THEN** the conversation shows one warning for that turn, with the new reason and offers
+
+### Requirement: A conversation with restricted data stays on-device once the user chooses it
+When the user answers on-device a turn that stopped because its data can't leave the device, every later turn in that conversation SHALL be served on-device without warning again, and the conversation SHALL show that it stays on-device and why. In the "Preferred, then on-device, then others" mode, the first move on-device for restricted data SHALL do the same. Other conversations SHALL keep using the default provider.
+
+#### Scenario: Later turns stay on-device after the user chooses it
+- **WHEN** the routing mode is "Only the preferred model", ChatGPT is the default provider, a turn stopped because its data can't leave the device, the user tapped Answer on-device, and then sends another message in that conversation
+- **THEN** the on-device model answers it with no warning, and nothing is sent to OpenAI
+- **AND** the conversation shows that it stays on-device because it has data that can't leave the device
+
+#### Scenario: A new conversation uses the default provider again
+- **WHEN** a conversation stays on-device, and the user starts a new conversation with ChatGPT as the default provider
+- **THEN** messages in the new conversation go to ChatGPT
+
+#### Scenario: Sending without choosing asks again
+- **WHEN** a turn stopped because its data can't leave the device, and the user sends another message in that conversation without using the warning
+- **THEN** nothing is sent to OpenAI, and the new turn stops with the same warning, offering Answer on-device
+
+### Requirement: Intents say why a turn stopped
+When a turn started from Siri, the Action Button or Shortcuts stops, IBuddy SHALL say why and that the user can open IBuddy to choose what to do. Opening IBuddy SHALL show the conversation with the warning and its offers.
+
+#### Scenario: Siri reports a reached plan limit
+- **WHEN** the user asks IBuddy through Siri and ChatGPT's plan limit is reached
+- **THEN** Siri says ChatGPT's plan limit is reached and the request can be finished in IBuddy
+- **AND** opening IBuddy shows the conversation with the warning, Manage usage and Answer on-device
+
+## MODIFIED Requirements
+
+### Requirement: Routing falls back when the chosen provider cannot serve
+In the "Preferred, then on-device, then others" mode, when the chosen provider is unavailable, or fails with a network or availability error before any output, the turn SHALL be retried once on the next available, allowed provider, and the user SHALL be told which provider answered. In every mode, when no provider is available, the turn SHALL stop with a warning that says why each provider can't serve and how to fix it, with no offer.
+
+#### Scenario: Cloud fails, on-device answers
+- **WHEN** the routing mode is "Preferred, then on-device, then others", the default provider is a cloud provider, and the device is offline
+- **THEN** the turn is served by the on-device provider
+- **AND** the answer indicates it came from the on-device model
+
+#### Scenario: No provider can serve
+- **WHEN** no configured provider is available
+- **THEN** the turn stops with a warning that explains why each provider is unavailable and how to fix it, with no offer
+- **AND** once one of them is fixed, Retry answers the same message
+
+### Requirement: The on-device-only mode never uses the cloud
+When the routing mode is "on-device only", turns SHALL only be served on-device, even when that provider is unavailable. In that case the turn stops with no offer instead of falling back to the cloud.
+
+#### Scenario: On-device only with model unavailable
+- **WHEN** the mode is "on-device only" and the on-device model is unavailable
+- **THEN** the turn stops with the unavailability reason and its fix, with no offer
+- **AND** no cloud provider is contacted
+
+### Requirement: Restricted data forces on-device routing
+When any content in the turn is marked `cloudAllowed = false`, from any source and also mid-turn, the turn SHALL only be served by an on-device provider. A cloud turn SHALL stop before that content is sent, warn that it can't leave the device, and offer the on-device provider. In the "Preferred, then on-device, then others" mode it SHALL instead continue on-device and say so. With no on-device provider available, the turn SHALL stop with no offer rather than send that content to the cloud.
+
+#### Scenario: Restricted context with a cloud default
+- **WHEN** the routing mode is "Only the preferred model", the default provider is ChatGPT, and the turn's context contains content marked `cloudAllowed = false` before any request is made
+- **THEN** no request is sent to OpenAI
+- **AND** the turn stops with a warning that this content can't leave the device, offering Answer on-device
+
+#### Scenario: Restricted tool result arrives mid-turn
+- **WHEN** the routing mode is "Only the preferred model", a cloud provider is serving a turn, and a tool returns a result marked `cloudAllowed = false`
+- **THEN** that result is never sent to the cloud provider
+- **AND** the turn stops with a warning that the result can't leave the device, offering Answer on-device
+
+#### Scenario: Restricted tool result in the switching mode
+- **WHEN** the routing mode is "Preferred, then on-device, then others", a cloud provider is serving a turn, and a tool returns a result marked `cloudAllowed = false`
+- **THEN** that result is never sent to the cloud provider
+- **AND** the turn continues on the on-device provider, and the answer indicates it came from the on-device model
+- **AND** later turns in that conversation stay on-device, and the conversation shows why
+
+#### Scenario: Restricted data with no on-device model
+- **WHEN** the turn contains content marked `cloudAllowed = false` and the on-device provider is unavailable
+- **THEN** the turn stops with a warning that the data can't leave the device, with no offer

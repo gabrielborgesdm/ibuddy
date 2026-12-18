@@ -22,6 +22,7 @@ struct IBuddyApp: App {
             RootView(environment: environment)
                 .onOpenURL { environment.router.open(url: $0) }
                 .task { openLaunchLink() }
+                .task { await environment.prepareChatGPT() }
         }
     }
 

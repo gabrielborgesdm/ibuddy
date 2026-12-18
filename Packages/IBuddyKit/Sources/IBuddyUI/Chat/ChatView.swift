@@ -1,3 +1,4 @@
+internal import AuthenticationServices
 internal import IBuddyDesignSystem
 public import IBuddyPluginSDK
 public import SwiftUI
@@ -9,7 +10,9 @@ public struct ChatView: View {
     private let onAction: (ToolAction) -> Void
     private let autofocus: Bool
     private let dictation: DictationModel?
+    private let openProviderSettings: () -> Void
     @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.webAuthenticationSession) private var webAuthenticationSession
 
     /// Creates the view.
     ///
@@ -19,10 +22,13 @@ public struct ChatView: View {
     ///   - autofocus: Whether the keyboard comes up as soon as the view appears, as it does for a new conversation.
     ///   - dictation: Speaking a message into the composer, or `nil` for a composer without a mic.
     ///   - onAction: Called when the user taps a button next to a card, such as "Open Settings".
+    ///   - openProviderSettings: Opens Settings → Providers, for a warning that needs something set up.
     public init(
         model: ChatModel, renderers: [any ResultRenderer] = [], autofocus: Bool = false,
-        dictation: DictationModel? = nil, onAction: @escaping (ToolAction) -> Void = { _ in }
+        dictation: DictationModel? = nil, onAction: @escaping (ToolAction) -> Void = { _ in },
+        openProviderSettings: @escaping () -> Void = {}
     ) {
+        self.openProviderSettings = openProviderSettings
         self.model = model
         self.dictation = dictation
         self.renderers = renderers
@@ -33,6 +39,12 @@ public struct ChatView: View {
     public var body: some View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: Spacing.m) {
+                if model.staysOnDevice {
+                    Label(String(localized: "chat.staysOnDevice", bundle: .module), systemImage: "iphone")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .accessibilityIdentifier("chat.staysOnDevice")
+                }
                 ForEach(model.items) { item in
                     row(for: item)
                 }
@@ -65,6 +77,13 @@ public struct ChatView: View {
         }
         .onChange(of: scenePhase) { _, phase in if phase == .background { dictation?.didEnterBackground() } }
         .sheet(
+            isPresented: Binding(get: { model.showsWelcome }, set: { if !$0 { model.dismissWelcome() } })
+        ) {
+            ChatGPTWelcomeSheet(
+                onManageUsage: { model.manageUsageFromWelcome() },
+                onContinue: { Task { await model.continueFromWelcome() } })
+        }
+        .sheet(
             isPresented: Binding(
                 get: { dictation?.isPickerPresented ?? false }, set: { dictation?.isPickerPresented = $0 })
         ) {
@@ -86,6 +105,16 @@ public struct ChatView: View {
             }
         case .attachments(let attachments, let actions):
             AttachmentHost(attachments: attachments, actions: actions, renderers: renderers, onAction: onAction)
+        case .stop(let card):
+            ProviderStopCard(
+                card: card,
+                actions: ProviderStopActions(
+                    answerWithOffer: { model.answerWithOffer(item.id) }, retry: { model.retryStop(item.id) },
+                    manageUsage: { model.manageUsage(item.id) },
+                    signIn: {
+                        let present = ChatGPTSettingsModel.presenter(for: webAuthenticationSession)
+                        Task { await model.signIn(item.id, using: present) }
+                    }, openSettings: openProviderSettings))
         case .error(let message):
             VStack(alignment: .leading, spacing: Spacing.s) {
                 Label(message, systemImage: "exclamationmark.triangle").font(.callout)

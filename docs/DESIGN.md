@@ -33,6 +33,8 @@ Dictation adds five more, all driven by one `ComposerDictation` value that holds
 
 Snapshots of these use the opaque surface: over glass, dimmed text and the chip's fill are drawn with vibrancy, which snapshots don't capture.
 
+`ProviderStopCard` (IBuddyUI) shows why a turn ended without an answer from the chosen provider. It has the reason as a title and a sentence, then one or two buttons: the main action (for example "Answer on this iPhone" or "Sign in again") and, when there is a second way out, a plain one. Buttons use `ProviderStopCard.CardButton` so they keep a 44pt target and wrap at accessibility sizes. Once answered, or when a new message arrives, the buttons go away and the card turns into a one-line note. The ChatGPT settings section (`ChatGPTSettingsSection`) uses stock Form rows, with a text sign-in button because OpenAI provides no official asset.
+
 Plugins **must** build their result cards from these components. The SDK re-exports the design system, so a plugin's card looks like the rest of the app.
 
 ### Liquid Glass

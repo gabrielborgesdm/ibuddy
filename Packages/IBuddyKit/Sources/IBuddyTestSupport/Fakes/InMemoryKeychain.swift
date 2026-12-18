@@ -29,4 +29,7 @@ public final class InMemoryKeychain: KeychainAccess, Sendable {
 
     /// The number of stored items.
     public var count: Int { items.withLock { $0.count } }
+
+    /// Whether nothing is stored.
+    public var isEmpty: Bool { items.withLock { $0.isEmpty } }
 }

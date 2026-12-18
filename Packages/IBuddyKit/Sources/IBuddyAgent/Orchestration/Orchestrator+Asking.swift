@@ -21,18 +21,19 @@ extension Orchestrator {
         let tainted: Bool
     }
 
+    /// A turn that ends because its provider can't serve it, with the text it had streamed.
+    struct TurnStopped: Error {
+        let stop: ProviderStop
+        let partialText: String
+    }
+
     /// Picks a provider and asks it.
     ///
-    /// If the provider can't be reached before it has produced anything, the
-    /// turn is retried once on the next one.
+    /// In the switching mode, if the provider can't be reached before it has produced anything, the turn is
+    /// retried once on the next one. In every other case a provider that can't serve ends the turn with a
+    /// ``TurnStopped``, and no other provider is asked.
     func ask(_ prompt: Prompt, turn: Turn) async throws -> Response {
-        var ids: [ProviderID]
-        switch ModelRoutingPolicy.decide(
-            configuration: turn.route.configuration, providers: await statuses(), cloudAllowed: turn.cloudAllowed)
-        {
-        case .serve(let chosen): ids = chosen
-        case .fail(let failure): throw failure
-        }
+        var ids = try await providersToTry(for: prompt, turn: turn)
         // Once a provider has started answering, the rest of the turn stays with it if it still may.
         if let serving = turn.route.serving, let position = ids.firstIndex(of: serving) {
             ids.insert(ids.remove(at: position), at: 0)
@@ -47,17 +48,89 @@ extension Orchestrator {
             let progress = Progress()
             do {
                 return try await ask(provider, prompt, turn: turn, progress: progress)
-            } catch let error as ProviderError
-                where Self.allowsFallback(error) && !progress.started
-                && index < attempts.count - 1
-            {
-                continue
+            } catch let error as ProviderError {
+                guard let reason = Self.stopReason(for: error) else { throw error }
+                if Self.allowsFallback(error) && !progress.started && index < attempts.count - 1 { continue }
+                throw TurnStopped(
+                    stop: await stop(for: provider, reason: reason, turn: turn), partialText: progress.text)
             }
         }
         throw ProviderError.unknown
     }
 
-    /// Errors that mean "this provider can't be reached", as opposed to "this request is wrong".
+    /// The providers allowed to serve the request, in the order to try them.
+    private func providersToTry(for prompt: Prompt, turn: Turn) async throws -> [ProviderID] {
+        let known = await statuses()
+        let configuration = turn.route.configuration
+        if let forced = prompt.request.provider {
+            guard let status = known.first(where: { $0.id == forced }) else { throw ProviderError.unknown }
+            if (!turn.cloudAllowed || configuration.staysOnDevice) && !status.isOnDevice {
+                throw TurnStopped(
+                    stop: stop(for: status, .dataMustStayOnDevice, known, turn, configuration), partialText: "")
+            }
+            if case .unavailable(let why) = status.availability {
+                throw TurnStopped(
+                    stop: stop(for: status, .unavailable(why), known, turn, configuration), partialText: "")
+            }
+            return [forced]
+        }
+        switch ModelRoutingPolicy.decide(
+            configuration: configuration, providers: known, cloudAllowed: turn.cloudAllowed)
+        {
+        case .serve(let chosen):
+            announceStayingOnDevice(serving: chosen.first, known: known, turn: turn)
+            return chosen
+        case .stop(let stop): throw TurnStopped(stop: stop, partialText: "")
+        }
+    }
+
+    /// In the switching mode, restricted content moves the turn on-device without asking.
+    ///
+    /// Say so once, so the
+    /// conversation stays there.
+    private func announceStayingOnDevice(serving: ProviderID?, known: [ProviderStatus], turn: Turn) {
+        let configuration = turn.route.configuration
+        guard !turn.cloudAllowed, configuration.mode == .fallbackChain, !configuration.staysOnDevice,
+            let serving, known.first(where: { $0.id == serving })?.isOnDevice == true,
+            case .serve(let unrestricted) = ModelRoutingPolicy.decide(
+                configuration: configuration, providers: known, cloudAllowed: true),
+            let first = unrestricted.first, known.first(where: { $0.id == first })?.isOnDevice == false,
+            turn.route.markAnnouncedStayingOnDevice()
+        else { return }
+        turn.sink(.conversationStaysOnDevice)
+    }
+
+    private func stop(for provider: any LLMProvider, reason: StopReason, turn: Turn) async -> ProviderStop {
+        let known = await statuses()
+        let status =
+            known.first { $0.id == provider.id }
+            ?? ProviderStatus(
+                id: provider.id, displayName: provider.displayName, isOnDevice: provider.capabilities.isOnDevice,
+                availability: .available)
+        return stop(for: status, reason, known, turn, turn.route.configuration)
+    }
+
+    private func stop(
+        for status: ProviderStatus, _ reason: StopReason, _ known: [ProviderStatus], _ turn: Turn,
+        _ configuration: RoutingConfiguration
+    ) -> ProviderStop {
+        ModelRoutingPolicy.stop(
+            for: status, reason: reason, configuration: configuration, providers: known, cloudAllowed: turn.cloudAllowed
+        )
+    }
+
+    /// Why a provider's failure ends the turn, or `nil` when it fails the turn instead.
+    static func stopReason(for error: ProviderError) -> StopReason? {
+        switch error {
+        case .network: .network
+        case .rateLimited: .rateLimited
+        case .unavailable(.modelNotOffered): .modelNotOffered
+        case .unavailable(let reason): .unavailable(reason)
+        case .contextTooLong, .cancelled, .unknown: nil
+        }
+    }
+
+    /// Failures that mean "this provider can't be reached", so the switching mode may try the next one.
     static func allowsFallback(_ error: ProviderError) -> Bool {
         switch error {
         case .network, .unavailable: true
@@ -141,6 +214,7 @@ extension Orchestrator {
                 switch event {
                 case .text(let fragment):
                     progress.markStarted()
+                    progress.append(fragment)
                     collected.withLock { $0.text += fragment }
                     sink(.text(fragment))
                 case .toolCall(let call):

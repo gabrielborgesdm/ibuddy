@@ -1,0 +1,1 @@
+{"error":{"type":"invalid_request_error","code":"subscription_sharing_unsupported_capability","message":"Not supported with plan usage.","param":"temperature"}}

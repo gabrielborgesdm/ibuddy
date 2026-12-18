@@ -19,3 +19,5 @@ We record significant decisions as [MADR](https://adr.github.io/madr/) files: `N
 | [0013](0013-m0-implementation-decisions.md) | Decisions made while building M0 | Accepted |
 | [0014](0014-try-on-device-before-tests.md) | Try it on a device before writing the tests | Accepted |
 | [0015](0015-on-device-dictation.md) | Dictation runs on the device and never goes through the agent | Accepted |
+| [0016](0016-chatgpt-sign-in-on-ios.md) | Sign in with ChatGPT works on iOS through a loopback redirect | Accepted |
+| [0017](0017-stop-instead-of-switch.md) | A turn stops and offers another model instead of switching on its own | Accepted |

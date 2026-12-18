@@ -57,6 +57,7 @@ public actor ConversationStore {
             toolArguments: message.toolArguments, toolIsError: message.toolIsError,
             cloudAllowed: message.cloudAllowed, restrictedBy: message.restrictedBy,
             containsUntrusted: message.containsUntrusted)
+        Self.write(message.stop, to: record)
         modelContext.insert(record)
         try replaceAttachments(of: record, with: message.attachments)
         conversation.updatedAt = now
@@ -79,7 +80,42 @@ public actor ConversationStore {
         if let restrictedBy = update.restrictedBy { record.restrictedBy = restrictedBy }
         if let containsUntrusted = update.containsUntrusted { record.containsUntrusted = containsUntrusted }
         if let attachments = update.attachments { try replaceAttachments(of: record, with: attachments) }
+        if let stop = update.stop {
+            Self.write(stop, to: record)
+        } else if update.clearStop {
+            Self.write(nil, to: record)
+        }
         record.conversation?.updatedAt = Date()
+        try modelContext.save()
+    }
+
+    /// Ends the live stops in a conversation, because the user sent another message.
+    ///
+    /// The stops stay saved, so the conversation still says what happened, but their actions are over.
+    public func retireStops(in conversationID: UUID) throws {
+        let descriptor = FetchDescriptor<MessageRecord>(
+            predicate: #Predicate { $0.conversation?.id == conversationID && $0.stopReason != nil && !$0.stopRetired })
+        for record in try modelContext.fetch(descriptor) { record.stopRetired = true }
+        try modelContext.save()
+    }
+
+    /// Ends one stop's actions, because its turn was answered.
+    ///
+    /// The stop stays saved as a note.
+    public func retireStop(on messageID: UUID) throws {
+        let descriptor = FetchDescriptor<MessageRecord>(predicate: #Predicate { $0.id == messageID })
+        guard let record = try modelContext.fetch(descriptor).first, record.stopReason != nil else { return }
+        record.stopRetired = true
+        try modelContext.save()
+    }
+
+    /// Marks a conversation as staying on the device, so none of it is sent to the cloud again.
+    public func markStaysOnDevice(_ conversationID: UUID) throws {
+        guard let record = try modelContext.fetch(conversationDescriptor(conversationID)).first else {
+            throw StoreError.conversationNotFound(conversationID)
+        }
+        guard !record.staysOnDevice else { return }
+        record.staysOnDevice = true
         try modelContext.save()
     }
 
@@ -150,10 +186,16 @@ public actor ConversationStore {
         }
     }
 
+    private static func write(_ stop: StoredStop?, to record: MessageRecord) {
+        record.stopReason = stop?.reason
+        record.stopOfferedProviderID = stop?.offeredProviderID
+        record.stopRetired = stop?.retired ?? false
+    }
+
     private static func value(of record: ConversationRecord) -> Conversation {
         Conversation(
             id: record.id, projectID: record.project?.id ?? Project.generalID, title: record.title,
-            createdAt: record.createdAt, updatedAt: record.updatedAt)
+            createdAt: record.createdAt, updatedAt: record.updatedAt, staysOnDevice: record.staysOnDevice)
     }
 
     private static func value(of record: MessageRecord) -> StoredMessage {
@@ -167,6 +209,10 @@ public actor ConversationStore {
             createdAt: record.createdAt, toolCallID: record.toolCallID, toolID: record.toolID,
             toolName: record.toolName, toolArguments: record.toolArguments, toolIsError: record.toolIsError,
             cloudAllowed: record.cloudAllowed, restrictedBy: record.restrictedBy,
-            containsUntrusted: record.containsUntrusted, attachments: attachments)
+            containsUntrusted: record.containsUntrusted, attachments: attachments,
+            stop: record.stopReason.map {
+                StoredStop(
+                    reason: $0, offeredProviderID: record.stopOfferedProviderID, retired: record.stopRetired)
+            })
     }
 }

@@ -17,7 +17,7 @@ public struct PersistenceStack: Sendable {
     private static let creation = Mutex<Void>(())
 
     public init(storeURL: URL?) throws {
-        let schema = Schema(versionedSchema: IBuddySchemaV1.self)
+        let schema = Schema(versionedSchema: IBuddySchemaV2.self)
         let configuration: ModelConfiguration
         if let storeURL {
             try FileManager.default.createDirectory(

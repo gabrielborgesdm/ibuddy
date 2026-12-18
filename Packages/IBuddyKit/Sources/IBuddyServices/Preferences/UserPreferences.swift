@@ -15,6 +15,11 @@ public final class UserPreferences: @unchecked Sendable {  // SAFETY: UserDefaul
         static let defaultProvider = "preferences.defaultProviderID"
         static let memoryCloudConsent = "preferences.memoryCloudConsent"
         static let recentDictationLocales = "dictation.recentLocales"
+        static let chatGPTModel = "chatgpt.model"
+        static let chatGPTContextWindow = "chatgpt.contextWindow"
+        static let chatGPTWelcomeShown = "chatgpt.welcomeShown"
+        static let chatGPTEndReason = "chatgpt.endReason"
+        static let chatGPTInstalled = "chatgpt.installed"
     }
 
     /// Creates preferences backed by `defaults`.
@@ -61,9 +66,9 @@ public final class UserPreferences: @unchecked Sendable {  // SAFETY: UserDefaul
 
     /// How models are chosen.
     ///
-    /// The default is ``RoutingMode/fallbackChain``.
+    /// The default is ``RoutingMode/userDefault``. A stored choice is read unchanged.
     public var routingMode: RoutingMode {
-        get { defaults.string(forKey: Key.routingMode).flatMap(RoutingMode.init(rawValue:)) ?? .fallbackChain }
+        get { defaults.string(forKey: Key.routingMode).flatMap(RoutingMode.init(rawValue:)) ?? .userDefault }
         set { defaults.set(newValue.rawValue, forKey: Key.routingMode) }
     }
 
@@ -71,6 +76,40 @@ public final class UserPreferences: @unchecked Sendable {  // SAFETY: UserDefaul
     public var defaultProviderID: ProviderID? {
         get { defaults.string(forKey: Key.defaultProvider).map { ProviderID($0) } }
         set { defaults.set(newValue?.rawValue, forKey: Key.defaultProvider) }
+    }
+
+    /// The ChatGPT model the user chose, as the slug the API expects.
+    public var chatGPTModel: String? {
+        get { defaults.string(forKey: Key.chatGPTModel) }
+        set { defaults.set(newValue, forKey: Key.chatGPTModel) }
+    }
+
+    /// The context window, in tokens, of the ChatGPT model the user chose, when the model list gave one.
+    public var chatGPTContextWindow: Int? {
+        get { defaults.object(forKey: Key.chatGPTContextWindow) as? Int }
+        set { defaults.set(newValue, forKey: Key.chatGPTContextWindow) }
+    }
+
+    /// Whether the user tapped Continue on the ChatGPT welcome sheet.
+    public var chatGPTWelcomeShown: Bool {
+        get { defaults.bool(forKey: Key.chatGPTWelcomeShown) }
+        set { defaults.set(newValue, forKey: Key.chatGPTWelcomeShown) }
+    }
+
+    /// Why the last ChatGPT session ended without the user signing out, for Settings to explain.
+    public var chatGPTEndReason: UnavailableReason? {
+        get {
+            defaults.data(forKey: Key.chatGPTEndReason).flatMap {
+                try? JSONDecoder().decode(UnavailableReason.self, from: $0)
+            }
+        }
+        set { defaults.set(newValue.flatMap { try? JSONEncoder().encode($0) }, forKey: Key.chatGPTEndReason) }
+    }
+
+    /// Whether this install has run the ChatGPT launch check, which signs out a session left by an earlier install.
+    public var chatGPTInstalled: Bool {
+        get { defaults.bool(forKey: Key.chatGPTInstalled) }
+        set { defaults.set(newValue, forKey: Key.chatGPTInstalled) }
     }
 
     /// Whether profile memory may be sent to cloud models.

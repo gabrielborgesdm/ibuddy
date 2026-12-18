@@ -55,7 +55,7 @@ struct PluginsSettingsModelTests {
 
     @Test(.spec("plugin-sdk/incompatible-sdk-version-is-rejected"))
     func incompatibleSDKVersionIsRejected() async throws {
-        let future = SemanticVersion(0, 2, 0)
+        let future = SemanticVersion(0, 3, 0)
         let model = model([StubPlugin.registration(manifest("futuristic", sdk: future))])
 
         await model.refresh()

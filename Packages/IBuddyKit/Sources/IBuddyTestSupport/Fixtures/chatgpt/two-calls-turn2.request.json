@@ -1,0 +1,61 @@
+{
+  "input" : [
+    {
+      "content" : [
+        {
+          "text" : "Remind me to buy milk tomorrow at 9, and also remind me to call mom at 5pm. Make one create_reminder call for each.",
+          "type" : "input_text"
+        }
+      ],
+      "role" : "user"
+    },
+    {
+      "arguments" : "{\"due\": \"2026-11-15T09:00:00\", \"title\": \"Buy milk\"}",
+      "call_id" : "call_231d2b38f24043339b96c02daeab260e",
+      "name" : "create_reminder",
+      "type" : "function_call"
+    },
+    {
+      "arguments" : "{\"due\": \"2026-11-14T17:00:00\", \"title\": \"Call mom\"}",
+      "call_id" : "call_535fa1d50dc94a299ae29d9d404bb073",
+      "name" : "create_reminder",
+      "type" : "function_call"
+    },
+    {
+      "call_id" : "call_231d2b38f24043339b96c02daeab260e",
+      "output" : "{\"ok\":true}",
+      "type" : "function_call_output"
+    },
+    {
+      "call_id" : "call_535fa1d50dc94a299ae29d9d404bb073",
+      "output" : "{\"ok\":true}",
+      "type" : "function_call_output"
+    }
+  ],
+  "instructions" : "You are IBuddy, a concise assistant. Use the tools you are given.",
+  "model" : "gpt-6-luna",
+  "store" : false,
+  "stream" : true,
+  "tools" : [
+    {
+      "description" : "Create a reminder for the user.",
+      "name" : "create_reminder",
+      "parameters" : {
+        "properties" : {
+          "due" : {
+            "description" : "ISO 8601 date and time",
+            "type" : "string"
+          },
+          "title" : {
+            "type" : "string"
+          }
+        },
+        "required" : [
+          "title"
+        ],
+        "type" : "object"
+      },
+      "type" : "function"
+    }
+  ]
+}

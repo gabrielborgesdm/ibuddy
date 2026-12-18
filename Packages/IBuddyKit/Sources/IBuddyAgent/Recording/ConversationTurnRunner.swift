@@ -23,16 +23,17 @@ public final class ConversationTurnRunner: TurnRunner {
             Job(
                 conversationID: input.conversationID, newMessage: input.text, surface: input.surface,
                 deadline: input.deadline, stepLimit: input.stepLimit,
-                confirmations: input.confirmations))
+                confirmations: input.confirmations, provider: nil))
     }
 
     public func resume(
-        _ conversationID: UUID, surface: Surface, deadline: Duration?, confirmations: (any ConfirmationPresenter)?
+        _ conversationID: UUID, surface: Surface, deadline: Duration?, confirmations: (any ConfirmationPresenter)?,
+        provider: ProviderID?
     ) -> AsyncThrowingStream<TurnEvent, any Error> {
         start(
             Job(
                 conversationID: conversationID, newMessage: nil, surface: surface, deadline: deadline, stepLimit: 8,
-                confirmations: confirmations))
+                confirmations: confirmations, provider: provider))
     }
 
     /// Everything one turn needs to run.
@@ -44,6 +45,8 @@ public final class ConversationTurnRunner: TurnRunner {
         let deadline: Duration?
         let stepLimit: Int
         let confirmations: (any ConfirmationPresenter)?
+        /// The provider a stopped turn is answered with, when resuming one.
+        let provider: ProviderID?
     }
 
     // MARK: Starting
@@ -80,6 +83,23 @@ public final class ConversationTurnRunner: TurnRunner {
         _ job: Job, continuation: AsyncThrowingStream<TurnEvent, any Error>.Continuation
     ) async throws {
         let conversationID = job.conversationID
+        var stopMessage: UUID?
+        var staysOnDevice = try await store.conversation(conversationID)?.staysOnDevice ?? false
+        if let provider = job.provider {
+            let stored = try await store.messages(in: conversationID)
+            guard let waiting = stored.last(where: { $0.stop != nil }), waiting.stop?.retired == false else {
+                throw TurnError.nothingToResume
+            }
+            stopMessage = waiting.id
+            // Answering restricted data on-device is the user's choice to keep the conversation there.
+            if waiting.providerStop?.stop.reason == .dataMustStayOnDevice,
+                await orchestrator.providerStatuses().first(where: { $0.id == provider })?.isOnDevice == true
+            {
+                try await store.markStaysOnDevice(conversationID)
+                staysOnDevice = true
+            }
+        }
+        if job.newMessage != nil { try await store.retireStops(in: conversationID) }
         var messages = ConversationHistory.messages(
             from: try await store.messages(in: conversationID).replacingHandoffPartials(using: store))
         if let newMessage = job.newMessage {
@@ -90,10 +110,11 @@ public final class ConversationTurnRunner: TurnRunner {
             messages.append(.user(newMessage))
         }
 
-        var recorder = TurnRecorder(store: store, conversationID: conversationID)
+        var recorder = TurnRecorder(store: store, conversationID: conversationID, resumedStop: stopMessage)
         let request = TurnRequest(
             messages: messages, context: ToolContext(surface: job.surface, conversationID: conversationID),
-            stepLimit: job.stepLimit, deadline: job.deadline, confirmations: job.confirmations)
+            stepLimit: job.stepLimit, deadline: job.deadline, confirmations: job.confirmations,
+            provider: job.provider, staysOnDevice: staysOnDevice)
         var finished = false
         do {
             for try await event in await orchestrator.run(request) {

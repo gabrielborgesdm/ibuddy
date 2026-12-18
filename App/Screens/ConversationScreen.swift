@@ -27,7 +27,7 @@ struct ConversationScreen: View {
             if let model {
                 ChatView(
                     model: model, renderers: environment.catalog.renderers(), autofocus: isNew, dictation: dictation,
-                    onAction: perform)
+                    onAction: perform, openProviderSettings: { environment.router.showsSettings = true })
             } else {
                 ProgressView()
             }
@@ -56,7 +56,9 @@ struct ConversationScreen: View {
             guard model == nil, let conversation = try? await environment.stack.conversations.createConversation()
             else { return }
             conversationID = conversation.id
-            adopt(ChatModel(conversationID: conversation.id, runner: environment.turns))
+            adopt(
+                ChatModel(
+                    conversationID: conversation.id, runner: environment.turns, chatGPT: environment.chatGPTSettings))
         }
     }
 
@@ -74,7 +76,10 @@ struct ConversationScreen: View {
 
     private func load(_ id: UUID) async -> ChatModel {
         let stored = (try? await environment.stack.conversations.messages(in: id)) ?? []
-        return ChatModel(conversationID: id, runner: environment.turns, history: ChatItem.items(from: stored))
+        let staysOnDevice = (try? await environment.stack.conversations.conversation(id))?.staysOnDevice ?? false
+        return ChatModel(
+            conversationID: id, runner: environment.turns, history: ChatItem.items(from: stored),
+            staysOnDevice: staysOnDevice, chatGPT: environment.chatGPTSettings)
     }
 
     /// Removes a new conversation that was never used, then lets history read again.
@@ -137,7 +142,9 @@ struct SettingsScreen: View {
     var body: some View {
         // A sheet has no navigation of its own. Without a stack the rows are disabled and there is no title bar.
         NavigationStack {
-            SettingsView(providers: providers, plugins: plugins, memory: memory) {
+            SettingsView(
+                providers: providers, chatGPT: environment.chatGPTSettings, plugins: plugins, memory: memory
+            ) {
                 if let url = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(url) }
             }
             .toolbar {

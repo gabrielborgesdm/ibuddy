@@ -6,6 +6,7 @@ import IBuddyPluginSDK
 import IBuddyProviders
 import IBuddyServices
 import IBuddyUI
+import UIKit
 import os
 
 /// The composition root: the one place that chooses concrete services and wires them together.
@@ -27,6 +28,14 @@ final class AppEnvironment: Sendable {
         ///
         /// Debug builds only.
         var usesMockDictation = false
+        /// Signs in to a scripted ChatGPT account instead of OpenAI, and offers no ChatGPT provider.
+        ///
+        /// Debug builds only.
+        var usesMockChatGPT = false
+        /// With `usesMockChatGPT`, the scripted account hasn't accepted the welcome sheet yet, so Settings shows it.
+        var mockChatGPTShowsWelcome = false
+        /// With `usesMockProvider`, the mock model can't answer, so a message stops with a warning card.
+        var mockProviderIsUnavailable = false
 
         /// The configuration for this launch.
         static func current(
@@ -38,6 +47,9 @@ final class AppEnvironment: Sendable {
                 configuration.usesMockProvider = arguments.contains("--mock-provider")
                 configuration.inMemory = arguments.contains("--in-memory")
                 configuration.usesMockDictation = arguments.contains("--mock-dictation")
+                configuration.usesMockChatGPT = arguments.contains("--mock-chatgpt")
+                configuration.mockChatGPTShowsWelcome = arguments.contains("--mock-chatgpt-welcome")
+                configuration.mockProviderIsUnavailable = arguments.contains("--mock-provider-unavailable")
             #endif
             return configuration
         }
@@ -51,6 +63,12 @@ final class AppEnvironment: Sendable {
     /// Asks for the microphone and speech recognition, for dictation.
     let dictationPermissions: any PermissionsBroker
     let catalog: PluginCatalog
+    /// The ChatGPT account, or a scripted one for UI tests.
+    let chatGPT: any ChatGPTAccountControlling
+    /// The real ChatGPT account behind `chatGPT`, or `nil` when UI tests script it.
+    private let liveChatGPT: ChatGPTAccount?
+    /// What Settings and the chat's warnings use to sign in to ChatGPT.
+    let chatGPTSettings: ChatGPTSettingsModel
     let orchestrator: Orchestrator
     let turns: ConversationTurnRunner
     let quickAction: QuickActionRunner
@@ -76,8 +94,11 @@ final class AppEnvironment: Sendable {
             inMemory: configuration.inMemory)
         let sheet = ConfirmationSheetPresenter()
         let confirmations = SurfaceConfirmationPresenter(sheet)
+        let (chatGPT, liveChatGPT) = Self.makeChatGPT(configuration, preferences: preferences)
         let orchestrator = Orchestrator(
-            catalog: catalog, providers: Self.makeProviders(configuration), confirmations: confirmations,
+            catalog: catalog,
+            providers: Self.makeProviders(configuration, chatGPT: liveChatGPT),
+            confirmations: confirmations,
             alwaysAllow: preferences,
             routing: {
                 RoutingConfiguration(mode: preferences.routingMode, defaultProviderID: preferences.defaultProviderID)
@@ -96,6 +117,10 @@ final class AppEnvironment: Sendable {
         self.permissions = permissions
         (self.dictation, self.dictationPermissions) = Self.makeDictation(configuration)
         self.catalog = catalog
+        self.chatGPT = chatGPT
+        self.liveChatGPT = liveChatGPT
+        self.chatGPTSettings = ChatGPTSettingsModel(
+            account: chatGPT, openURL: { UIApplication.shared.open($0) })
         self.orchestrator = orchestrator
         self.turns = turns
         self.handoff = handoff
@@ -147,18 +172,66 @@ final class AppEnvironment: Sendable {
         return try PersistenceStack(storeURL: support.appending(path: "IBuddy.store"))
     }
 
-    private static func makeProviders(_ configuration: Configuration) -> [any LLMProvider] {
+    /// The ChatGPT account: what the UI controls, and the real account, which the UI tests' scripted one isn't.
+    ///
+    /// Its tokens live in the Keychain, under a name plugins can't reach.
+    private static func makeChatGPT(
+        _ configuration: Configuration, preferences: UserPreferences
+    ) -> (controls: any ChatGPTAccountControlling, live: ChatGPTAccount?) {
         #if DEBUG
-            if configuration.usesMockProvider { return [MockProvider()] }
+            if configuration.usesMockChatGPT {
+                let scripted = PreviewChatGPTAccount(
+                    state: .signedIn(email: "person@example.com"), chosen: "gpt-6-luna",
+                    welcome: !configuration.mockChatGPTShowsWelcome)
+                return (scripted, nil)
+            }
         #endif
+        let http = URLSessionHTTPClient(
+            session: URLSession(configuration: .ephemeral), logSink: SystemLogSink(category: "chatgpt"))
+        let account = ChatGPTAccount(
+            http: http,
+            secrets: KeychainSecretStore(
+                keychain: SystemKeychain(), namespace: "openai.chatgpt", servicePrefix: "dev.ibuddy.account"),
+            preferences: preferences, logSink: SystemLogSink(category: "chatgpt"),
+            makeReceiver: { LoopbackCallbackReceiver() })
+        return (account, account)
+    }
+
+    private static func makeProviders(
+        _ configuration: Configuration, chatGPT account: ChatGPTAccount?
+    ) -> [any LLMProvider] {
+        #if DEBUG
+            if configuration.usesMockProvider {
+                return [
+                    configuration.mockProviderIsUnavailable
+                        ? MockProvider(availability: .unavailable(.modelNotReady)) : MockProvider()
+                ]
+            }
+        #endif
+        var providers: [any LLMProvider] = []
         #if canImport(FoundationModels)
-            return [
+            providers.append(
                 AppleFoundationModelProvider(
-                    factory: SystemLanguageModelFactory(), availabilitySource: SystemLanguageModelAvailability())
-            ]
-        #else
-            return []
+                    factory: SystemLanguageModelFactory(), availabilitySource: SystemLanguageModelAvailability()))
         #endif
+        // ChatGPT comes after the on-device model. Nothing is sent to it before the user has accepted the
+        // welcome sheet, so it has no model until then.
+        if let account {
+            let http = URLSessionHTTPClient(
+                session: URLSession(configuration: .ephemeral), logSink: SystemLogSink(category: "chatgpt"))
+            providers.append(
+                ChatGPTProvider(
+                    http: http, tokens: account,
+                    model: { account.modelForTurns }, contextWindow: { account.contextWindowForTurns },
+                    modelRejected: { slug in await account.refreshModels(rejecting: slug) }))
+        }
+        return providers
+    }
+
+    /// Runs the ChatGPT launch check, which signs out a session left by an earlier install, and reads the model list
+    /// again for a signed-in account.
+    func prepareChatGPT() async {
+        await liveChatGPT?.prepareForLaunch()
     }
 
     private static func makeCatalog(

@@ -25,6 +25,7 @@
             var continuation: AsyncThrowingStream<TurnEvent, any Error>.Continuation?
             var inputs: [TurnInput] = []
             var resumes = 0
+            var resumedProviders: [ProviderID?] = []
             var cancelled = 0
         }
 
@@ -39,6 +40,8 @@
         public var inputs: [TurnInput] { state.withLock { $0.inputs } }
         /// How many times a turn was resumed (retried).
         public var resumeCount: Int { state.withLock { $0.resumes } }
+        /// The provider each resume asked for, in order (`nil` for a plain retry or hand-off).
+        public var resumedProviders: [ProviderID?] { state.withLock { $0.resumedProviders } }
         /// How many turns ended because the caller went away.
         public var cancelledCount: Int { state.withLock { $0.cancelled } }
 
@@ -48,9 +51,13 @@
         }
 
         public func resume(
-            _: UUID, surface _: Surface, deadline _: Duration?, confirmations _: (any ConfirmationPresenter)?
+            _: UUID, surface _: Surface, deadline _: Duration?, confirmations _: (any ConfirmationPresenter)?,
+            provider: ProviderID?
         ) -> AsyncThrowingStream<TurnEvent, any Error> {
-            state.withLock { $0.resumes += 1 }
+            state.withLock {
+                $0.resumes += 1
+                $0.resumedProviders.append(provider)
+            }
             return start()
         }
 

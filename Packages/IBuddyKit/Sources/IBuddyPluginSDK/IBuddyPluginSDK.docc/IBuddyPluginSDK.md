@@ -14,6 +14,10 @@ A plugin gives IBuddy three things:
 
 Start with <doc:BuildYourFirstPlugin>, which walks through the Reminders plugin that ships with the app.
 
+## What's new
+
+**0.2.0.** `SecretStore` and `HTTPClient` moved down into IBuddy's core module, so providers can use them too. This module re-exports that module, so a plugin that writes `import IBuddyPluginSDK` sees both types as before and needs no change. `HTTPClient` gained `lines(for:)`, which streams a response line by line, with a default that buffers through `send`. A plugin targeting 0.1.0 is not loaded by 0.2.0 while the major version is 0.
+
 ## Topics
 
 ### Essentials

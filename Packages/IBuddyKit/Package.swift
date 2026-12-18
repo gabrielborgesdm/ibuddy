@@ -75,6 +75,7 @@ let package = Package(
         .target(
             name: "IBuddyTestSupport",
             dependencies: ["IBuddyCore", "IBuddyPluginSDK"],
+            resources: [.copy("Fixtures")],
             swiftSettings: swiftSettings
         ),
 
@@ -104,7 +105,7 @@ let package = Package(
         ),
         .testTarget(
             name: "IBuddyServicesTests",
-            dependencies: ["IBuddyServices", "IBuddyTestSupport"],
+            dependencies: ["IBuddyServices", "IBuddyProviders", "IBuddyTestSupport"],
             resources: [.copy("Resources/call-ana.wav")],
             swiftSettings: swiftSettings
         ),

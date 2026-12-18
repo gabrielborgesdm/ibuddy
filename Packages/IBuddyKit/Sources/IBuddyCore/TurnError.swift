@@ -10,10 +10,14 @@ extension ProviderError: UserPresentableError {}
 public enum TurnError: Error, Sendable, Hashable, UserPresentableError {
     /// The conversation already has a running turn.
     case conversationBusy
+    /// A stopped turn was continued, but its warning is no longer waiting: the turn was answered, or the user
+    /// sent another message.
+    case nothingToResume
 
     public var userMessage: String {
         switch self {
         case .conversationBusy: localized("turn.error.busy")
+        case .nothingToResume: localized("turn.error.nothingToResume")
         }
     }
 }

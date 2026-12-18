@@ -7,9 +7,12 @@ import Testing
 
 @testable import IBuddyUI
 
-/// Waits, for a short time, until `condition` holds.
+/// Waits for `condition`, checking every few milliseconds, and returns whether it held in time.
+///
+/// The limit is generous because the Simulator runs these beside the snapshot tests, which hold the main actor. A
+/// condition that holds returns at once, so passing tests don't wait for it.
 @MainActor
-func eventually(timeout: Duration = .seconds(2), _ condition: () -> Bool) async -> Bool {
+func eventually(timeout: Duration = .seconds(10), _ condition: () -> Bool) async -> Bool {
     let deadline = ContinuousClock.now + timeout
     while ContinuousClock.now < deadline {
         if condition() { return true }

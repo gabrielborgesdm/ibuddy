@@ -3,7 +3,8 @@ import IBuddyCore
 import IBuddyEvalsCore
 import IBuddyProviders
 
-/// `ibuddy-evals [--provider apple|mock] [--scenarios <dir>] [--out <dir>] [--only <name>]`
+/// `ibuddy-evals [--provider apple|mock|chatgpt] [--model <slug>] [--scenarios <dir>] [--out <dir>] [--only <name>]`
+/// `ibuddy-evals --sign-out` ends the evals' ChatGPT session.
 ///
 /// Runs the scenario files against a provider and writes a report. Exits with 1 if any scenario fails and
 /// 2 if the provider can't run at all. Model output varies between runs, so this is not a CI gate.
@@ -17,6 +18,11 @@ func option(_ name: String) -> String? {
 func fail(_ message: String, code: Int32) -> Never {
     FileHandle.standardError.write(Data((message + "\n").utf8))
     exit(code)
+}
+
+if CommandLine.arguments.contains("--sign-out") {
+    await signOutOfChatGPT()
+    exit(0)
 }
 
 let providerName = option("--provider") ?? "apple"
@@ -34,8 +40,10 @@ case "apple":
     #endif
 case "mock":
     provider = MockProvider()
+case "chatgpt":
+    provider = await makeChatGPTProvider(model: option("--model"))
 default:
-    fail("Unknown provider “\(providerName)”. Use apple or mock.", code: 2)
+    fail("Unknown provider “\(providerName)”. Use apple, mock or chatgpt.", code: 2)
 }
 
 if case .unavailable(let reason) = await provider.availability() {

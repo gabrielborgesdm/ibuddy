@@ -208,8 +208,12 @@ struct DataPolicyTests {
     private let local = MockProvider(
         id: "local", displayName: "Local", capabilities: .mock(isOnDevice: true),
         responses: [.text("From the device.")])
+    /// The mode that moves a turn on-device by itself, so these tests can check what the cloud is never sent.
     private let preferCloud: @Sendable () -> RoutingConfiguration = {
-        RoutingConfiguration(defaultProviderID: "cloud")
+        RoutingConfiguration(mode: .fallbackChain, defaultProviderID: "cloud")
+    }
+    private let stopForCloud: @Sendable () -> RoutingConfiguration = {
+        RoutingConfiguration(mode: .userDefault, defaultProviderID: "cloud")
     }
 
     private func readDiary(cloudAllowed: Bool) -> FakeTool {
@@ -230,10 +234,20 @@ struct DataPolicyTests {
         #expect(!forCloud.contains("secret plan"))
         #expect(forDevice.contains("secret plan"))
 
-        // The turn is routed on-device, so the cloud provider is never asked.
+        // The turn stops before any request, because the cloud default may not have the context.
         let orchestrator = makeOrchestrator(
-            catalog: catalog, providers: [cloud, local], routing: preferCloud, context: assembler)
-        let events = try await orchestrator.run(TurnRequest(messages: [.user("hi")], context: context)).collectAll()
+            catalog: catalog, providers: [cloud, local], routing: stopForCloud, context: assembler)
+        let stopped = try await orchestrator.run(TurnRequest(messages: [.user("hi")], context: context)).collectAll()
+
+        #expect(cloud.requests.isEmpty, "The cloud provider is not contacted")
+        #expect(local.requests.isEmpty)
+        #expect(stopped.outcome?.stop?.reason == .dataMustStayOnDevice)
+        #expect(stopped.outcome?.stop?.offer?.id == "local")
+
+        // Answering on-device is the user's choice, and only the device gets the context.
+        let events = try await orchestrator.run(
+            TurnRequest(messages: [.user("hi")], context: context, provider: "local")
+        ).collectAll()
 
         #expect(cloud.requests.isEmpty)
         #expect(systemText(local.requests.first).contains("secret plan"))

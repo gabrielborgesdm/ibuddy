@@ -83,7 +83,7 @@ struct PluginContractTests {
         await expectViolation {
             ConfigurablePlugin.manifestToUse = PluginManifest(
                 id: "test.good", name: "Good", version: SemanticVersion(1, 0, 0),
-                sdkVersion: SemanticVersion(0, 2, 0), summary: "x")
+                sdkVersion: SemanticVersion(0, 3, 0), summary: "x")
         }
     }
 

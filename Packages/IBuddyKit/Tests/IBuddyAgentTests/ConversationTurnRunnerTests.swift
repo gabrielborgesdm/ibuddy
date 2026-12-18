@@ -82,22 +82,22 @@ struct ConversationTurnRunnerTests {
 
     @Test(.spec("agent/failed-turn-keeps-the-user-message"))
     func failedTurnKeepsTheUserMessage() async throws {
-        let rig = try await rig(responses: [.failure(.network)])
+        let rig = try await rig(responses: [.failure(.unknown)])
 
-        await #expect(throws: ProviderError.network) { try await send("hello", in: rig) }
+        await #expect(throws: ProviderError.unknown) { try await send("hello", in: rig) }
 
         let saved = try await rig.store.messages(in: rig.conversationID)
         #expect(saved.map(\.role) == [.user, .assistant])
         #expect(saved[0].content == "hello", "The user message is kept")
         #expect(saved[1].status == .failed)
-        #expect(saved[1].content == ProviderError.network.userMessage, "The failure is user-presentable")
+        #expect(saved[1].content == ProviderError.unknown.userMessage, "The failure is user-presentable")
     }
 
     @Test("a failure after some output keeps the partial answer and marks it failed")
     func failureAfterOutputKeepsPartial() async throws {
-        let rig = try await rig(responses: [MockResponse(steps: [.text("Half an answer"), .fail(.rateLimited)])])
+        let rig = try await rig(responses: [MockResponse(steps: [.text("Half an answer"), .fail(.unknown)])])
 
-        await #expect(throws: ProviderError.rateLimited) { try await send("hello", in: rig) }
+        await #expect(throws: ProviderError.unknown) { try await send("hello", in: rig) }
 
         let assistant = try #require(try await rig.store.messages(in: rig.conversationID).last)
         #expect(assistant.status == .failed)

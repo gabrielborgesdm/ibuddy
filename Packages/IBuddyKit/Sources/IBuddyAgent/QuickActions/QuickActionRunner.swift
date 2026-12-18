@@ -133,6 +133,14 @@ public struct QuickActionRunner: Sendable {
             await handoff?.handOff(conversationID)
             let message = answer.isEmpty ? QuickActionText.handoff : answer + "\n\n" + QuickActionText.handoff
             return QuickActionResult(conversationID: conversationID, message: message, continuation: .handoff)
+        case .providerStopped(let stop, _):
+            // The conversation holds the stop, so opening IBuddy shows what to do. The intent never offers to
+            // switch providers itself.
+            // With something to choose, the request can be finished in the app. Otherwise something must be fixed.
+            let next = stop.offer != nil ? QuickActionText.finishInApp : QuickActionText.openApp
+            let lines = [answer, stop.message, next].filter { !$0.isEmpty }
+            return QuickActionResult(
+                conversationID: conversationID, message: lines.joined(separator: "\n\n"), continuation: .openApp)
         case .completed, .stepLimitReached:
             if let permission = tally.access {
                 return QuickActionResult(

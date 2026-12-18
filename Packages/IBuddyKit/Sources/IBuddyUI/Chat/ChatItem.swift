@@ -1,4 +1,5 @@
 public import Foundation
+public import IBuddyAgent
 internal import IBuddyCore
 public import IBuddyPluginSDK
 public import IBuddyServices
@@ -15,6 +16,26 @@ public struct ChatItem: Identifiable, Sendable {
         case attachments([Attachment], actions: [ToolAction])
         /// A failure the user can read.
         case error(String)
+        /// A provider couldn't serve the turn. The card says why and what can be done.
+        case stop(StopCard)
+    }
+
+    /// A stopped turn as the conversation shows it.
+    public struct StopCard: Sendable, Hashable {
+        /// Why the turn stopped, and what is offered.
+        public var stop: ProviderStop
+        /// Whether its actions still work.
+        ///
+        /// They end when the turn is answered or the user sends another message.
+        public var isLive: Bool
+        /// Whether the user opened Manage usage from the card, so it offers Retry too.
+        public var openedManageUsage = false
+
+        /// Creates a card.
+        public init(stop: ProviderStop, isLive: Bool = true) {
+            self.stop = stop
+            self.isLive = isLive
+        }
     }
 
     /// How an assistant answer ended up.
@@ -47,6 +68,10 @@ public struct ChatItem: Identifiable, Sendable {
         if case .assistant = content { state == .complete } else { false }
     }
 
+    var isStop: Bool {
+        if case .stop = content { true } else { false }
+    }
+
     /// The text of an assistant answer, or `nil` for anything else.
     public var assistantText: String? {
         if case .assistant(let text) = content { text } else { nil }
@@ -56,22 +81,32 @@ public struct ChatItem: Identifiable, Sendable {
 extension ChatItem {
     /// The items that show a saved conversation.
     ///
-    /// Tool messages become cards, assistant messages their text, and failed answers the error they saved.
+    /// Tool messages become cards, assistant messages their text, failed answers the error they saved, and a
+    /// message that carries a stop gets its card after its text.
     public static func items(from stored: [StoredMessage]) -> [ChatItem] {
-        stored.compactMap { message in
+        stored.flatMap { message -> [ChatItem] in
             switch message.role {
             case .system:
-                return nil
+                return []
             case .user:
-                return ChatItem(id: message.id, content: .user(message.content))
+                return [ChatItem(id: message.id, content: .user(message.content))]
             case .assistant:
-                if message.status == .failed { return ChatItem(id: message.id, content: .error(message.content)) }
-                return ChatItem(
-                    id: message.id, content: .assistant(message.content),
-                    state: message.status == .stopped || message.status == .needsHandoff ? .stopped : .complete)
+                if message.status == .failed { return [ChatItem(id: message.id, content: .error(message.content))] }
+                var items: [ChatItem] = []
+                if !message.content.isEmpty || message.stop == nil && message.status != .stopped {
+                    items.append(
+                        ChatItem(
+                            id: message.id, content: .assistant(message.content),
+                            state: message.status == .stopped || message.status == .needsHandoff ? .stopped : .complete)
+                    )
+                }
+                if let saved = message.providerStop {
+                    items.append(ChatItem(content: .stop(StopCard(stop: saved.stop, isLive: saved.isLive))))
+                }
+                return items
             case .tool:
-                guard !message.attachments.isEmpty else { return nil }
-                return ChatItem(id: message.id, content: .attachments(message.attachments, actions: []))
+                guard !message.attachments.isEmpty else { return [] }
+                return [ChatItem(id: message.id, content: .attachments(message.attachments, actions: []))]
             }
         }
     }

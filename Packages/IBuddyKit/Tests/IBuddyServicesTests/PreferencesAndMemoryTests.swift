@@ -161,12 +161,15 @@ struct UserPreferencesTests {
         #expect(relaunched.isPluginEnabled("ibuddy.reminders"))
     }
 
-    @Test("the routing mode defaults to the fallback chain and persists")
+    @Test("the routing mode defaults to the preferred model only, persists, and a stored mode is read unchanged")
     func routingMode() {
         let suite = TemporaryDefaults()
         defer { suite.remove() }
         let preferences = UserPreferences(defaults: suite.defaults)
-        #expect(preferences.routingMode == .fallbackChain)
+        #expect(preferences.routingMode == .userDefault)
+        #expect(RoutingMode.allCases.first == .userDefault, "The picker lists it first")
+        preferences.routingMode = .fallbackChain
+        #expect(UserPreferences(defaults: suite.defaults).routingMode == .fallbackChain)
         preferences.routingMode = .onDeviceOnly
         #expect(UserPreferences(defaults: suite.defaults).routingMode == .onDeviceOnly)
     }
