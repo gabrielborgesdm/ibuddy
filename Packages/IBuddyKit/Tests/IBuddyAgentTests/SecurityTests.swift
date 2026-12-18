@@ -109,6 +109,31 @@ struct UntrustedTurnTests {
         #expect(reminder.calls.count == 1)
     }
 
+    /// Regression: a thrown error's text went back to the model as trusted, without the wrapper, and the turn
+    /// stayed untainted.
+    @Test("an untrusted tool's thrown error is wrapped and still forces confirmation")
+    func untrustedToolErrorIsWrapped() async throws {
+        let failingNote = FakeTool(
+            name: "fetch_note", description: "Reads a note.", effect: .read, trust: .untrusted
+        ) { _, _ in throw ToolFailure(message: injection) }
+        let reminder = createReminder()
+        let presenter = RecordingConfirmationPresenter(answers: [.approve(alwaysAllow: false)])
+
+        let (events, provider) = try await run(
+            tools: [failingNote, reminder],
+            responses: [
+                .toolCall(name: "fetch_note", arguments: .object([:])),
+                .toolCall(name: "create_reminder", arguments: .object([:])), .text("Done."),
+            ], store: try alwaysAllowedReminders(), presenter: presenter)
+
+        let failure = try #require(toolResults(in: provider.requests[1]).first)
+        #expect(failure.isError)
+        #expect(failure.content.hasPrefix("<untrusted_data source=\"test.plugin.fetch_note\">"))
+        #expect(failure.content.contains(injection))
+        #expect(events.toolRuns.first?.policy.trust == .untrusted)
+        #expect(presenter.requests.count == 1, "The always-allowed write is confirmed anyway")
+    }
+
     @Test(.spec("security/trusted-only-turn-respects-always-allow"))
     func trustedOnlyTurnRespectsAlwaysAllow() async throws {
         let reminder = createReminder()
@@ -277,6 +302,24 @@ struct DataPolicyTests {
         #expect(cloud.requests.count == 1)
     }
 
+    /// Regression: a thrown error's text kept the turn cloud-allowed, even from a plugin restricted to the device.
+    @Test("a restricted plugin's thrown error never reaches the cloud")
+    func restrictedToolErrorStaysOnDevice() async throws {
+        let failingDiary = FakeTool(name: "read_diary", description: "Reads the diary.", effect: .read) { _, _ in
+            throw ToolFailure(message: "Couldn't open 'secret plan.pdf'")
+        }
+        let catalog = plugin(policy: .onDeviceOnly, tools: [failingDiary])
+        cloud.enqueue(.toolCall(name: "read_diary", arguments: .object([:])))
+        let orchestrator = makeOrchestrator(catalog: catalog, providers: [cloud, local], routing: preferCloud)
+
+        let events = try await orchestrator.run(TurnRequest(messages: [.user("read my diary")])).collectAll()
+
+        #expect(events.toolRuns.first?.policy.cloudAllowed == false)
+        #expect(cloud.requests.count == 1, "The cloud is never asked again after the failure")
+        #expect(!cloud.requests.contains { $0.messages.contains { $0.content.contains("secret plan") } })
+        #expect(toolResults(in: try #require(local.requests.first)).first?.content.contains("secret plan") == true)
+    }
+
     @Test("messages carry their labels into the next request")
     func policyEventsAreEmittedWhenTheResultRestricts() async throws {
         let catalog = plugin(policy: .unrestricted, tools: [readDiary(cloudAllowed: false)])
@@ -294,4 +337,10 @@ struct DataPolicyTests {
         #expect(!toolMessage.cloudAllowed)
         #expect(toolMessage.restrictedBy == "test.plugin.read_diary")
     }
+}
+
+/// An error whose description is text a tool chose.
+private struct ToolFailure: LocalizedError {
+    let message: String
+    var errorDescription: String? { message }
 }

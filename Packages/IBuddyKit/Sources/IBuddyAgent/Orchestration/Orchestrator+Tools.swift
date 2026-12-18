@@ -41,24 +41,26 @@ extension Orchestrator {
             }
         }
         try Task.checkCancellation()
+        let output: ToolOutput
         do {
-            let output = try await match.tool.run(call.arguments, context)
-            let policy = output.effectivePolicy(
-                tool: match.toolID, declaredTrust: match.tool.trust, pluginPolicy: match.manifest.dataPolicy)
-            var content = Self.json(output.forModel)
-            if policy.trust == .untrusted {
-                content = UntrustedContentWrapper.wrap(content, source: match.toolID.rawValue)
-            }
-            return ToolRun(
-                call: call, toolID: match.toolID,
-                result: ToolResultPayload(callID: call.id, name: call.name, content: content, isError: output.isError),
-                attachments: output.attachments, actions: output.actions, policy: policy,
-                needsForegroundPermission: output.needsForegroundPermission)
+            output = try await match.tool.run(call.arguments, context)
         } catch is CancellationError {
             throw CancellationError()
         } catch {
-            return failure(call, match.toolID, "'\(call.name)' failed: \(describe(error))")
+            // The error's text comes from the tool, so it keeps the tool's trust and data policy like any output.
+            output = .error("'\(call.name)' failed: \(describe(error))")
         }
+        let policy = output.effectivePolicy(
+            tool: match.toolID, declaredTrust: match.tool.trust, pluginPolicy: match.manifest.dataPolicy)
+        var content = Self.json(output.forModel)
+        if policy.trust == .untrusted {
+            content = UntrustedContentWrapper.wrap(content, source: match.toolID.rawValue)
+        }
+        return ToolRun(
+            call: call, toolID: match.toolID,
+            result: ToolResultPayload(callID: call.id, name: call.name, content: content, isError: output.isError),
+            attachments: output.attachments, actions: output.actions, policy: policy,
+            needsForegroundPermission: output.needsForegroundPermission)
     }
 
     func confirm(
