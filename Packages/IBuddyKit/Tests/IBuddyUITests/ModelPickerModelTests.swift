@@ -26,13 +26,14 @@ struct ModelPickerModelTests {
         let picker = ModelPickerModel(
             conversationID: conversation.id, routing: routing, store: stack.conversations, account: account)
         await picker.refresh()
-        return PickerFixture(picker: picker, stack: stack, conversationID: conversation.id)
+        return PickerFixture(picker: picker, stack: stack, conversationID: conversation.id, account: account)
     }
 
     private struct PickerFixture {
         let picker: ModelPickerModel
         let stack: PersistenceStack
         let conversationID: UUID
+        let account: PreviewChatGPTAccount
     }
 
     private let both = [
@@ -180,6 +181,25 @@ struct ModelPickerModelTests {
         #expect(first.title == "GPT Retired" && first.isSelected && !first.isEnabled)
         #expect(first.markText == "No longer offered", "It keeps its checkmark, above the account's models")
         #expect(result.picker.menu.chatGPT.dropFirst().allSatisfy { $0.isEnabled })
+    }
+
+    @Test(.spec("chatgpt-sign-in/a-conversation-keeps-a-model-openai-rejects"))
+    func titleShowsAModelOpenAIRejects() async throws {
+        let luna = ModelChoice(
+            providerID: ProviderID.chatGPT.rawValue, modelID: "gpt-6-luna", displayName: "GPT-6 Luna")
+        let result = try await picker(model: luna, statuses: both)
+        #expect(result.picker.subtitle != "No longer offered")
+
+        // A turn with it stops: OpenAI rejects the model, which is still in the cached list.
+        await result.account.refreshModels(rejecting: "gpt-6-luna")
+        await result.picker.refresh()
+
+        #expect(result.picker.current.modelID == "gpt-6-luna", "The conversation's model is not changed")
+        #expect(result.picker.title == "GPT-6 Luna")
+        #expect(result.picker.subtitle == "No longer offered", "Its title says it is no longer offered")
+        let stop = ProviderStop(providerID: .chatGPT, providerName: "ChatGPT", reason: .modelNotOffered)
+        #expect(stop.message.contains("at the top of this conversation"), "The warning points to the title menu")
+        #expect(!stop.message.contains("Settings"))
     }
 
     @Test(.spec("chat/a-new-conversation-keeps-the-default-it-started-with"))

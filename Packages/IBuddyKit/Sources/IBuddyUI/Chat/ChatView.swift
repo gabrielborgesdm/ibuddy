@@ -18,6 +18,7 @@ public struct ChatView: View {
     @State private var isAtBottom = true
     @State private var position = ScrollPosition(edge: .bottom)
     @State private var preview: URL?
+    @State private var selectingText: SelectTextSheet.Content?
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.webAuthenticationSession) private var webAuthenticationSession
@@ -93,10 +94,14 @@ public struct ChatView: View {
             .padding(.bottom, Spacing.s)
             .ibAnimation(.quick, value: isAtBottom)
         }
-        .environment(\.ibCopyText) { [model] text in
-            Task { @MainActor in model.copyPlain(text) }
-        }
+        .environment(
+            \.ibCopyText,
+            IBCopyTextAction { [model] text in
+                Task { @MainActor in model.copyPlain(text) }
+            }
+        )
         .quickLookPreview($preview)
+        .sheet(item: $selectingText) { SelectTextSheet(text: $0.text) }
         .task(id: model.items.count) { await sent.load(model.items.flatMap(\.sentAttachments)) }
         .onChange(of: model.items.count) { old, new in
             // Sending scrolls the new message into view.
@@ -169,7 +174,8 @@ public struct ChatView: View {
             UserMessage(
                 text: text, attachments: sent.items(for: attachments),
                 onOpen: { id in preview = sent.url(for: id, in: attachments) },
-                onCopy: { model.copyPlain(text) })
+                onCopy: { model.copyPlain(text) },
+                onSelectText: { selectingText = SelectTextSheet.Content(text: text) })
         case .assistant(let text):
             answer(item, text)
         case .attachments(let attachments, let actions):
@@ -200,22 +206,27 @@ public struct ChatView: View {
 
     private func answer(_ item: ChatItem, _ text: String) -> some View {
         let context = model.answers[item.id]
-        let actions = context.map { context in
-            AnswerActionsContent(
-                modelLabel: context.modelLabel, shareText: context.turnText, onCopy: { model.copy(context.turnText) },
-                sourceCount: context.sources.count, onShowSources: { model.showSources(for: item.id) })
+        // Copy, Share and Sources take the whole turn, so they wait for it to end.
+        let actions = context.flatMap { context in
+            context.turnEnded
+                ? AnswerActionsContent(
+                    modelLabel: context.modelLabel, shareText: context.turnText,
+                    onCopy: { model.copy(context.turnText) }, sourceCount: context.sources.count,
+                    onShowSources: { model.showSources(for: item.id) })
+                : nil
         }
         return AnswerLayout(
             isStreaming: item.state == .streaming, showsStreamingMarker: model.toolActivity == nil, actions: actions,
-            showsActionRow: (context?.isLastOfTurn ?? false) && (context?.turnEnded ?? false)
-        ) {
-            VStack(alignment: .leading, spacing: Spacing.xs) {
-                StreamingText(text, isStreaming: item.state == .streaming)
-                if item.state == .stopped {
-                    Text("chat.stopped", bundle: .module).font(.caption).foregroundStyle(.secondary)
+            showsActionRow: (context?.isLastOfTurn ?? false) && (context?.turnEnded ?? false),
+            onSelectText: { selectingText = SelectTextSheet.Content(text: ChatModel.plainText(of: text)) },
+            content: {
+                VStack(alignment: .leading, spacing: Spacing.xs) {
+                    StreamingText(text, isStreaming: item.state == .streaming)
+                    if item.state == .stopped {
+                        Text("chat.stopped", bundle: .module).font(.caption).foregroundStyle(.secondary)
+                    }
                 }
-            }
-        }
+            })
     }
 }
 
@@ -225,15 +236,7 @@ struct TruncationNote: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: Spacing.xs) {
-            ForEach(notice.files, id: \.filename) { file in
-                Text(
-                    String(
-                        format: String(localized: "chat.truncated.file", bundle: .module), file.filename,
-                        file.includedCharacters.formatted(), file.totalCharacters.formatted()))
-            }
-            if let larger = notice.largerModelName {
-                Text(String(format: String(localized: "chat.truncated.larger", bundle: .module), larger))
-            }
+            ForEach(Self.lines(for: notice), id: \.self) { Text($0) }
         }
         .font(.caption)
         .foregroundStyle(.secondary)
@@ -241,6 +244,19 @@ struct TruncationNote: View {
         .multilineTextAlignment(.trailing)
         .accessibilityElement(children: .combine)
         .accessibilityIdentifier("chat.truncated")
+    }
+
+    /// What the note says: how much of each file was read, then the model that can read more, if any.
+    static func lines(for notice: TruncationNotice) -> [String] {
+        var lines = notice.files.map { file in
+            String(
+                format: String(localized: "chat.truncated.file", bundle: .module), file.filename,
+                file.includedCharacters.formatted(), file.totalCharacters.formatted())
+        }
+        if let larger = notice.largerModelName {
+            lines.append(String(format: String(localized: "chat.truncated.larger", bundle: .module), larger))
+        }
+        return lines
     }
 }
 

@@ -3,7 +3,7 @@ public import IBuddyCore
 
 /// Answers with the user's ChatGPT plan, through OpenAI's Responses API.
 ///
-/// The provider knows nothing about signing in. It asks its ``AccessTokenSource`` for a token at the start
+/// The provider knows nothing about signing in. It asks its `AccessTokenSource` for a token at the start
 /// of every request, and sends the request again once, with a renewed token, if OpenAI rejects the first.
 /// It also sends it again once without web search, if OpenAI refuses search for the account.
 /// It never retries anything else: a stop is the user's call.

@@ -207,6 +207,7 @@ struct ChatGPTProviderBehaviorTests {
                 case .oversizedRequest: scripted = try reply(error: "context-too-long")
                 case .slowStream:
                     scripted = .init(lines: Self.longText, delay: .milliseconds(10))
+                case .image: scripted = try reply(stream: "milk-turn2")
                 }
             } catch {
                 preconditionFailure("A fixture is missing: \(error)")
@@ -215,6 +216,10 @@ struct ChatGPTProviderBehaviorTests {
         }
 
         await LLMProviderContract.verify(factory)
+        let listed = ChatGPTProvider(
+            http: ScriptedHTTPClient(replies: []), tokens: FakeAccessTokenSource(), model: { "gpt-6-luna" },
+            isOffered: { $0 == "gpt-6-luna" })
+        await LLMProviderContract.unknownModelIsRefused(listed, unknownModel: "gpt-unknown")
     }
 
     private static let weatherCall = [

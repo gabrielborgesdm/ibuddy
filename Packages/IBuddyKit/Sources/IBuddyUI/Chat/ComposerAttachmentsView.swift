@@ -5,7 +5,6 @@ internal import SwiftUI
 internal import UniformTypeIdentifiers
 
 #if os(iOS)
-    internal import AVFoundation
     internal import UIKit
 #endif
 
@@ -32,6 +31,12 @@ struct AddMenuRows: View {
     @Environment(AttachmentPresentation.self) private var presentation: AttachmentPresentation?
 
     var body: some View {
+        // At the limit the rows stay, dimmed, so the menu still shows what can be added once one is removed.
+        rows.disabled(!model.canAddMore)
+    }
+
+    @ViewBuilder
+    private var rows: some View {
         Button {
             presentation?.showsPhotos = true
         } label: {
@@ -41,10 +46,7 @@ struct AddMenuRows: View {
         #if os(iOS)
             if UIImagePickerController.isSourceTypeAvailable(.camera) {
                 Button {
-                    switch AVCaptureDevice.authorizationStatus(for: .video) {
-                    case .denied, .restricted: model.cameraAccessIsOff()
-                    default: presentation?.showsCamera = true
-                    }
+                    Task { if await model.mayOpenCamera() { presentation?.showsCamera = true } }
                 } label: {
                     Label(String(localized: "composer.add.camera", bundle: .module), systemImage: "camera")
                 }
@@ -116,13 +118,7 @@ struct AttachmentPickers: ViewModifier {
     private func load(_ items: [PhotosPickerItem], into model: ComposerAttachmentsModel) {
         guard !items.isEmpty else { return }
         photoItems = []
-        Task {
-            for item in items {
-                if let data = try? await item.loadTransferable(type: Data.self) {
-                    model.add(imageData: data, from: .library)
-                }
-            }
-        }
+        model.add(photos: items.map { item in { try await item.loadTransferable(type: Data.self) } })
     }
 }
 

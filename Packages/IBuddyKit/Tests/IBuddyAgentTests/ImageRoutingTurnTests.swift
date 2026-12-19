@@ -246,6 +246,7 @@ struct ImageRoutingTurnTests {
             configuration: RoutingConfiguration(mode: .userDefault, defaultProviderID: "local"))
         #expect(first.outcome?.stop?.reason == .noModelCanReadImages)
         #expect(first.outcome?.stop?.offer == nil)
+        #expect(blind.requests.isEmpty, "Nothing was sent")
 
         let second = try await run(
             [blind], store: store, messages: [.user("never mind, just talk")],
@@ -257,13 +258,15 @@ struct ImageRoutingTurnTests {
     @Test(.spec("chat-attachments/model-can-t-read-images"))
     func modelCannotReadImages() async throws {
         let store = FakeAttachmentStore()
+        let (blind, remote) = (local(), cloud())
         let events = try await run(
-            [local(), cloud()], store: store, messages: [.user("what is this?", with: photos(1, in: store))],
+            [blind, remote], store: store, messages: [.user("what is this?", with: photos(1, in: store))],
             configuration: RoutingConfiguration(mode: .userDefault, defaultProviderID: "local"))
 
         let stop = try #require(events.outcome?.stop)
         #expect(stop.message == "Local can't see images.")
         #expect(stop.offer?.displayName == "Cloud")
+        #expect(blind.requests.isEmpty && remote.requests.isEmpty, "No request is sent")
     }
 
     @Test(.spec("chat-attachments/images-sent-when-no-model-can-read-them"))
@@ -272,25 +275,28 @@ struct ImageRoutingTurnTests {
         let down = MockProvider(
             id: "cloud", displayName: "Cloud", capabilities: vision(), availability: .unavailable(.signedOut))
 
+        let blind = local()
         let events = try await run(
-            [local(), down], store: store, messages: [.user("what is this?", with: photos(1, in: store))],
+            [blind, down], store: store, messages: [.user("what is this?", with: photos(1, in: store))],
             configuration: RoutingConfiguration(mode: .userDefault, defaultProviderID: "local"))
 
         let stop = try #require(events.outcome?.stop)
         #expect(stop.message == "No model can see images right now.")
         #expect(stop.offer == nil)
+        #expect(blind.requests.isEmpty && down.requests.isEmpty, "Nothing was sent")
     }
 
     @Test(.spec("chat-attachments/sending-too-many-images-stops-the-turn"))
     func sendingTooManyImages() async throws {
         let store = FakeAttachmentStore()
+        let (small, remote) = (local(vision: true, window: 4_096), cloud())
         let events = try await run(
-            [local(vision: true, window: 4_096), cloud()], store: store,
-            messages: [.user("compare", with: photos(9, in: store))],
+            [small, remote], store: store, messages: [.user("compare", with: photos(9, in: store))],
             configuration: RoutingConfiguration(mode: .userDefault, defaultProviderID: "local"))
 
         let stop = try #require(events.outcome?.stop)
         #expect(stop.message.contains("can take up to") && stop.message.contains("images in one message"))
         #expect(stop.offer?.displayName == "Cloud")
+        #expect(small.requests.isEmpty && remote.requests.isEmpty, "No request is sent")
     }
 }

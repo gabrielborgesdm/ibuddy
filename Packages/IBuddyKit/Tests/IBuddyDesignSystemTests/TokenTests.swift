@@ -37,8 +37,8 @@ struct TokenTests {
         let folders = ["App", "Shared", "Widgets", "Packages/IBuddyKit/Sources", "Packages/IBuddyPlugins/Sources"]
         let rawAnimation = /withAnimation|\.animation\(|\.transition\(/
         // A call that hands the setting over, such as `Motion.standard.animation(reduceMotion: reduceMotion)`, is
-        // fine. A literal `true` or `false` isn't the setting.
-        let passesTheSetting = /reduceMotion: (?!true|false)\w/
+        // fine. Anything else, such as a literal `true` or `false`, isn't the setting.
+        let passesTheSetting = /reduceMotion: reduceMotion\b/
         var offenders: [String] = []
         for folder in folders {
             let url = root.appending(path: folder)

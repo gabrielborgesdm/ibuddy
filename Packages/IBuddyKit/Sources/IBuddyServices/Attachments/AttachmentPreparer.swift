@@ -1,5 +1,5 @@
 public import Foundation
-public import IBuddyCore
+internal import IBuddyCore
 public import UniformTypeIdentifiers
 
 /// Why a file couldn't be attached.

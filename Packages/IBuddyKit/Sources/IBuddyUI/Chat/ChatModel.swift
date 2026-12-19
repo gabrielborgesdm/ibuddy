@@ -9,7 +9,7 @@ internal import SwiftUI
 
 /// The state of one conversation on screen.
 ///
-/// It sends messages through a ``TurnRunner`` and turns the events that come back into items. The runner saves
+/// It sends messages through a `TurnRunner` and turns the events that come back into items. The runner saves
 /// everything, so the model never writes to a store.
 @Observable @MainActor
 public final class ChatModel {
@@ -46,6 +46,8 @@ public final class ChatModel {
     private let announce: @MainActor (String) -> Void
     private var currentModel: ModelChoice?
     private var turn: Task<Void, Never>?
+    /// Where the streaming turn starts, when the turns before it are already worked out in `answers`.
+    private var rebuiltTurnStart: Int?
     /// The card whose turn is being answered now.
     private var answeringStop: UUID?
     /// The card that signed in and is waiting for the welcome sheet's Continue.
@@ -271,12 +273,11 @@ public final class ChatModel {
 
     // MARK: Answers
 
-    /// Works out, for each answer, whether its turn's action row goes under it, and what the row copies.
-    ///
-    /// A turn is everything after a user message up to the next one, and its answers are all the answer text in
-    /// it. The row goes under the last answer, once the turn has ended.
+    /// Works out again, for each answer, whether its turn's action row goes under it, and what the row copies.
     private func rebuildAnswers() {
-        let result = Self.answerContexts(of: items, isStreaming: isStreaming)
+        let (result, start) = Self.answerContexts(
+            of: items, isStreaming: isStreaming, previous: answers, previousTurnStart: rebuiltTurnStart)
+        rebuiltTurnStart = start
         if result != answers { answers = result }
     }
 
@@ -301,7 +302,6 @@ public final class ChatModel {
 // MARK: Stopped turns
 
 extension ChatModel {
-
     /// What the offered provider is called on its button, and whether it is on-device.
     private func stopCard(_ id: UUID) -> ChatItem.StopCard? {
         guard let item = items.first(where: { $0.id == id }), case .stop(let card) = item.content, card.isLive else {

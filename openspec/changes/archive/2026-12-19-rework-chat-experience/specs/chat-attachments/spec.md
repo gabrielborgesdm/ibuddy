@@ -14,6 +14,11 @@ The composer SHALL offer a menu to add attachments from the photo library, the c
 - **THEN** a thumbnail of the photo appears above the composer's field with a remove control
 - **AND** the send control is enabled even though the field is empty
 
+#### Scenario: A photo shows while it loads
+- **WHEN** the user picks several photos from the library and they take a moment to load
+- **THEN** each appears above the field at once, showing that it is being prepared, and the send control waits for them
+- **AND** removing one before it has loaded stops loading it, and nothing of it is kept
+
 #### Scenario: Attach a file from Files
 - **WHEN** the user chooses Files and picks a PDF named "lease.pdf"
 - **THEN** a chip with a document icon, "lease.pdf" and its size appears above the field
@@ -29,6 +34,7 @@ The composer SHALL offer a menu to add attachments from the photo library, the c
 #### Scenario: Drop a file on the composer
 - **WHEN** the user drags a PDF from another app onto the composer
 - **THEN** the PDF is attached as if it had been picked from Files
+- **AND** the temporary copy the drop made is deleted once it has been read, or once it is turned down, and any copy left by a drop that never finished is deleted at the next launch
 
 #### Scenario: Attachments without a file name are named
 - **WHEN** the user attaches two photos from the library and one from the camera
@@ -65,6 +71,7 @@ IBuddy SHALL accept images (HEIC, JPEG, PNG, GIF, WebP), PDF, plain text, Markdo
 #### Scenario: Photo picker stops at the limit
 - **WHEN** a draft has 8 attachments and the user opens Photos
 - **THEN** the picker lets the user select at most 2 photos
+- **AND** once the draft has 10, the add menu's rows are dimmed and can't be chosen
 
 ### Requirement: Attachments are prepared on the device before sending
 Each attachment SHALL be prepared on the device: images downscaled to at most 2048 pixels on their longest side, and text extracted from documents. While an attachment is being prepared, it SHALL show progress and the message SHALL NOT be sent. An attachment that can't be prepared SHALL show an error and SHALL NOT be sent.
@@ -102,6 +109,10 @@ IBuddy SHALL extract text from every supported document on the device, without a
 - **WHEN** the user attaches an XLSX file with two sheets
 - **THEN** the model receives each sheet's name followed by its rows, with cells separated in a consistent way
 
+#### Scenario: A file built to expand is cut short
+- **WHEN** the user attaches a spreadsheet that names cells far outside a real sheet, or lists the same sheet thousands of times
+- **THEN** IBuddy reads it without crashing or running out of memory: cells past the last real column are left out, each part is read once, and the archive stops expanding at its limit
+
 #### Scenario: Document with no text
 - **WHEN** the user attaches a PDF that has no text and whose pages contain no readable text
 - **THEN** the chip says no text was found, and the message can still be sent with the file named but empty
@@ -128,6 +139,10 @@ A sent user message SHALL show its images as thumbnails and its files as chips w
 #### Scenario: Stored copy is missing
 - **WHEN** a sent attachment's stored copy no longer exists
 - **THEN** its thumbnail or chip shows "No longer available", tapping it opens nothing, and VoiceOver reads its name followed by "no longer available", not as a button
+
+#### Scenario: Long file name at the largest text size
+- **WHEN** a sent PDF has a long name and the text size is the largest accessibility size
+- **THEN** its chip keeps a fixed width and the name wraps onto as many lines as it needs, instead of running off the screen in one line
 
 #### Scenario: Attachments survive relaunch
 - **WHEN** a conversation has a message with an image and a PDF, and the app is relaunched

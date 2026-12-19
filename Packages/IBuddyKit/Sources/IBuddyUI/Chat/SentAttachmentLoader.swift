@@ -1,9 +1,8 @@
-public import CoreGraphics
+internal import CoreGraphics
 public import Foundation
 public import IBuddyCore
 public import IBuddyDesignSystem
 public import IBuddyServices
-internal import ImageIO
 public import Observation
 internal import SwiftUI
 
@@ -29,21 +28,9 @@ public final class SentAttachmentLoader {
         guard let store else { return }
         for attachment in attachments where !loaded.contains(attachment.id) {
             loaded.insert(attachment.id)
-            let url = store.fileURL(for: attachment)
-            let wantsThumbnail = attachment.kind == .image
-            let result = await Task.detached(priority: .utility) { () -> (exists: Bool, image: CGImage?) in
-                guard FileManager.default.fileExists(atPath: url.path) else { return (false, nil) }
-                guard wantsThumbnail, let source = CGImageSourceCreateWithURL(url as CFURL, nil) else {
-                    return (true, nil)
-                }
-                let image = CGImageSourceCreateThumbnailAtIndex(
-                    source, 0,
-                    [
-                        kCGImageSourceCreateThumbnailFromImageAlways: true,
-                        kCGImageSourceCreateThumbnailWithTransform: true, kCGImageSourceThumbnailMaxPixelSize: 256,
-                    ] as CFDictionary)
-                return (true, image)
-            }.value
+            let exists = await store.exists(attachment)
+            let image = exists ? await store.thumbnail(for: attachment, maxPixelSize: 256) : nil
+            let result = (exists: exists, image: image)
             if !result.exists { missing.insert(attachment.id) }
             if let image = result.image { thumbnails[attachment.id] = image }
         }

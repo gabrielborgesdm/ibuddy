@@ -7,27 +7,50 @@ internal import IBuddyDesignSystem
 extension ChatModel {
     /// Works out, for each answer, whether its turn's action row goes under it, and what the row copies.
     ///
-    /// A turn is everything after a user message up to the next one, and its answers are all the answer text in
-    /// it. The row goes under the last answer, once the turn has ended.
-    static func answerContexts(of items: [ChatItem], isStreaming: Bool) -> [UUID: AnswerContext] {
+    /// While an answer streams in, only its own turn changes, so when `previousTurnStart` says the turns before it
+    /// are already in `previous`, only that turn is worked out again.
+    ///
+    /// - Returns: The contexts, and where the streaming turn starts, to pass back as `previousTurnStart` next time.
+    static func answerContexts(
+        of items: [ChatItem], isStreaming: Bool, previous: [UUID: AnswerContext], previousTurnStart: Int?
+    ) -> (contexts: [UUID: AnswerContext], streamingTurnStart: Int?) {
+        let lastStart = items.lastIndex(where: \.isUser) ?? 0
         var result: [UUID: AnswerContext] = [:]
         var index = 0
+        if isStreaming, previousTurnStart == lastStart {
+            result = previous
+            for item in items[lastStart...] { result[item.id] = nil }
+            index = lastStart
+        }
         while index < items.count {
             var end = index + 1
             while end < items.count, !items[end].isUser { end += 1 }
-            let answers = items[index..<end].filter { $0.assistantText != nil }
-            let ended = !(isStreaming && end == items.count)
-            let text = answers.compactMap(\.assistantText).joined(separator: "\n\n")
-            let label = ModelLabel.text(for: answers.last?.model)
-            let sources = sources(of: answers.flatMap(\.sources))
-            for answer in answers {
-                result[answer.id] = AnswerContext(
-                    isLastOfTurn: answer.id == answers.last?.id, turnText: text, modelLabel: label, turnEnded: ended,
-                    sources: sources)
+            for (id, context) in contexts(of: items[index..<end], ended: !(isStreaming && end == items.count)) {
+                result[id] = context
             }
             index = end
         }
-        return result
+        return (result, isStreaming ? lastStart : nil)
+    }
+
+    /// The contexts of one turn's answers: whether the action row goes under each, and what it copies.
+    ///
+    /// A turn is everything after a user message up to the next one, and its answers are all the answer text in it.
+    /// The row goes under the last answer. While the turn runs, its text isn't joined: Copy and Share wait for it
+    /// to end, and joining on every streamed fragment would be wasted work.
+    static func contexts(of turn: ArraySlice<ChatItem>, ended: Bool) -> [(UUID, AnswerContext)] {
+        let answers = turn.filter { $0.assistantText != nil }
+        let text = ended ? answers.compactMap(\.assistantText).joined(separator: "\n\n") : ""
+        let label = ModelLabel.text(for: answers.last?.model)
+        let sources = sources(of: answers.flatMap(\.sources))
+        return answers.map { answer in
+            (
+                answer.id,
+                AnswerContext(
+                    isLastOfTurn: answer.id == answers.last?.id, turnText: text, modelLabel: label, turnEnded: ended,
+                    sources: sources)
+            )
+        }
     }
 
     /// A turn's cited pages as the Sources list shows them: each page once, in the order first cited.

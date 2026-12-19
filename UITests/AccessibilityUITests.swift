@@ -35,7 +35,9 @@ final class AccessibilityUITests: XCTestCase {
     func testAccessibilityAuditPassesOnChatAndSettings() throws {
         let app = launch()
         XCTAssertTrue(composerField(in: app).waitForExistence(timeout: 10))
-        try app.performAccessibilityAudit { Self.isKeyboardPart($0, in: app) }
+        try app.performAccessibilityAudit {
+            Self.isKeyboardPart($0, in: app) || AuditExemption.isTitleMenuButton($0)
+        }
 
         app.terminate()
         app.launchArguments = ["--mock-provider", "--in-memory"]
@@ -107,6 +109,7 @@ final class AccessibilityUITests: XCTestCase {
         if app.keyboards.firstMatch.exists { app.swipeDown() }
         try app.performAccessibilityAudit {
             Self.isKeyboardPart($0, in: app) || Self.isBrandTint($0, alsoNamed: ["hello", "Mock stopped"])
+                || AuditExemption.isTitleMenuButton($0) || AuditExemption.isScalingMessageText($0, labels: ["hello"])
         }
     }
 

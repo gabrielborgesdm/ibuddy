@@ -3,12 +3,13 @@ public import SwiftUI
 /// A message the user sent: its attachments above, then its text in a bubble on the trailing side.
 ///
 /// VoiceOver reads the author, then each attachment's kind and name, then the text. A message with no text has
-/// no bubble.
+/// no bubble. Its long-press menu copies the text, or opens it in a sheet to select part of it.
 public struct UserMessage: View {
     private let text: String
     private let attachments: [AttachmentItem]
     private let onOpen: (UUID) -> Void
     private let onCopy: (() -> Void)?
+    private let onSelectText: (() -> Void)?
 
     /// Creates the message.
     ///
@@ -17,14 +18,16 @@ public struct UserMessage: View {
     ///   - attachments: What came with it.
     ///   - onOpen: Opens a preview of an attachment.
     ///   - onCopy: Puts the text on the clipboard, for the long-press menu.
+    ///   - onSelectText: Opens the text in a sheet where part of it can be selected, for the long-press menu.
     public init(
         text: String, attachments: [AttachmentItem] = [], onOpen: @escaping (UUID) -> Void = { _ in },
-        onCopy: (() -> Void)? = nil
+        onCopy: (() -> Void)? = nil, onSelectText: (() -> Void)? = nil
     ) {
         self.text = text
         self.attachments = attachments
         self.onOpen = onOpen
         self.onCopy = onCopy
+        self.onSelectText = onSelectText
     }
 
     public var body: some View {
@@ -44,8 +47,11 @@ public struct UserMessage: View {
         }
         .frame(maxWidth: .infinity, alignment: .trailing)
         .contextMenu {
-            if let onCopy, !text.isEmpty {
-                Button(DSString.resolve("copy.copy"), systemImage: "doc.on.doc", action: onCopy)
+            if !text.isEmpty {
+                if let onCopy {
+                    Button(DSString.resolve("copy.copy"), systemImage: "doc.on.doc", action: onCopy)
+                }
+                if let onSelectText { SelectTextButton(action: onSelectText) }
             }
         }
         .accessibilityElement(children: .contain)

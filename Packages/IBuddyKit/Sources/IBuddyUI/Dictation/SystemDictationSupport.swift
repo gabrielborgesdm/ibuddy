@@ -1,7 +1,7 @@
 internal import Foundation
 
 #if canImport(UIKit)
-    public import UIKit
+    internal import UIKit
 
     /// Speaks to VoiceOver and waits until it has finished.
     public struct SystemDictationAnnouncer: DictationAnnouncer {

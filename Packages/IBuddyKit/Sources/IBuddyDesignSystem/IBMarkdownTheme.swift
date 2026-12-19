@@ -104,11 +104,33 @@ struct IBCodeBlock<Code: View>: View {
     }
 }
 
+/// Puts text on the clipboard, for the Copy button of a code block.
+///
+/// The design system doesn't touch the clipboard itself: the screen that shows the answer sets this with
+/// `.environment(\.ibCopyText, IBCopyTextAction { … })`.
+public struct IBCopyTextAction: Sendable, Equatable {
+    private let action: @Sendable (String) -> Void
+
+    /// Creates the action.
+    public init(_ action: @escaping @Sendable (String) -> Void) {
+        self.action = action
+    }
+
+    /// Puts `text` on the clipboard.
+    public func callAsFunction(_ text: String) {
+        action(text)
+    }
+
+    /// Always equal.
+    ///
+    /// A screen sets one action for as long as it shows, and closures can't be compared, so treating every new one
+    /// as a change would only redraw the code blocks on every update.
+    public static func == (_: Self, _: Self) -> Bool { true }
+}
+
 extension EnvironmentValues {
     /// Puts text on the clipboard, for the Copy button of a code block.
-    ///
-    /// The design system doesn't touch the clipboard itself: the screen that shows the answer sets this.
-    @Entry public var ibCopyText: @Sendable (String) -> Void = { _ in }
+    @Entry public var ibCopyText = IBCopyTextAction { _ in }
 }
 
 /// A paragraph whose inline citations are drawn as chips in a row under it.

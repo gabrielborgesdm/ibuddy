@@ -342,6 +342,17 @@
         }
       }
     },
+    "message.selectText": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Select Text"
+          }
+        }
+      }
+    },
     "copy.copied": {
       "extractionState": "manual",
       "localizations": {

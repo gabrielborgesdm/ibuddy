@@ -40,7 +40,7 @@ public struct TurnInput: Sendable {
 public protocol TurnRunner: Sendable {
     /// Saves the user's message with its attachments, answers it, and reports what happens.
     ///
-    /// The stream fails with ``TurnError/conversationBusy`` if the conversation already has a running turn.
+    /// The stream fails with `TurnError.conversationBusy` if the conversation already has a running turn.
     func run(_ input: TurnInput) -> AsyncThrowingStream<TurnEvent, any Error>
 
     /// Continues a turn that ended with "needs handoff", or that a provider stopped, from what was saved.
@@ -49,7 +49,7 @@ public protocol TurnRunner: Sendable {
     ///
     /// With a `provider`, the turn is a stopped one: it is answered with that provider, whatever the routing
     /// settings say, but never over data that can't leave the device. The same message is answered, and no
-    /// tool that already ran runs again. The stream fails with ``TurnError/nothingToResume`` when the stop was
+    /// tool that already ran runs again. The stream fails with `TurnError.nothingToResume` when the stop was
     /// already answered or the user has moved on.
     func resume(
         _ conversationID: UUID, surface: Surface, deadline: Duration?, confirmations: (any ConfirmationPresenter)?,

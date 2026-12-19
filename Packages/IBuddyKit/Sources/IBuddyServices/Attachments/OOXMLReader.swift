@@ -23,56 +23,68 @@ enum OOXMLFormat {
 struct OOXMLReader {
     /// Characters kept at most.
     static let maxCharacters = 2_000_000
+    /// The last column a spreadsheet can have ("XFD"), counted from 0.
+    ///
+    /// Cells past it are ignored.
+    static let lastColumn = 16_383
+    /// Sheets read at most.
+    static let maxSheets = 1_000
 
     func read(_ data: Data, as format: OOXMLFormat, progress: (@Sendable (Double) -> Void)?) throws -> ExtractedDocument
     {
         let archive = try ZipArchive(data)
-        switch format {
-        case .word: return try readWord(archive)
-        case .spreadsheet: return try readSpreadsheet(archive, progress: progress)
-        case .presentation: return try readPresentation(archive, progress: progress)
+        let text = TextBudget(limit: Self.maxCharacters)
+        var unitCount: Int?
+        var unit: ExtractionSummary.Unit?
+        do {
+            switch format {
+            case .word:
+                try readWord(archive, into: text)
+            case .spreadsheet:
+                unit = .sheets
+                try readSpreadsheet(archive, into: text, count: &unitCount, progress: progress)
+            case .presentation:
+                unit = .slides
+                try readPresentation(archive, into: text, count: &unitCount, progress: progress)
+            }
+        } catch is TextBudget.Exhausted {
+            // The text so far is kept, and the summary says it stopped.
         }
+        return Self.finish(text, unitCount: unitCount, unit: unit)
     }
 
     // MARK: Word
 
-    private func readWord(_ archive: ZipArchive) throws -> ExtractedDocument {
+    private func readWord(_ archive: ZipArchive, into text: TextBudget) throws {
         guard let xml = try archive.contents(of: "word/document.xml") else { throw DocumentExtractionError.unreadable }
-        var text = ""
-        var inTable = 0
         try XMLWalker.walk(xml) { event in
             switch event {
-            case .start("w:tab", _): text += "\t"
-            case .start("w:br", _), .start("w:cr", _): text += "\n"
-            case .start("w:tbl", _): inTable += 1
-            case .end("w:tbl"): inTable -= 1
-            case .end("w:tc"): text += "\t"
-            case .end("w:p"): text += "\n"
-            case .text(let run, let element) where element == "w:t": text += run
+            case .start("w:tab", _): try text.append("\t")
+            case .start("w:br", _), .start("w:cr", _): try text.append("\n")
+            case .end("w:tc"): try text.append("\t")
+            case .end("w:p"): try text.append("\n")
+            case .text(let run, let element) where element == "w:t": try text.append(run)
             default: break
             }
         }
-        return Self.finish(text, unitCount: nil, unit: nil)
     }
 
     // MARK: Spreadsheet
 
     private func readSpreadsheet(
-        _ archive: ZipArchive, progress: (@Sendable (Double) -> Void)?
-    ) throws -> ExtractedDocument {
+        _ archive: ZipArchive, into text: TextBudget, count: inout Int?, progress: (@Sendable (Double) -> Void)?
+    ) throws {
         let shared = try sharedStrings(in: archive)
         let sheets = try sheetParts(in: archive)
         guard !sheets.isEmpty else { throw DocumentExtractionError.unreadable }
-        var text = ""
+        count = sheets.count
         for (index, sheet) in sheets.enumerated() {
             try Task.checkCancellation()
             guard let xml = try archive.contents(of: sheet.path) else { continue }
-            text += "## Sheet: \(sheet.name)\n"
-            text += try rows(of: xml, shared: shared)
+            try text.append("## Sheet: \(sheet.name)\n")
+            try rows(of: xml, shared: shared, into: text)
             progress?(Double(index + 1) / Double(sheets.count))
-            if text.count > Self.maxCharacters { break }
         }
-        return Self.finish(text, unitCount: sheets.count, unit: .sheets)
     }
 
     private func sharedStrings(in archive: ZipArchive) throws -> [String] {
@@ -96,7 +108,18 @@ struct OOXMLReader {
     }
 
     /// The sheets in workbook order, with the part each one is stored in.
+    ///
+    /// Each part is listed once, and at most ``maxSheets`` of them, so a workbook that names one part many times
+    /// can't make it be read again and again.
     private func sheetParts(in archive: ZipArchive) throws -> [(name: String, path: String)] {
+        var seen: Set<String> = []
+        return try allSheetParts(in: archive)
+            .filter { seen.insert($0.path).inserted }
+            .prefix(Self.maxSheets)
+            .map { $0 }
+    }
+
+    private func allSheetParts(in archive: ZipArchive) throws -> [(name: String, path: String)] {
         var named: [(name: String, relationship: String)] = []
         if let workbook = try archive.contents(of: "xl/workbook.xml") {
             try XMLWalker.walk(workbook) { event in
@@ -129,8 +152,11 @@ struct OOXMLReader {
         return byNumber.enumerated().map { ("Sheet \($0.offset + 1)", $0.element) }
     }
 
-    private func rows(of xml: Data, shared: [String]) throws -> String {
-        var output = ""
+    /// Adds the rows of a sheet to `text`, as tab-separated lines.
+    ///
+    /// Each cell is counted against the budget as it is read, so a row of many cells that repeat a long shared
+    /// string stops at the limit instead of being built first.
+    private func rows(of xml: Data, shared: [String], into text: TextBudget) throws {
         var cells: [Int: String] = [:]
         var column = 0
         var type = ""
@@ -139,7 +165,9 @@ struct OOXMLReader {
         var open: Set<String> = []
         try XMLWalker.walk(xml) { event in
             switch event {
-            case .start("row", _): cells = [:]
+            case .start("row", _):
+                cells = [:]
+                text.startRow()
             case .start("c", let attributes):
                 type = attributes["t"] ?? ""
                 column = attributes["r"].map(Self.columnIndex) ?? (cells.keys.max().map { $0 + 1 } ?? 0)
@@ -150,12 +178,14 @@ struct OOXMLReader {
             where (open.contains("v") && element == "v") || (open.contains("is") && element == "t"):
                 value += run
             case .end("c"):
-                if let text = Self.cellText(type: type, value: value, shared: shared) { cells[column] = text }
-            case .end("row"): output += Self.line(of: cells)
+                guard column <= Self.lastColumn, let cell = Self.cellText(type: type, value: value, shared: shared)
+                else { break }
+                try text.reserveInRow(cell.count + 1)
+                cells[column] = cell
+            case .end("row"): try text.append(Self.line(of: cells))
             default: break
             }
         }
-        return output
     }
 
     /// A cell's text, a shared string, a Boolean or the value as written, with tabs made spaces, or `nil` when
@@ -176,11 +206,16 @@ struct OOXMLReader {
         return (0...last).map { cells[$0] ?? "" }.joined(separator: "\t") + "\n"
     }
 
-    private static func columnIndex(_ reference: String) -> Int {
+    /// The column of a cell reference such as "C7", counted from 0.
+    ///
+    /// A reference past the last column a spreadsheet can have gives a column past ``lastColumn``, so the cell is
+    /// ignored. The letters stop counting there, so a long run of them can't overflow.
+    static func columnIndex(_ reference: String) -> Int {
         var index = 0
         for scalar in reference.unicodeScalars {
             guard scalar.value >= 65, scalar.value <= 90 else { break }
             index = index * 26 + Int(scalar.value - 64)
+            if index > lastColumn + 1 { return lastColumn + 1 }
         }
         return max(index - 1, 0)
     }
@@ -188,28 +223,26 @@ struct OOXMLReader {
     // MARK: Presentation
 
     private func readPresentation(
-        _ archive: ZipArchive, progress: (@Sendable (Double) -> Void)?
-    ) throws -> ExtractedDocument {
+        _ archive: ZipArchive, into text: TextBudget, count: inout Int?, progress: (@Sendable (Double) -> Void)?
+    ) throws {
         let slides = archive.names
             .filter { $0.hasPrefix("ppt/slides/slide") && $0.hasSuffix(".xml") }
             .sorted { Self.number(in: $0) < Self.number(in: $1) }
         guard !slides.isEmpty else { throw DocumentExtractionError.unreadable }
-        var text = ""
+        count = slides.count
         for (index, path) in slides.enumerated() {
             try Task.checkCancellation()
             guard let xml = try archive.contents(of: path) else { continue }
-            text += "## Slide \(index + 1)\n"
+            try text.append("## Slide \(index + 1)\n")
             try XMLWalker.walk(xml) { event in
                 switch event {
-                case .end("a:p"): text += "\n"
-                case .text(let run, let element) where element == "a:t": text += run
+                case .end("a:p"): try text.append("\n")
+                case .text(let run, let element) where element == "a:t": try text.append(run)
                 default: break
                 }
             }
             progress?(Double(index + 1) / Double(slides.count))
-            if text.count > Self.maxCharacters { break }
         }
-        return Self.finish(text, unitCount: slides.count, unit: .slides)
     }
 
     // MARK: Shared
@@ -218,13 +251,11 @@ struct OOXMLReader {
         Int(path.filter(\.isNumber)) ?? 0
     }
 
-    private static func finish(_ text: String, unitCount: Int?, unit: ExtractionSummary.Unit?) -> ExtractedDocument {
-        var result = text
-        var stopped = false
-        if result.count > maxCharacters {
-            result = String(result.prefix(maxCharacters))
-            stopped = true
-        }
+    private static func finish(
+        _ text: TextBudget, unitCount: Int?, unit: ExtractionSummary.Unit?
+    ) -> ExtractedDocument {
+        let result = text.text
+        let stopped = text.isExhausted
         // Headings and markers aren't content: a file with only those has no text.
         let content = result.split(separator: "\n").filter { !$0.hasPrefix("## ") }.joined()
         let characters = content.allSatisfy(\.isWhitespace) ? 0 : result.count
@@ -244,35 +275,103 @@ enum XMLWalker {
         case text(String, element: String)
     }
 
-    static func walk(_ data: Data, _ handle: @escaping (Event) -> Void) throws {
+    /// Parses `data`, calling `handle` for each event.
+    ///
+    /// When `handle` throws, parsing stops and the error is thrown from here.
+    static func walk(_ data: Data, _ handle: @escaping (Event) throws -> Void) throws {
         let delegate = Delegate(handle)
         let parser = XMLParser(data: data)
         parser.shouldResolveExternalEntities = false
         parser.delegate = delegate
-        guard parser.parse() else { throw DocumentExtractionError.unreadable }
+        delegate.parser = parser
+        let parsed = parser.parse()
+        if let error = delegate.error { throw error }
+        guard parsed else { throw DocumentExtractionError.unreadable }
     }
 
     private final class Delegate: NSObject, XMLParserDelegate {
-        private let handle: (Event) -> Void
+        private let handle: (Event) throws -> Void
         private var stack: [String] = []
+        weak var parser: XMLParser?
+        /// What `handle` threw, which stopped the parse.
+        private(set) var error: (any Error)?
 
-        init(_ handle: @escaping (Event) -> Void) { self.handle = handle }
+        init(_ handle: @escaping (Event) throws -> Void) { self.handle = handle }
+
+        private func send(_ event: Event) {
+            guard error == nil else { return }
+            do { try handle(event) } catch {
+                self.error = error
+                parser?.abortParsing()
+            }
+        }
 
         func parser(
             _: XMLParser, didStartElement name: String, namespaceURI _: String?, qualifiedName _: String?,
             attributes: [String: String]
         ) {
             stack.append(name)
-            handle(.start(name, attributes))
+            send(.start(name, attributes))
         }
 
         func parser(_: XMLParser, didEndElement name: String, namespaceURI _: String?, qualifiedName _: String?) {
-            handle(.end(name))
+            send(.end(name))
             _ = stack.popLast()
         }
 
         func parser(_: XMLParser, foundCharacters string: String) {
-            if let element = stack.last { handle(.text(string, element: element)) }
+            if let element = stack.last { send(.text(string, element: element)) }
         }
+    }
+}
+
+/// Text being read out of a document, which stops at a number of characters.
+///
+/// Every addition is counted as it is made, so no input, however it repeats itself, builds more text than the limit
+/// before reading stops.
+final class TextBudget {
+    /// Thrown when the limit is reached.
+    ///
+    /// The text read so far is kept.
+    struct Exhausted: Error {}
+
+    private let limit: Int
+    private(set) var text = ""
+    private var count = 0
+    /// Characters held for the row being read, which is added in one piece when it ends.
+    private var rowReserved = 0
+    /// Whether reading stopped at the limit.
+    private(set) var isExhausted = false
+
+    init(limit: Int) {
+        self.limit = limit
+    }
+
+    /// Adds `piece`, or as much of it as fits, and throws ``Exhausted`` when it doesn't all fit.
+    func append(_ piece: String) throws {
+        let length = piece.count
+        rowReserved = 0
+        if count + length <= limit {
+            text += piece
+            count += length
+            return
+        }
+        text += piece.prefix(limit - count)
+        count = limit
+        isExhausted = true
+        throw Exhausted()
+    }
+
+    /// Starts counting a new row.
+    func startRow() {
+        rowReserved = 0
+    }
+
+    /// Counts `characters` more for the row being read, and throws ``Exhausted`` once the row can't fit.
+    func reserveInRow(_ characters: Int) throws {
+        rowReserved += characters
+        guard count + rowReserved > limit else { return }
+        isExhausted = true
+        throw Exhausted()
     }
 }

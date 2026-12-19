@@ -6,7 +6,7 @@ Quick reminders for Claude Code:
 
 - Feature work starts with an OpenSpec change (`/openspec-propose`). Stop after proposing. Apply it with `/openspec-apply-change` only when asked.
 - **The person tries it on a device before any tests.** Build first, install on the Simulator or iPhone, list what to try, then **stop and wait**. Only after they say it works, lock it in with the `tdd-scenario` skill. Bug fixes work the same way: fix, they confirm, then add the regression test.
-- While iterating, run `swift build` and only the targeted tests (`scripts/swift-test.sh <package> --filter <Name>`). Run the full `scripts/swift-test.sh`, `swift scripts/check-architecture.swift` and the other gates once, at the end, before saying a change is done.
+- While iterating, run `swift build` and only the targeted tests (`scripts/swift-test.sh <package> --filter <Name>`). Run the gates once, at the end, with `scripts/gate.sh --change <id>`, before saying a change is done. It skips gates whose inputs haven't changed since they last passed, so rerunning it after a fix only repeats what the fix can affect.
 - Use the repo skills (`new-plugin`, `new-provider`, `new-capability-backend`, `ui-component`) instead of hand-scaffolding.
 - Before archiving a change, get it reviewed by the `swift-architect`, `security-reviewer` and `test-reviewer` agents, plus `ui-reviewer` when it has UI. A proposal with UI also gets a `ui-reviewer` pass before Build.
 - Commits follow Conventional Commits. Do not add `Co-authored-by` or "Generated with" attribution lines.

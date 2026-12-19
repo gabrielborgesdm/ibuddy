@@ -14,6 +14,8 @@ struct PDFTextReader {
     static let minimumTextLayer = 20
     /// How much a page is enlarged before recognition, for accuracy.
     static let recognitionScale: CGFloat = 2
+    /// The longest side, in pixels, of a page drawn for recognition: about 67 MB of pixels at most.
+    static let maxRenderedSide: CGFloat = 4_096
 
     func read(_ data: Data, progress: (@Sendable (Double) -> Void)?) async throws -> ExtractedDocument {
         guard let document = PDFDocument(data: data) else { throw DocumentExtractionError.unreadable }
@@ -66,18 +68,27 @@ struct PDFTextReader {
         return observations.compactMap { $0.topCandidates(1).first?.string }.joined(separator: "\n")
     }
 
+    /// The scale a page of `size` points is drawn at for text recognition: ``recognitionScale``, or less, so its
+    /// longest side is at most ``maxRenderedSide`` pixels and a huge page can't take hundreds of megabytes.
+    static func renderScale(for size: CGSize) -> CGFloat {
+        let longest = max(size.width, size.height)
+        guard longest > 0 else { return recognitionScale }
+        return min(recognitionScale, maxRenderedSide / longest)
+    }
+
     private func render(_ page: PDFPage) -> CGImage? {
         let bounds = page.bounds(for: .mediaBox)
-        let width = Int((bounds.width * Self.recognitionScale).rounded(.up))
-        let height = Int((bounds.height * Self.recognitionScale).rounded(.up))
-        guard width > 0, height > 0, width * height <= 120_000_000,
+        let scale = Self.renderScale(for: bounds.size)
+        let width = Int((bounds.width * scale).rounded(.down))
+        let height = Int((bounds.height * scale).rounded(.down))
+        guard width > 0, height > 0,
             let context = CGContext(
                 data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0,
                 space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue)
         else { return nil }
         context.setFillColor(CGColor(gray: 1, alpha: 1))
         context.fill(CGRect(x: 0, y: 0, width: width, height: height))
-        context.scaleBy(x: Self.recognitionScale, y: Self.recognitionScale)
+        context.scaleBy(x: scale, y: scale)
         context.translateBy(x: -bounds.minX, y: -bounds.minY)
         page.draw(with: .mediaBox, to: context)
         return context.makeImage()

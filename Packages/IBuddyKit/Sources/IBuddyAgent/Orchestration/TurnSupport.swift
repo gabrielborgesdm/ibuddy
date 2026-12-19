@@ -24,8 +24,15 @@ final class TurnControl: Sendable {
 
     var isExpired: Bool { state.withLock { $0.expired } }
 
+    /// Notes the task reading the model's response, so the deadline can stop it.
+    ///
+    /// The deadline may pass while the request is still being prepared. A task set after that is stopped at once.
     func setReading(_ task: Task<Void, any Error>?) {
-        state.withLock { $0.reading = task }
+        let expired = state.withLock { state -> Bool in
+            state.reading = task
+            return state.expired
+        }
+        if expired { task?.cancel() }
     }
 
     /// The time budget ran out: stop reading the response.

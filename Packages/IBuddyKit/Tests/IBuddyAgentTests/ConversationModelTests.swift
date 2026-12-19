@@ -180,6 +180,9 @@ struct ConversationModelTests {
         let stopped = try await rig.send("hello")
 
         #expect(stopped.outcome?.stop?.reason == .modelNotOffered)
+        #expect(
+            stopped.outcome?.stop?.message.contains("at the top of this conversation") == true,
+            "The warning points to the model menu in the title")
         let model = try await rig.store.conversation(rig.conversationID)?.model
         #expect(model?.modelID == "gpt-a" && model?.displayName == "GPT A", "The conversation's model is not changed")
 
@@ -222,7 +225,9 @@ struct ConversationModelTests {
             defaultChoice: ModelChoice(providerID: "cloud", modelID: "gpt-a"))
 
         let first = Task { try await rig.send("write something long") }
-        while rig.cloud.requests.isEmpty { try await Task.sleep(for: .milliseconds(5)) }
+        let deadline = ContinuousClock.now + .seconds(10)
+        while rig.cloud.requests.isEmpty, ContinuousClock.now < deadline { try await Task.sleep(for: .milliseconds(5)) }
+        try #require(!rig.cloud.requests.isEmpty, "The answer started streaming")
         // The user picks the on-device model in the title while the answer streams.
         try await rig.store.setModel(ModelChoice(providerID: "local"), for: rig.conversationID)
         release.yield()

@@ -10,7 +10,7 @@ import Testing
 @testable import IBuddyAgent
 
 /// Turns that outlast a quick action's time budget and carry on in the app.
-@Suite("Quick action hand-off")
+@Suite("Quick action hand-off", .timeLimit(.minutes(1)))
 struct HandoffTests {
     private typealias Rig = QuickActionTests.Rig
 
@@ -19,8 +19,12 @@ struct HandoffTests {
 
     /// Starts an "Ask IBuddy" and lets the soft deadline pass, returning what Siri is told.
     private func askUntilHandoff(_ rig: Rig, prompt: String = "go") async -> QuickActionResult {
+        let asked = rig.provider.requests.count
         let asking = Task { await rig.quickAction.ask(prompt, confirmations: RecordingConfirmationPresenter()) }
-        _ = await rig.clock.waitForSleepers(1)
+        #expect(await rig.clock.waitForSleepers(1), "The turn waits on the soft deadline")
+        // The deadline passes while the slow response is read. Passing it earlier hands off before the model is
+        // asked, and the turn carried on in the app would then get the slow response meant for this request.
+        #expect(await eventually { rig.provider.requests.count > asked }, "The model was asked")
         rig.clock.advance(by: .seconds(20))
         return await asking.value
     }

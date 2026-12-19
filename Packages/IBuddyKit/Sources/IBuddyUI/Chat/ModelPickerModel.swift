@@ -30,6 +30,7 @@ public final class ModelPickerModel {
 
     /// One row of the menu.
     public struct Row: Identifiable, Hashable, Sendable {
+        /// The model's ID.
         public let id: String
         /// The model's display name.
         ///

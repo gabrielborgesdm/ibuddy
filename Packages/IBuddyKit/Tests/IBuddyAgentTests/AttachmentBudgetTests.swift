@@ -88,6 +88,22 @@ struct AttachmentBudgetFunctionTests {
         #expect(budget.tokens(of: fitted.messages, allowances: fitted.documentAllowances) <= 2_700)
     }
 
+    @Test("the shares of several cut files add up to no more than the room left, whatever the window")
+    func sharesNeverOverflowTheBudget() throws {
+        // Lengths that divide by three leave no slack from rounding a whole file up to tokens.
+        let first = document("one.txt", characters: 3_999)
+        let second = document("two.txt", characters: 3_999)
+        let third = document("three.txt", characters: 3_999)
+        let message = ChatMessage.user("summarize all three", attachments: [first, second, third])
+
+        // Each window leaves a different remainder to split, so the rounding of every share is exercised.
+        for window in 2_400..<2_430 {
+            let fitted = try budget.fit(system: "sys", messages: [message], tools: [], window: window, margin: 0.1)
+            let used = budget.tokens(of: [.system("sys")] + [message], allowances: fitted.documentAllowances)
+            #expect(used <= Int(Double(window) * 0.9), "window \(window)")
+        }
+    }
+
     @Test("a short file keeps all it has and leaves its share to the longer ones")
     func shortFileKeepsItsText() throws {
         let short = document("short.txt", characters: 100)
@@ -180,6 +196,21 @@ struct TruncatedAttachmentTests {
         let notice = try #require(
             events.compactMap { if case .attachmentsTruncated(let truncated) = $0 { truncated } else { nil } }.first)
         #expect(notice.largerModelName == nil)
+    }
+
+    @Test("a larger model that can't answer right now is not named")
+    func unavailableLargerModelIsNotNamed() async throws {
+        let store = FakeAttachmentStore()
+        let pdf = store.addDocument("lease.pdf", text: String(repeating: "Clause one applies. ", count: 1_500))
+        let signedOut = MockProvider(
+            id: "cloud", displayName: "Cloud", capabilities: .mock(isOnDevice: false, contextWindowTokens: 100_000),
+            availability: .unavailable(.signedOut))
+
+        let events = try await run([onDevice(), signedOut], store: store, attachments: [pdf])
+
+        let notice = try #require(
+            events.compactMap { if case .attachmentsTruncated(let truncated) = $0 { truncated } else { nil } }.first)
+        #expect(notice.largerModelName == nil, "Only a model that can answer now is suggested")
     }
 
     @Test("several long files are each cut, and both are named")

@@ -1,4 +1,4 @@
-public import Foundation
+internal import Foundation
 internal import IBuddyDesignSystem
 
 /// Puts an answer on the clipboard as markdown and as plain text.

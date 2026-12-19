@@ -52,7 +52,12 @@ struct ConversationScreen: View {
             guard !shown, let picker else { return }
             Task { await picker.refresh() }
         }
-        .onDisappear(perform: leave)
+        // The camera covers the whole screen and makes it disappear too, so cleaning up waits until the
+        // conversation is really left: its route is gone from the navigation path. (Quick Look's preview doesn't.)
+        .onDisappear {
+            guard !environment.router.path.contains(route) else { return }
+            leave()
+        }
     }
 
     private var isNew: Bool {
@@ -60,6 +65,9 @@ struct ConversationScreen: View {
     }
 
     private func open() async {
+        // The task runs again each time the screen reappears, for example after the camera covered it.
+        // The conversation is opened once, so the draft, its attachments and a running answer are kept.
+        guard model == nil else { return }
         // A draft can't exist until the launch sweep of attachment files is done.
         await environment.storageReady.value
         switch route {
@@ -73,7 +81,7 @@ struct ConversationScreen: View {
                 adopt(await load(id))
             }
         case .new:
-            guard model == nil, let conversation = try? await environment.stack.conversations.createConversation()
+            guard let conversation = try? await environment.stack.conversations.createConversation()
             else { return }
             conversationID = conversation.id
             adopt(makeChat(conversationID: conversation.id, history: [], staysOnDevice: false))
@@ -106,7 +114,8 @@ struct ConversationScreen: View {
         var attachments: ComposerAttachmentsModel?
         if let files = environment.stack.attachments {
             let model = ComposerAttachmentsModel(
-                conversationID: conversationID, store: files, preparer: environment.attachmentPreparer, picker: picker)
+                conversationID: conversationID, store: files, preparer: environment.attachmentPreparer, picker: picker,
+                camera: environment.cameraPermissions)
             model.openSettings = {
                 if let url = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(url) }
             }

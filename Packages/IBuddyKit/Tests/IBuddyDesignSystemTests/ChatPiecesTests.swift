@@ -23,6 +23,18 @@ func fittedHeight(_ view: some View, width: CGFloat = 390, textSize: DynamicType
     #endif
 }
 
+/// The width `view` takes when nothing limits it, as in a strip that scrolls sideways.
+@MainActor
+func idealWidth(_ view: some View, textSize: DynamicTypeSize = .large) -> CGFloat {
+    let sized = view.fixedSize(horizontal: true, vertical: false).dynamicTypeSize(textSize)
+    #if canImport(AppKit)
+        return NSHostingView(rootView: sized).fittingSize.width
+    #else
+        return UIHostingController(rootView: sized)
+            .sizeThatFits(in: CGSize(width: CGFloat.greatestFiniteMagnitude, height: .greatestFiniteMagnitude)).width
+    #endif
+}
+
 /// Pieces of the chat for tests: thumbnails, attachments and an answer's actions.
 @MainActor
 enum ChatSamples {
@@ -48,6 +60,15 @@ enum ChatSamples {
     static let pdf = AttachmentItem(
         name: "Residential lease agreement for the apartment on Rua Augusta, signed copy.pdf", kind: .document,
         typeLabel: "PDF", sizeText: "2.3 MB")
+
+    /// A document that couldn't be read, with a long name: the chip's longest state.
+    static let failedPDF = AttachmentItem(
+        name: "Quarterly expense report with every receipt scanned, final version.pdf", kind: .document,
+        typeLabel: "PDF", sizeText: "8.1 MB", state: .failed)
+
+    static let preparingPDF = AttachmentItem(
+        name: "Meeting notes.pdf", kind: .document, typeLabel: "PDF", sizeText: "120 KB",
+        state: .preparing(progress: 0.4))
 
     static let actions = AnswerActionsContent(modelLabel: "GPT-6 Luna", shareText: "Hi!", onCopy: {})
 
@@ -86,13 +107,22 @@ struct ChatPiecesTests {
 
     @Test(.spec("design-system/many-attachments-at-the-largest-text-size"))
     func manyAttachmentsAtTheLargestTextSize() {
-        let items = ChatSamples.photos(8) + [ChatSamples.pdf, ChatSamples.pdf]
+        // The tallest chips: a failed one shows its state on up to two lines.
+        let items = ChatSamples.photos(8) + [ChatSamples.failedPDF, ChatSamples.preparingPDF]
         let tray = fittedHeight(
             AttachmentTray(items: items, onRemove: { _ in }), textSize: .accessibility3)
-        let oneRow = fittedHeight(
-            AttachmentTray(items: Array(items.prefix(1)), onRemove: { _ in }), textSize: .accessibility3)
-        #expect(tray <= 64 * 3 + 2 * Spacing.s + 1, "The list scrolls within about three rows: \(tray)")
-        #expect(tray > oneRow, "…and still shows more than one")
+        // A row is as tall as its tallest item: a chip on an iPhone, where text grows more, a thumbnail on the Mac.
+        let oneRow =
+            [ChatSamples.photos(1), [ChatSamples.failedPDF], [ChatSamples.preparingPDF]].map { items in
+                fittedHeight(AttachmentTray(items: items, onRemove: { _ in }), textSize: .accessibility3)
+            }.max() ?? 0
+        #expect(tray <= oneRow + 1, "Ten attachments take one row, which scrolls sideways: \(tray) vs \(oneRow)")
+        let thumbnail = fittedHeight(
+            AttachmentThumbnail(ChatSamples.photos(1)[0], onRemove: {}), textSize: .accessibility3)
+        #expect(thumbnail <= 80, "A thumbnail stops growing at 80 points: \(thumbnail)")
+        #if os(iOS)
+            #expect(thumbnail > 64, "…after growing with the text, which the Mac doesn't scale: \(thumbnail)")
+        #endif
 
         let composer = fittedHeight(
             Composer(
@@ -105,6 +135,21 @@ struct ChatPiecesTests {
                 onSend: {}, onStop: {}), textSize: .accessibility3)
         // An iPhone is about 844 points tall and the keyboard takes about 340 of them.
         #expect(composer < 500, "The field and Send stay on screen above the keyboard: \(composer)")
+    }
+
+    @Test(.spec("chat-attachments/long-file-name-at-the-largest-text-size"))
+    func longFileNameAtTheLargestTextSize() {
+        let sent = FileChip(ChatSamples.pdf, onOpen: {})
+        let width = idealWidth(sent, textSize: .accessibility3)
+        #expect(abs(width - 300) < 1, "The chip keeps a fixed width instead of one wide line: \(width)")
+        let oneLine = fittedHeight(FileChip(ChatSamples.preparingPDF, onOpen: {}), textSize: .accessibility3)
+        let wrapped = fittedHeight(sent, textSize: .accessibility3)
+        #expect(wrapped > oneLine, "…and the long name wraps onto more lines: \(wrapped) vs \(oneLine)")
+        #if os(iOS)
+            assertSnapshots(
+                of: UserMessage(text: "What does it say?", attachments: [ChatSamples.pdf] + ChatSamples.photos(1)),
+                named: "message-long-file-name-largest", in: [.lightLargest, .darkLargest])
+        #endif
     }
 
     /// A long line that wrapped would make the block taller than a one-line block.
@@ -193,6 +238,8 @@ struct ChatPieceSnapshotTests {
             assertSnapshots(
                 of: VStack(alignment: .leading, spacing: Spacing.m) {
                     FileChip(ChatSamples.pdf, onRemove: {})
+                    AttachmentTray(
+                        items: [ChatSamples.failedPDF] + ChatSamples.photos(2), onRemove: { _ in })
                     ComposerNotice(
                         ComposerNoticeContent(
                             message: "Apple Intelligence takes up to 2 images. Remove 3, or switch to GPT-6 Luna.",

@@ -5,7 +5,7 @@
     import UIKit
 
     /// Saved conversations for the UI tests: a long one, one with a code block, one with a wide table, one with a
-    /// photo and a PDF, and one whose answer cites three web pages.
+    /// photo and a PDF, one with ten photos, and one whose answer cites three web pages.
     ///
     /// Debug builds only, with `--seed-chat` and an in-memory store.
     enum ChatSeed {
@@ -13,6 +13,7 @@
         static let codeTitle = "Code sample"
         static let leaseTitle = "Lease"
         static let tableTitle = "Week plan"
+        static let tenPhotosTitle = "Ten photos"
         static let sourcesTitle = "iOS 27.3"
 
         static func seed(_ stack: PersistenceStack) async throws {
@@ -21,7 +22,10 @@
             try await seedCode(store)
             try await seedTable(store)
             try await seedSources(store)
-            if let files = stack.attachments { try await seedLease(store, files: files) }
+            if let files = stack.attachments {
+                try await seedLease(store, files: files)
+                try await seedTenPhotos(store, files: files)
+            }
         }
 
         private static func seedLong(_ store: ConversationStore) async throws {
@@ -93,6 +97,26 @@
                     role: .assistant, content: "Rent is due on the first of each month.",
                     providerID: ProviderID.appleOnDevice.rawValue),
                 to: lease.id)
+        }
+
+        private static func seedTenPhotos(_ store: ConversationStore, files: any AttachmentStore) async throws {
+            let conversation = try await store.createConversation(title: tenPhotosTitle)
+            var photos: [InputAttachment] = []
+            for number in 1...10 {
+                photos.append(
+                    try await files.save(
+                        PreparedAttachment(
+                            filename: "Photo \(number)", typeIdentifier: "public.png", kind: .image, data: png(),
+                            fileExtension: "png"),
+                        in: conversation.id))
+            }
+            _ = try await store.append(
+                NewMessage(role: .user, content: "Which of these is sharpest?", inputAttachments: photos),
+                to: conversation.id)
+            _ = try await store.append(
+                NewMessage(
+                    role: .assistant, content: "Photo 4 is the sharpest.", providerID: ProviderID.chatGPT.rawValue),
+                to: conversation.id)
         }
 
         /// A ChatGPT answer that searched the web and cites three pages, with a chip after each cited sentence.

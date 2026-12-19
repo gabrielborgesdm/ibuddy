@@ -17,6 +17,8 @@ public enum ContractScenario: Sendable, Hashable {
     case oversizedRequest
     /// A response that takes a while, so it can be cancelled mid-stream.
     case slowStream
+    /// A plain-text answer to a message that carries an image.
+    case image
 }
 
 /// The behavior every ``LLMProvider`` must have, as reusable checks.
@@ -48,6 +50,7 @@ public enum LLMProviderContract {
         await contextWindowIsReported(makeProvider)
         await contextExceedsTheModelWindow(makeProvider)
         await requestIsCancelledMidStream(makeProvider)
+        await imageIsReadFromTheRequestAlone(makeProvider)
     }
 
     /// Checks the scenario `providers/text-response-streams-in-fragments`.
@@ -121,9 +124,50 @@ public enum LLMProviderContract {
 
     /// Checks the scenario `providers/context-window-is-reported`.
     public static func contextWindowIsReported(_ makeProvider: Factory) async {
-        let capabilities = makeProvider(.text).capabilities
+        let provider = makeProvider(.text)
+        let capabilities = provider.capabilities
         #expect(capabilities.contextWindowTokens > 0, "The provider reports its context window in tokens")
         #expect(capabilities.maxTools > 0, "The provider reports how many tools it can be offered")
+        #expect(
+            provider.capabilities(forModel: nil).contextWindowTokens > 0,
+            "The window of the model a conversation names is positive too")
+    }
+
+    /// A provider that says it reads images answers a message whose image comes in the request's bytes alone.
+    ///
+    /// There is no file behind the image. A provider that doesn't read images is skipped.
+    public static func imageIsReadFromTheRequestAlone(_ makeProvider: Factory) async {
+        let provider = makeProvider(.image)
+        guard provider.capabilities.supportsVision else { return }
+        let image = ImageInput(filename: "Photo 1", mediaType: "image/png", data: Data([0x89, 0x50, 0x4E, 0x47]))
+        let message = ChatMessage(
+            role: .user, content: "What is in this photo?", parts: [.text("What is in this photo?"), .image(image)])
+        do {
+            let events = try await collect(provider.stream(ChatRequest(turnID: UUID(), messages: [message])))
+            expectWellFormed(events)
+            #expect(events.contains { if case .text = $0 { true } else { false } }, "The image is answered")
+        } catch {
+            Issue.record("A provider that reads images failed on an image in the request: \(error)")
+        }
+    }
+
+    /// A provider with a model list refuses a model that isn't on it, before anything streams.
+    ///
+    /// - Parameters:
+    ///   - provider: A provider whose list doesn't hold `unknownModel`.
+    ///   - unknownModel: A model the list doesn't hold.
+    public static func unknownModelIsRefused(_ provider: any LLMProvider, unknownModel: String) async {
+        var events: [ChatEvent] = []
+        do {
+            let request = ChatRequest(turnID: UUID(), messages: [.user("Hello")], modelID: unknownModel)
+            for try await event in provider.stream(request) { events.append(event) }
+            Issue.record("A model the list doesn't hold must be refused")
+        } catch let error as ProviderError {
+            #expect(error == .unavailable(.modelNotOffered), "The error is `modelNotOffered`, not \(error)")
+        } catch {
+            Issue.record("The provider failed with an untyped error: \(error)")
+        }
+        #expect(events.isEmpty, "Nothing streams before the refusal")
     }
 
     /// Checks the scenario `providers/context-exceeds-the-model-window`.

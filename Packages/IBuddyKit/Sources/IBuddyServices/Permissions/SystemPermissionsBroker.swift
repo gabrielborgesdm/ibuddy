@@ -30,7 +30,7 @@ public enum PermissionPromptWait {
 ///
 /// A permission that was already answered is never asked for again. When the prompt can't be shown from
 /// where the turn runs, or isn't answered within `promptWait`, the result is
-/// ``PermissionResult/needsForeground`` and the app takes over.
+/// `PermissionResult.needsForeground` and the app takes over.
 public struct SystemPermissionsBroker: PermissionsBroker {
     private let adapter: any SystemPermissionAdapter
     private let promptWait: Duration?

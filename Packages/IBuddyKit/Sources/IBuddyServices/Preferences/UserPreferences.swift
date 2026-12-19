@@ -66,7 +66,7 @@ public final class UserPreferences: @unchecked Sendable {  // SAFETY: UserDefaul
 
     /// How models are chosen.
     ///
-    /// The default is ``RoutingMode/userDefault``. A stored choice is read unchanged.
+    /// The default is `RoutingMode.userDefault`. A stored choice is read unchanged.
     public var routingMode: RoutingMode {
         get { defaults.string(forKey: Key.routingMode).flatMap(RoutingMode.init(rawValue:)) ?? .userDefault }
         set { defaults.set(newValue.rawValue, forKey: Key.routingMode) }

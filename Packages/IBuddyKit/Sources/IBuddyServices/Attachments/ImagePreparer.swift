@@ -1,5 +1,5 @@
 public import Foundation
-public import IBuddyCore
+internal import IBuddyCore
 internal import ImageIO
 internal import UniformTypeIdentifiers
 
@@ -27,7 +27,7 @@ public enum ImagePreparationError: Error, Sendable, Hashable {
 
 /// Downscales images and writes them again without any metadata.
 ///
-/// The longest side is at most ``AttachmentLimits/maxImagePixels``. The new file is written from the decoded
+/// The longest side is at most `AttachmentLimits.maxImagePixels`. The new file is written from the decoded
 /// pixels and copies no property dictionary, so location, camera and other EXIF, TIFF and IPTC data are gone
 /// before the copy is stored or sent. A GIF keeps its first frame.
 public struct ImagePreparer: Sendable {
