@@ -1,0 +1,53 @@
+{
+  "include" : [
+    "reasoning.encrypted_content"
+  ],
+  "input" : [
+    {
+      "content" : [
+        {
+          "text" : "Remind me to buy milk tomorrow at 9.",
+          "type" : "input_text"
+        }
+      ],
+      "role" : "user"
+    },
+    {
+      "arguments" : "{\"due\":\"2026-04-08T09:00:00\",\"title\":\"Buy milk\"}",
+      "call_id" : "call_0d4f70c7e6eb43f596965cc876faec5b",
+      "name" : "create_reminder",
+      "type" : "function_call"
+    },
+    {
+      "call_id" : "call_0d4f70c7e6eb43f596965cc876faec5b",
+      "output" : "{\"ok\":true}",
+      "type" : "function_call_output"
+    }
+  ],
+  "instructions" : "You are IBuddy, a concise assistant. Use the tools you are given.",
+  "model" : "gpt-6-luna",
+  "store" : false,
+  "stream" : true,
+  "tools" : [
+    {
+      "description" : "Create a reminder for the user.",
+      "name" : "create_reminder",
+      "parameters" : {
+        "properties" : {
+          "due" : {
+            "description" : "ISO 8601 date and time",
+            "type" : "string"
+          },
+          "title" : {
+            "type" : "string"
+          }
+        },
+        "required" : [
+          "title"
+        ],
+        "type" : "object"
+      },
+      "type" : "function"
+    }
+  ]
+}

@@ -9,6 +9,8 @@ public struct PersistenceStack: Sendable {
     public let projects: ProjectStore
     /// Reads and writes conversations and their messages.
     public let conversations: ConversationStore
+    /// Keeps the files of attachments, or `nil` when the stack has none.
+    public let attachments: (any AttachmentStore)?
 
     /// Opens the store at `storeURL`, or an in-memory store when it's `nil`, and makes sure "General" exists.
     ///
@@ -16,8 +18,8 @@ public struct PersistenceStack: Sendable {
     /// the same moment. It guards no data: it only makes container creation one at a time.
     private static let creation = Mutex<Void>(())
 
-    public init(storeURL: URL?) throws {
-        let schema = Schema(versionedSchema: IBuddySchemaV1.self)
+    public init(storeURL: URL?, attachments: (any AttachmentStore)? = nil) throws {
+        let schema = Schema(versionedSchema: IBuddySchemaV3.self)
         let configuration: ModelConfiguration
         if let storeURL {
             try FileManager.default.createDirectory(
@@ -34,7 +36,16 @@ public struct PersistenceStack: Sendable {
         }
         self.container = container
         self.projects = ProjectStore(modelContainer: container)
-        self.conversations = ConversationStore(modelContainer: container)
+        self.attachments = attachments
+        self.conversations = ConversationStore(modelContainer: container, attachmentStore: attachments)
+    }
+
+    /// Deletes attachment files that no saved message references, and folders of conversations that are gone.
+    ///
+    /// Run it once at launch, before any draft exists.
+    public func sweepAttachments() async throws {
+        guard let attachments else { return }
+        try await attachments.sweep(keeping: try await conversations.attachmentReferences())
     }
 
     /// The store inside an app group container, shared by the app and its extensions.
@@ -42,7 +53,10 @@ public struct PersistenceStack: Sendable {
         guard let container = fileManager.containerURL(forSecurityApplicationGroupIdentifier: identifier) else {
             throw StoreError.appGroupUnavailable(identifier)
         }
-        return try Self(storeURL: container.appending(path: "Library/Application Support/IBuddy.store"))
+        return try Self(
+            storeURL: container.appending(path: "Library/Application Support/IBuddy.store"),
+            attachments: FileAttachmentStore(
+                directory: container.appending(path: "Library/Application Support/Attachments")))
     }
 
     private static func seedGeneralProject(in context: ModelContext) throws {

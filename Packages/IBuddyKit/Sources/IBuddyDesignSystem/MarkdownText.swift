@@ -30,7 +30,7 @@ public struct MarkdownText: View {
 
     public var body: some View {
         Markdown(MarkdownPreparation.prepare(shown, isStreaming: isStreaming))
-            .markdownTheme(.basic)
+            .markdownTheme(.ibuddy)
             .markdownImageProvider(PlaceholderImageProvider())
             .markdownInlineImageProvider(PlaceholderInlineImageProvider())
             .textSelection(.enabled)

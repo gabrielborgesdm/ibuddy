@@ -1,7 +1,7 @@
 /// Why no provider could be chosen for a turn.
 public enum RoutingFailure: Error, Sendable, Hashable, UserPresentableError {
     /// One provider that couldn't serve, with why.
-    public struct Issue: Sendable, Hashable {
+    public struct Issue: Sendable, Hashable, Codable {
         /// The provider's name, as shown to the user.
         public let providerName: String
         /// Why it can't serve.

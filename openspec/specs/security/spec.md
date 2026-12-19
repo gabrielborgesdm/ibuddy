@@ -32,8 +32,9 @@ After untrusted content has entered a turn, every tool with effect `write`, `ext
 Content marked `cloudAllowed = false` SHALL NOT be included in any request to a cloud provider. This covers plugin context, tool results and conversation history, including answers the model built from restricted content. When a plugin, a project, a source and a result disagree, the strictest setting SHALL win. Each saved message SHALL record whether it is restricted and which source restricted it.
 
 #### Scenario: cloudAllowed false plugin context excluded from cloud requests
-- **WHEN** a plugin whose data policy is `cloudAllowed = false` provides context, and the turn is served by a cloud provider
-- **THEN** the plugin's context is not included in the cloud request and the turn is routed on-device
+- **WHEN** a plugin whose data policy is `cloudAllowed = false` provides context, and the turn would be served by a cloud provider
+- **THEN** the plugin's context is not included in any cloud request
+- **AND** the cloud provider is not contacted for that turn
 
 #### Scenario: Strictest data policy wins
 - **WHEN** a plugin allows the cloud but one of its tool results is marked `cloudAllowed = false`
@@ -41,7 +42,8 @@ Content marked `cloudAllowed = false` SHALL NOT be included in any request to a 
 
 #### Scenario: Restricted history is not sent to the cloud
 - **WHEN** an earlier turn in the conversation used a result marked `cloudAllowed = false`, and the user's default provider is a cloud provider
-- **THEN** neither that result nor the answer built from it is sent to the cloud provider, and the next turn is served on-device
+- **THEN** neither that result nor the answer built from it is sent to the cloud provider
+- **AND** the cloud provider is not contacted for the next turn
 
 ### Requirement: Rendered answers never load remote content on their own
 Rendering an assistant message SHALL NOT make network requests. Remote images in markdown SHALL be shown as a placeholder with their link text, and links SHALL open only when the user taps them.
@@ -71,3 +73,67 @@ The app SHALL NOT send analytics, usage data or conversation content anywhere ex
 #### Scenario: No outbound traffic without configured services
 - **WHEN** the app is used with only the on-device provider and local plugins
 - **THEN** it makes no network requests
+
+### Requirement: ChatGPT tokens stay in the Keychain and out of logs
+ChatGPT access, refresh and ID tokens SHALL be stored only in the Keychain, in a place plugins can't read, and SHALL NOT appear in logs, URLs, error messages, conversation history or exported data.
+
+#### Scenario: Tokens are not logged
+- **WHEN** IBuddy signs in, renews the session and serves a turn while logging is enabled
+- **THEN** no log entry contains an access, refresh or ID token, or the authorization code
+
+#### Scenario: Plugins can't read ChatGPT tokens
+- **WHEN** a plugin asks its secret store for a key with the same name as a stored ChatGPT token
+- **THEN** the token is not returned
+
+#### Scenario: Token not in error messages or history
+- **WHEN** a ChatGPT turn fails because the session was rejected, and the error is shown and saved in the conversation
+- **THEN** neither the shown message nor the saved conversation contains a token
+
+### Requirement: ChatGPT tokens go only to OpenAI
+The access token SHALL be sent only to OpenAI's API host, and the refresh and ID tokens only to OpenAI's sign-in host. Requests SHALL use HTTPS, and a redirect to any other host SHALL NOT carry a token. Endpoints read from OpenAI's sign-in configuration SHALL be used only if they use HTTPS on OpenAI's sign-in host and the configuration's issuer is OpenAI's sign-in host. Otherwise sign-in SHALL fail before any code or token is sent.
+
+#### Scenario: Access token only to the API host
+- **WHEN** a ChatGPT turn runs and a plugin makes its own HTTP request during it
+- **THEN** only the request to OpenAI's API host carries the access token
+
+#### Scenario: Redirect doesn't carry the token
+- **WHEN** an OpenAI request is answered with a redirect to a different host
+- **THEN** the redirected request isn't sent with the token, and the provider fails with an "unknown" error
+
+#### Scenario: Sign-in configuration pointing elsewhere is refused
+- **WHEN** OpenAI's sign-in configuration names a token, revocation or key endpoint on another host, or an issuer other than OpenAI's sign-in host
+- **THEN** sign-in fails, no code or token is sent to that endpoint, and nothing is stored
+
+### Requirement: The sign-in accepts only the response it asked for
+Each sign-in attempt SHALL use fresh, single-use state, nonce and PKCE values. IBuddy SHALL reject a sign-in response whose state doesn't match or whose issuer isn't OpenAI's sign-in host, and an ID token whose signature, issuer, audience, expiry or nonce doesn't check out. A rejected response SHALL store nothing. A request to the sign-in's callback address that isn't the expected callback SHALL be ignored without ending the attempt.
+
+#### Scenario: Mismatched state is rejected
+- **WHEN** IBuddy receives a sign-in callback whose state isn't the one it sent
+- **THEN** the code is not exchanged, nothing is stored, and Settings says sign-in failed
+
+#### Scenario: ID token with the wrong nonce is rejected
+- **WHEN** the token exchange returns an ID token whose nonce doesn't match the one IBuddy sent
+- **THEN** the tokens are discarded, nothing is stored, and Settings says sign-in failed
+
+#### Scenario: Callback with no sign-in in progress
+- **WHEN** IBuddy receives a sign-in callback while no sign-in is in progress
+- **THEN** it is ignored, and nothing is exchanged or stored
+
+#### Scenario: Stray request doesn't end the sign-in
+- **WHEN** another app sends a request to the sign-in's callback address before OpenAI's callback arrives
+- **THEN** that request is ignored, nothing is exchanged for it, and the sign-in completes when OpenAI's callback arrives
+
+### Requirement: Signing out removes the session from the device
+Signing out SHALL revoke the refresh token at OpenAI and delete the access, refresh and ID tokens and the saved account email from the device. A sign-out interrupted before revoking SHALL still delete them. A renewal still running when the user signs out SHALL store nothing. IBuddy's registration with the account and its device identifier aren't credentials, so they SHALL be kept and signing in again with the same account doesn't register IBuddy a second time.
+
+#### Scenario: Nothing stored after sign-out
+- **WHEN** the user signs out
+- **THEN** no ChatGPT token or account email remains on the device, and a revocation request for the refresh token was sent
+
+#### Scenario: Sign-out during a renewal
+- **WHEN** the user signs out while a renewal of the session is still waiting for OpenAI's answer
+- **THEN** once the renewal finishes, no ChatGPT token remains on the device, and ChatGPT is signed out
+
+#### Scenario: Signing in again reuses the registration
+- **WHEN** a user who signed out signs in again with the same account on the same device
+- **THEN** the sign-in uses IBuddy's existing registration instead of registering a new app on the account

@@ -2,6 +2,7 @@ import Foundation
 import IBuddyCore
 import IBuddyPluginSDK
 import IBuddyProviders
+import IBuddyServices
 import IBuddyTestSupport
 import Testing
 
@@ -23,35 +24,40 @@ struct ModelRoutingPolicyTests {
         if case .serve(let ids) = decision { ids.map(\.rawValue) } else { nil }
     }
 
+    private func stop(_ decision: RoutingDecision) -> ProviderStop? {
+        if case .stop(let stop) = decision { stop } else { nil }
+    }
+
     @Test("the default provider goes first, then on-device, then the others in Settings order")
     func fallbackChainOrder() {
         let decision = ModelRoutingPolicy.decide(
-            configuration: RoutingConfiguration(defaultProviderID: "other"), providers: [cloud, other, local],
-            cloudAllowed: true)
+            configuration: RoutingConfiguration(mode: .fallbackChain, defaultProviderID: "other"),
+            providers: [cloud, other, local], cloudAllowed: true)
         #expect(ids(decision) == ["other", "local", "cloud"])
     }
 
     @Test("with no default, on-device goes first")
     func noDefaultStartsOnDevice() {
         let decision = ModelRoutingPolicy.decide(
-            configuration: RoutingConfiguration(), providers: [cloud, other, local], cloudAllowed: true)
+            configuration: RoutingConfiguration(mode: .fallbackChain), providers: [cloud, other, local],
+            cloudAllowed: true)
         #expect(ids(decision) == ["local", "cloud", "other"])
     }
 
     @Test("a default that is no longer configured is ignored")
     func unknownDefaultIsIgnored() {
         let decision = ModelRoutingPolicy.decide(
-            configuration: RoutingConfiguration(defaultProviderID: "gone"), providers: [cloud, local],
-            cloudAllowed: true)
+            configuration: RoutingConfiguration(mode: .fallbackChain, defaultProviderID: "gone"),
+            providers: [cloud, local], cloudAllowed: true)
         #expect(ids(decision) == ["local", "cloud"])
     }
 
-    @Test("unavailable providers are left out")
+    @Test("unavailable providers are left out of the switching mode")
     func unavailableAreLeftOut() {
         let down = status("cloud", onDevice: false, .unavailable(.missingConfiguration))
         let decision = ModelRoutingPolicy.decide(
-            configuration: RoutingConfiguration(defaultProviderID: "cloud"), providers: [down, local],
-            cloudAllowed: true)
+            configuration: RoutingConfiguration(mode: .fallbackChain, defaultProviderID: "cloud"),
+            providers: [down, local], cloudAllowed: true)
         #expect(ids(decision) == ["local"])
     }
 
@@ -63,6 +69,17 @@ struct ModelRoutingPolicyTests {
         #expect(ids(decision) == ["cloud"])
     }
 
+    @Test("userDefault mode with no default uses the on-device provider, or the first one when there is none")
+    func userDefaultWithNoDefault() {
+        let configuration = RoutingConfiguration(mode: .userDefault)
+        #expect(
+            ids(ModelRoutingPolicy.decide(configuration: configuration, providers: [cloud, local], cloudAllowed: true))
+                == ["local"])
+        #expect(
+            ids(ModelRoutingPolicy.decide(configuration: configuration, providers: [cloud, other], cloudAllowed: true))
+                == ["cloud"])
+    }
+
     @Test("on-device only never includes a cloud provider, whatever the default")
     func onDeviceOnlyMode() {
         let decision = ModelRoutingPolicy.decide(
@@ -71,43 +88,102 @@ struct ModelRoutingPolicyTests {
         #expect(ids(decision) == ["local"])
     }
 
-    @Test("restricted data leaves only on-device providers")
+    @Test("restricted data leaves only on-device providers in the switching mode")
     func restrictedDataIsOnDeviceOnly() {
         let decision = ModelRoutingPolicy.decide(
-            configuration: RoutingConfiguration(defaultProviderID: "cloud"), providers: [cloud, local],
-            cloudAllowed: false)
+            configuration: RoutingConfiguration(mode: .fallbackChain, defaultProviderID: "cloud"),
+            providers: [cloud, local], cloudAllowed: false)
         #expect(ids(decision) == ["local"])
     }
 
-    @Test("no available provider fails with every reason")
-    func noneAvailable() {
+    @Test("restricted data with a cloud default stops and offers the on-device provider")
+    func restrictedDataStopsWithACloudDefault() throws {
+        let decision = ModelRoutingPolicy.decide(
+            configuration: RoutingConfiguration(mode: .userDefault, defaultProviderID: "cloud"),
+            providers: [cloud, local], cloudAllowed: false)
+        let stop = try #require(stop(decision))
+        #expect(stop.reason == .dataMustStayOnDevice)
+        #expect(stop.providerID == "cloud")
+        #expect(stop.offer?.id == "local")
+        #expect(stop.offer?.isOnDevice == true)
+    }
+
+    @Test("an unavailable default stops and offers the next available provider in the switching order")
+    func unavailableDefaultOffersTheNext() throws {
+        let down = status("cloud", onDevice: false, .unavailable(.signedOut))
+        let decision = ModelRoutingPolicy.decide(
+            configuration: RoutingConfiguration(mode: .userDefault, defaultProviderID: "cloud"),
+            providers: [down, other, local], cloudAllowed: true)
+        let stop = try #require(stop(decision))
+        #expect(stop.reason == .unavailable(.signedOut))
+        #expect(stop.offer?.id == "local", "On-device comes before the other cloud providers")
+        #expect(stop.issues.isEmpty, "With an offer, there is nothing more to list")
+    }
+
+    @Test("with no available provider the stop has no offer, and names every provider's reason")
+    func noneAvailable() throws {
         let down = status("cloud", onDevice: false, .unavailable(.missingConfiguration))
         let off = status("local", onDevice: true, .unavailable(.turnedOffByUser))
         let decision = ModelRoutingPolicy.decide(
-            configuration: RoutingConfiguration(), providers: [down, off], cloudAllowed: true)
-        guard case .fail(.noProviderAvailable(let issues)) = decision else {
-            Issue.record("Expected a failure, got \(decision)")
-            return
-        }
-        #expect(Set(issues.map(\.reason)) == [.missingConfiguration, .turnedOffByUser])
+            configuration: RoutingConfiguration(mode: .fallbackChain), providers: [down, off], cloudAllowed: true)
+        let stop = try #require(stop(decision))
+        #expect(stop.reason == .unavailable(.turnedOffByUser), "The provider the mode would have used first")
+        #expect(stop.offer == nil)
+        #expect(stop.issues == [.init(providerName: "Cloud", reason: .missingConfiguration)])
     }
 
-    @Test("on-device only with the model unavailable fails with its reason")
-    func onDeviceOnlyUnavailable() {
+    @Test("on-device only with the model unavailable stops with its reason and no offer")
+    func onDeviceOnlyUnavailable() throws {
         let off = status("local", onDevice: true, .unavailable(.modelNotReady))
         let decision = ModelRoutingPolicy.decide(
             configuration: RoutingConfiguration(mode: .onDeviceOnly), providers: [cloud, off], cloudAllowed: true)
-        #expect(
-            decision == .fail(.onDeviceOnlyUnavailable([.init(providerName: "Local", reason: .modelNotReady)])))
+        let stop = try #require(stop(decision))
+        #expect(stop.reason == .unavailable(.modelNotReady))
+        #expect(stop.offer == nil, "On-device only never offers the cloud")
+        #expect(stop.issues.isEmpty, "A cloud provider isn't a reason on-device only can't serve")
     }
 
-    @Test("restricted data with no on-device model fails")
-    func restrictedWithoutOnDevice() {
+    @Test("restricted data with no on-device model stops with no offer")
+    func restrictedWithoutOnDevice() throws {
         let off = status("local", onDevice: true, .unavailable(.deviceNotEligible))
         let decision = ModelRoutingPolicy.decide(
-            configuration: RoutingConfiguration(), providers: [cloud, off], cloudAllowed: false)
+            configuration: RoutingConfiguration(mode: .fallbackChain), providers: [cloud, off], cloudAllowed: false)
+        let stop = try #require(stop(decision))
+        #expect(stop.reason == .unavailable(.deviceNotEligible))
+        #expect(stop.offer == nil)
+    }
+
+    @Test("a conversation that stays on-device is routed like on-device only, whatever the mode")
+    func staysOnDeviceRoutesOnDevice() throws {
+        var configuration = RoutingConfiguration(mode: .userDefault, defaultProviderID: "cloud")
+        configuration.staysOnDevice = true
         #expect(
-            decision == .fail(.dataCannotLeaveDevice([.init(providerName: "Local", reason: .deviceNotEligible)])))
+            ids(ModelRoutingPolicy.decide(configuration: configuration, providers: [cloud, local], cloudAllowed: true))
+                == ["local"])
+
+        let off = status("local", onDevice: true, .unavailable(.turnedOffByUser))
+        let stop = try #require(
+            stop(ModelRoutingPolicy.decide(configuration: configuration, providers: [cloud, off], cloudAllowed: true)))
+        #expect(stop.offer == nil, "It never offers the cloud")
+    }
+
+    @Test("a stop is saved and read back with its reason, offer and issues")
+    func stopRoundTrips() throws {
+        let reasons: [StopReason] =
+            UnavailableReason.allCases.map { .unavailable($0) } + [
+                .network, .rateLimited, .modelNotOffered, .dataMustStayOnDevice,
+            ]
+        for reason in reasons {
+            let stop = ProviderStop(
+                providerID: "cloud", providerName: "Cloud", reason: reason,
+                offer: ProviderOffer(id: "local", displayName: "Local", isOnDevice: true),
+                issues: [.init(providerName: "Other", reason: .signedOut)])
+            let stored = stop.stored(retired: true)
+            #expect(stored.retired)
+            #expect(stored.offeredProviderID == "local")
+            #expect(ProviderStop(stored: stored) == stop, "\(reason) survives being saved")
+        }
+        #expect(ProviderStop(stored: StoredStop(reason: "not json")) == nil)
     }
 
     @Test("the failure message names each provider and why")
@@ -142,13 +218,17 @@ struct ModelRoutingTurnTests {
             availability: availability, responses: responses)
     }
 
+    private let preferCloud = RoutingConfiguration(mode: .userDefault, defaultProviderID: "cloud")
+    private let switching = RoutingConfiguration(mode: .fallbackChain, defaultProviderID: "cloud")
+
     private func run(
-        _ providers: [MockProvider], config: RoutingConfiguration = RoutingConfiguration(),
-        tools: [any AssistantTool] = []
+        _ providers: [MockProvider], config: RoutingConfiguration? = nil, tools: [any AssistantTool] = [],
+        messages: [ChatMessage] = [.user("hello")]
     ) async throws -> [TurnEvent] {
+        let chosen = config ?? preferCloud
         let orchestrator = makeOrchestrator(
-            catalog: makeCatalog(tools), providers: providers, routing: { config })
-        return try await orchestrator.run(TurnRequest(messages: [.user("hello")])).collectAll()
+            catalog: makeCatalog(tools), providers: providers, routing: { chosen })
+        return try await orchestrator.run(TurnRequest(messages: messages)).collectAll()
     }
 
     // MARK: Choosing
@@ -158,7 +238,7 @@ struct ModelRoutingTurnTests {
         let cloud = cloud([.text("From the cloud.")])
         let local = local([.text("From the device.")])
 
-        let events = try await run([local, cloud], config: RoutingConfiguration(defaultProviderID: "cloud"))
+        let events = try await run([local, cloud], config: preferCloud)
 
         #expect(events.text == "From the cloud.")
         #expect(events.providerChanges == ["cloud"], "The user is told which provider answered")
@@ -170,193 +250,119 @@ struct ModelRoutingTurnTests {
         let cloud = cloud([.text("From the cloud.")])
         let local = local([.text("From the device.")])
 
-        let events = try await run([cloud, local])
+        let events = try await run([cloud, local], config: RoutingConfiguration())
 
         #expect(events.text == "From the device.")
         #expect(events.providerChanges == ["on-device"])
         #expect(cloud.requests.isEmpty)
     }
 
-    // MARK: Falling back
+    @Test(.spec("model-routing/new-users-start-with-the-preferred-model-only"))
+    func newUsersStartWithThePreferredModelOnly() async throws {
+        let preferences = try makeUserPreferences()
+        #expect(preferences.routingMode == .userDefault, "Nothing was picked")
+        #expect(RoutingMode.allCases.first == .userDefault, "Settings lists it first")
 
-    @Test(.spec("model-routing/cloud-fails-on-device-answers"))
-    func cloudFailsOnDeviceAnswers() async throws {
         let cloud = cloud([.failure(.network)])
-        let local = local([.text("Offline answer.")])
+        let local = local([.text("never")])
+        let configuration = RoutingConfiguration(mode: preferences.routingMode, defaultProviderID: "cloud")
 
-        let events = try await run([cloud, local], config: RoutingConfiguration(defaultProviderID: "cloud"))
+        let events = try await run([cloud, local], config: configuration)
 
-        #expect(events.text == "Offline answer.")
-        #expect(events.providerChanges.last == "on-device", "The answer indicates it came from the on-device model")
-        #expect(events.providerChanges == ["cloud", "on-device"])
-        #expect(events.outcome?.isCompleted == true)
+        let stop = try #require(events.outcome?.stop)
+        #expect(stop.reason == .network)
+        #expect(local.requests.isEmpty, "The turn stopped instead of switching")
     }
 
-    @Test("an unavailable default is skipped without being contacted")
-    func unavailableDefaultIsSkipped() async throws {
-        let cloud = cloud([.text("never")], .unavailable(.missingConfiguration))
-        let local = local([.text("On device.")])
+    // MARK: Stopping
 
-        let events = try await run([cloud, local], config: RoutingConfiguration(defaultProviderID: "cloud"))
+    @Test(.spec("model-routing/offline-cloud-default-stops-the-turn"))
+    func offlineCloudDefaultStopsTheTurn() async throws {
+        let cloud = cloud([.failure(.network)])
+        let local = local([.text("never")])
 
-        #expect(events.text == "On device.")
-        #expect(cloud.requests.isEmpty)
-        #expect(events.providerChanges == ["on-device"])
+        let events = try await run([cloud, local], config: preferCloud)
+
+        let stop = try #require(events.outcome?.stop)
+        #expect(stop.providerID == "cloud")
+        #expect(stop.reason == .network)
+        #expect(stop.offer?.id == "on-device", "Retry is the same provider, and the offer is on-device")
+        #expect(local.requests.isEmpty, "The on-device model is not asked")
     }
 
-    @Test("fallback never happens once the first provider has produced output")
-    func noFallbackAfterOutput() async throws {
+    @Test(.spec("model-routing/unavailable-on-device-model-offers-chatgpt"))
+    func unavailableOnDeviceModelOffersTheCloud() async throws {
+        let chatGPT = MockProvider(
+            id: "chatgpt", displayName: "ChatGPT", capabilities: .mock(isOnDevice: false), responses: [.text("never")])
+        let local = local([.text("never")], .unavailable(.turnedOffByUser))
+
+        let events = try await run([local, chatGPT], config: RoutingConfiguration())
+
+        let stop = try #require(events.outcome?.stop)
+        #expect(stop.reason == .unavailable(.turnedOffByUser))
+        #expect(stop.offer == ProviderOffer(id: "chatgpt", displayName: "ChatGPT", isOnDevice: false))
+        #expect(chatGPT.requests.isEmpty, "Nothing is sent to the cloud until the user chooses it")
+        #expect(local.requests.isEmpty)
+    }
+
+    @Test(
+        .spec("model-routing/failure-mid-answer-keeps-the-streamed-text"),
+        arguments: [RoutingMode.userDefault, .fallbackChain])
+    func failureMidAnswerKeepsTheStreamedText(mode: RoutingMode) async throws {
         let cloud = cloud([MockResponse(steps: [.text("Half an ans"), .fail(.network)])])
         let local = local([.text("never")])
 
-        await #expect(throws: ProviderError.network) {
-            try await run([cloud, local], config: RoutingConfiguration(defaultProviderID: "cloud"))
-        }
+        let events = try await run(
+            [cloud, local], config: RoutingConfiguration(mode: mode, defaultProviderID: "cloud"))
+
+        #expect(events.text == "Half an ans", "The streamed text stays")
+        let stop = try #require(events.outcome?.stop)
+        #expect(stop.reason == .network)
         #expect(local.requests.isEmpty, "An answer never mixes text from two providers")
+        let checkpoint = try #require(events.outcome?.stopCheckpoint)
+        #expect(checkpoint.messages.last?.content == "Half an ans", "The checkpoint keeps it")
     }
 
-    @Test("a turn is retried once, not on every provider")
-    func retriedOnce() async throws {
-        let first = cloud([.failure(.network)])
-        let second = MockProvider(
-            id: "second", capabilities: .mock(isOnDevice: false), responses: [.failure(.network)])
-        let third = MockProvider(id: "third", capabilities: .mock(isOnDevice: false), responses: [.text("never")])
-
-        await #expect(throws: ProviderError.network) {
-            try await run([first, second, third], config: RoutingConfiguration(defaultProviderID: "cloud"))
-        }
-        #expect(third.requests.isEmpty)
-    }
-
-    @Test("errors other than network and availability don't fall back")
-    func otherErrorsDoNotFallBack() async throws {
-        let cloud = cloud([.failure(.rateLimited)])
-        let local = local([.text("never")])
-        await #expect(throws: ProviderError.rateLimited) {
-            try await run([cloud, local], config: RoutingConfiguration(defaultProviderID: "cloud"))
-        }
-        #expect(local.requests.isEmpty)
-    }
-
-    @Test("userDefault mode doesn't fall back")
-    func userDefaultModeDoesNotFallBack() async throws {
-        let cloud = cloud([.failure(.network)])
-        let local = local([.text("never")])
-        await #expect(throws: ProviderError.network) {
-            try await run(
-                [cloud, local], config: RoutingConfiguration(mode: .userDefault, defaultProviderID: "cloud"))
-        }
-        #expect(local.requests.isEmpty)
-    }
-
-    @Test(.spec("model-routing/no-provider-can-serve"))
-    func noProviderCanServe() async throws {
-        let cloud = cloud([], .unavailable(.missingConfiguration))
-        let local = local([], .unavailable(.turnedOffByUser))
-
-        let failure = try await captureFailure { try await run([cloud, local]) }
-
-        guard case .noProviderAvailable(let issues) = failure else {
-            Issue.record("Expected noProviderAvailable, got \(String(describing: failure))")
-            return
-        }
-        #expect(issues.map(\.providerName).sorted() == ["Cloud", "On-device"])
-        #expect(failure?.userMessage.contains(UnavailableReason.turnedOffByUser.userMessage) == true)
-        #expect(cloud.requests.isEmpty && local.requests.isEmpty)
-    }
-
-    @Test(.spec("model-routing/on-device-only-with-model-unavailable"))
-    func onDeviceOnlyWithModelUnavailable() async throws {
-        let cloud = cloud([.text("never")])
-        let local = local([], .unavailable(.modelNotReady))
-
-        let failure = try await captureFailure {
-            try await run([cloud, local], config: RoutingConfiguration(mode: .onDeviceOnly))
-        }
-
-        #expect(failure == .onDeviceOnlyUnavailable([.init(providerName: "On-device", reason: .modelNotReady)]))
-        #expect(cloud.requests.isEmpty, "No cloud provider is contacted")
-        #expect(failure?.userMessage.contains(UnavailableReason.modelNotReady.userMessage) == true)
-    }
-
-    // MARK: Restricted data
-
-    private func restrictedTool() -> FakeTool {
-        FakeTool(name: "secret") { [secret] _, _ in ToolOutput(forModel: .string(secret), cloudAllowed: false) }
-    }
-
-    @Test(.spec("model-routing/restricted-tool-result-arrives-mid-turn"))
-    func restrictedToolResultArrivesMidTurn() async throws {
-        let cloud = cloud([.toolCall(name: "secret", arguments: .object([:])), .text("never from the cloud")])
-        let local = local([.text("Answer from the device.")])
-
-        let events = try await run(
-            [cloud, local], config: RoutingConfiguration(defaultProviderID: "cloud"), tools: [restrictedTool()])
-
-        #expect(cloud.requests.count == 1, "The cloud provider is not asked again")
-        let leaked = cloud.requests.flatMap(\.messages).contains { $0.content.contains(secret) }
-        #expect(!leaked, "The result is never sent to the cloud provider")
-        #expect(local.requests.count == 1)
-        #expect(local.requests.first?.messages.contains { $0.content.contains(secret) } == true)
-        #expect(events.text == "Answer from the device.", "The turn continues on-device")
-        #expect(events.providerChanges == ["cloud", "on-device"])
-        #expect(events.outcome?.isCompleted == true)
-    }
-
-    @Test(.spec("model-routing/restricted-data-with-no-on-device-model"))
-    func restrictedDataWithNoOnDeviceModel() async throws {
-        let cloud = cloud([.toolCall(name: "secret", arguments: .object([:])), .text("never")])
-        let local = local([.text("never")], .unavailable(.deviceNotEligible))
-
-        let failure = try await captureFailure {
-            try await run(
-                [cloud, local], config: RoutingConfiguration(defaultProviderID: "cloud"), tools: [restrictedTool()])
-        }
-
-        guard case .dataCannotLeaveDevice = failure else {
-            Issue.record("Expected dataCannotLeaveDevice, got \(String(describing: failure))")
-            return
-        }
-        let leaked = cloud.requests.flatMap(\.messages).contains { $0.content.contains(secret) }
-        #expect(!leaked, "The data was not sent to the cloud")
-        #expect(failure?.userMessage.contains("can't leave your device") == true)
-    }
-
-    @Test("a turn that stays unrestricted stays with the provider it started on")
-    func unrestrictedTurnStaysPut() async throws {
-        let plain = FakeTool(name: "plain") { _, _ in ToolOutput(forModel: .string("fine")) }
-        let cloud = cloud([.toolCall(name: "plain", arguments: .object([:])), .text("Still the cloud.")])
+    @Test("a plan limit stops the turn and offers the on-device provider")
+    func planLimitReachedStopsTheTurn() async throws {
+        let cloud = cloud([.failure(.unavailable(.usageLimitReached))])
         let local = local([.text("never")])
 
-        let events = try await run(
-            [cloud, local], config: RoutingConfiguration(defaultProviderID: "cloud"), tools: [plain])
+        let events = try await run([cloud, local], config: preferCloud)
 
-        #expect(events.text == "Still the cloud.")
-        #expect(events.providerChanges == ["cloud"])
-        #expect(local.requests.isEmpty)
+        let stop = try #require(events.outcome?.stop)
+        #expect(stop.reason == .unavailable(.usageLimitReached))
+        #expect(stop.offer?.id == "on-device")
+        #expect(local.requests.isEmpty, "The on-device model is not asked")
     }
 
-    @Test("every provider that served part of the turn is told it is over")
-    func everyUsedProviderIsFinished() async throws {
-        let cloud = cloud([.toolCall(name: "secret", arguments: .object([:]))])
-        let local = local([.text("done")])
-        let orchestrator = makeOrchestrator(
-            catalog: makeCatalog([restrictedTool()]), providers: [cloud, local],
-            routing: { RoutingConfiguration(defaultProviderID: "cloud") })
-        let turn = TurnRequest(messages: [.user("hello")])
+    @Test("a rejected model stops with modelNotOffered, with the usual offer")
+    func rejectedModelStops() async throws {
+        let cloud = cloud([.failure(.unavailable(.modelNotOffered))])
+        let local = local([.text("never")])
 
-        _ = try await orchestrator.run(turn).collectAll()
+        let events = try await run([cloud, local], config: preferCloud)
 
-        #expect(cloud.finishedTurns == [turn.turnID])
-        #expect(local.finishedTurns == [turn.turnID])
+        #expect(events.outcome?.stop?.reason == .modelNotOffered)
+        #expect(events.outcome?.stop?.offer?.id == "on-device")
     }
 
-    private func captureFailure(_ body: () async throws -> some Any) async throws -> RoutingFailure? {
-        do {
-            _ = try await body()
-            return nil
-        } catch let failure as RoutingFailure {
-            return failure
+    @Test("a rate limit stops the turn in every mode")
+    func rateLimitStopsInEveryMode() async throws {
+        for configuration in [preferCloud, switching] {
+            let cloud = cloud([.failure(.rateLimited)])
+            let local = local([.text("never")])
+
+            let events = try await run([cloud, local], config: configuration)
+
+            #expect(events.outcome?.stop?.reason == .rateLimited)
+            #expect(local.requests.isEmpty)
         }
+    }
+
+    @Test("errors that aren't about reaching the provider still fail the turn")
+    func otherErrorsFailTheTurn() async throws {
+        let cloud = cloud([.failure(.unknown)])
+        await #expect(throws: ProviderError.unknown) { try await run([cloud, local()], config: preferCloud) }
     }
 }

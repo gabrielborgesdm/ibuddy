@@ -12,6 +12,10 @@ public protocol LLMProvider: Sendable {
     var displayName: String { get }
     /// What the provider can do.
     var capabilities: ProviderCapabilities { get }
+    /// What the provider can do with the model `id`, for a provider that serves several.
+    ///
+    /// `nil` means the provider's own default model. The default implementation returns ``capabilities``.
+    func capabilities(forModel id: String?) -> ProviderCapabilities
     /// Counts tokens the way this provider's model does, as closely as it can be estimated.
     ///
     /// The default is a conservative estimate that errs on the side of too many tokens.
@@ -31,6 +35,9 @@ public protocol LLMProvider: Sendable {
 }
 
 extension LLMProvider {
+    /// The provider's ``capabilities``, whatever the model.
+    public func capabilities(forModel _: String?) -> ProviderCapabilities { capabilities }
+
     /// A conservative estimate: about one token per three bytes.
     public var tokenEstimator: any TokenEstimator { ConservativeTokenEstimator() }
 
@@ -53,6 +60,13 @@ public struct ProviderID: Sendable, Hashable, Codable, ExpressibleByStringLitera
     public var description: String { rawValue }
 }
 
+extension ProviderID {
+    /// The ChatGPT plan provider.
+    public static let chatGPT: ProviderID = "openai.chatgpt"
+    /// Apple's on-device model.
+    public static let appleOnDevice: ProviderID = "apple.foundation-model"
+}
+
 /// What a provider can do.
 ///
 /// The agent never asks for a feature the provider doesn't declare.
@@ -71,6 +85,10 @@ public struct ProviderCapabilities: Sendable, Hashable {
     public var knowledgeCutoff: Date?
     /// The most tools to offer in one request.
     public var maxTools: Int
+    /// How many tokens one prepared image takes in the context window, as an estimate.
+    ///
+    /// Only meaningful when ``supportsVision`` is `true`.
+    public var tokensPerImage: Int
 
     /// Creates a capability description.
     public init(
@@ -80,8 +98,10 @@ public struct ProviderCapabilities: Sendable, Hashable {
         isOnDevice: Bool,
         contextWindowTokens: Int,
         knowledgeCutoff: Date? = nil,
-        maxTools: Int
+        maxTools: Int,
+        tokensPerImage: Int = 1_000
     ) {
+        self.tokensPerImage = tokensPerImage
         self.supportsStreaming = supportsStreaming
         self.supportsToolCalling = supportsToolCalling
         self.supportsVision = supportsVision
@@ -93,7 +113,7 @@ public struct ProviderCapabilities: Sendable, Hashable {
 }
 
 /// Why a provider can't serve requests.
-public enum UnavailableReason: Sendable, Hashable, Codable {
+public enum UnavailableReason: Sendable, Hashable, Codable, CaseIterable {
     /// The device can't run the model.
     case deviceNotEligible
     /// The user turned the feature off.
@@ -102,6 +122,16 @@ public enum UnavailableReason: Sendable, Hashable, Codable {
     case modelNotReady
     /// The provider needs setup, such as an API key.
     case missingConfiguration
+    /// The user isn't signed in to the provider's account, or the account's session ended.
+    case signedOut
+    /// The account's plan doesn't include the service.
+    case planNotEligible
+    /// The plan's usage limit is reached.
+    case usageLimitReached
+    /// The provider's service is down or can't be reached on its side.
+    case serviceUnavailable
+    /// The chosen model isn't offered to this account anymore.
+    case modelNotOffered
 
     /// The Core String Catalog key of the user-facing explanation.
     public var userMessageKey: String {
@@ -110,11 +140,31 @@ public enum UnavailableReason: Sendable, Hashable, Codable {
         case .turnedOffByUser: "provider.unavailable.turnedOff"
         case .modelNotReady: "provider.unavailable.modelNotReady"
         case .missingConfiguration: "provider.unavailable.missingConfiguration"
+        case .signedOut: "provider.unavailable.signedOut"
+        case .planNotEligible: "provider.unavailable.planNotEligible"
+        case .usageLimitReached: "provider.unavailable.usageLimitReached"
+        case .serviceUnavailable: "provider.unavailable.serviceUnavailable"
+        case .modelNotOffered: "provider.unavailable.modelNotOffered"
         }
     }
 
     /// The explanation, localized.
     public var userMessage: String { localized(String.LocalizationValue(userMessageKey)) }
+
+    /// A few words for a row or a subtitle, such as "Signed out", localized.
+    public var shortMessage: String {
+        switch self {
+        case .deviceNotEligible: localized("provider.unavailable.short.deviceNotEligible")
+        case .turnedOffByUser: localized("provider.unavailable.short.turnedOff")
+        case .modelNotReady: localized("provider.unavailable.short.modelNotReady")
+        case .missingConfiguration: localized("provider.unavailable.short.missingConfiguration")
+        case .signedOut: localized("provider.unavailable.short.signedOut")
+        case .planNotEligible: localized("provider.unavailable.short.planNotEligible")
+        case .usageLimitReached: localized("provider.unavailable.short.usageLimitReached")
+        case .serviceUnavailable: localized("provider.unavailable.short.serviceUnavailable")
+        case .modelNotOffered: localized("provider.unavailable.short.modelNotOffered")
+        }
+    }
 }
 
 /// Whether a provider can serve requests right now.

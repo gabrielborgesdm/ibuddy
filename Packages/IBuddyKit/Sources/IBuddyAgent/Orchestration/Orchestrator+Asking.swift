@@ -1,6 +1,7 @@
-internal import Foundation
-internal import IBuddyCore
+public import Foundation
+public import IBuddyCore
 internal import IBuddyPluginSDK
+internal import IBuddyServices
 internal import Synchronization
 
 /// Choosing a provider for each request, fitting the request to it, and reading its answer.
@@ -21,18 +22,19 @@ extension Orchestrator {
         let tainted: Bool
     }
 
+    /// A turn that ends because its provider can't serve it, with the text it had streamed.
+    struct TurnStopped: Error {
+        let stop: ProviderStop
+        let partialText: String
+    }
+
     /// Picks a provider and asks it.
     ///
-    /// If the provider can't be reached before it has produced anything, the
-    /// turn is retried once on the next one.
+    /// In the switching mode, if the provider can't be reached before it has produced anything, the turn is
+    /// retried once on the next one. In every other case a provider that can't serve ends the turn with a
+    /// ``TurnStopped``, and no other provider is asked.
     func ask(_ prompt: Prompt, turn: Turn) async throws -> Response {
-        var ids: [ProviderID]
-        switch ModelRoutingPolicy.decide(
-            configuration: turn.route.configuration, providers: await statuses(), cloudAllowed: turn.cloudAllowed)
-        {
-        case .serve(let chosen): ids = chosen
-        case .fail(let failure): throw failure
-        }
+        var ids = try await providersToTry(for: prompt, turn: turn)
         // Once a provider has started answering, the rest of the turn stays with it if it still may.
         if let serving = turn.route.serving, let position = ids.firstIndex(of: serving) {
             ids.insert(ids.remove(at: position), at: 0)
@@ -47,17 +49,103 @@ extension Orchestrator {
             let progress = Progress()
             do {
                 return try await ask(provider, prompt, turn: turn, progress: progress)
-            } catch let error as ProviderError
-                where Self.allowsFallback(error) && !progress.started
-                && index < attempts.count - 1
-            {
-                continue
+            } catch let error as ProviderError {
+                guard let reason = Self.stopReason(for: error) else { throw error }
+                if Self.allowsFallback(error) && !progress.started && index < attempts.count - 1 { continue }
+                throw TurnStopped(
+                    stop: await stop(for: provider, reason: reason, turn: turn, prompt: prompt),
+                    partialText: progress.text)
             }
         }
         throw ProviderError.unknown
     }
 
-    /// Errors that mean "this provider can't be reached", as opposed to "this request is wrong".
+    /// The providers allowed to serve the request, in the order to try them.
+    private func providersToTry(for prompt: Prompt, turn: Turn) async throws -> [ProviderID] {
+        let known = await statuses(models: prompt.request.modelIDs)
+        let configuration = turn.route.configuration
+        let images = Self.imageCount(in: prompt.messages)
+        if let forced = prompt.request.provider {
+            guard let status = known.first(where: { $0.id == forced }) else { throw ProviderError.unknown }
+            if (!turn.cloudAllowed || configuration.staysOnDevice) && !status.isOnDevice {
+                throw TurnStopped(
+                    stop: stop(for: status, .dataMustStayOnDevice, known, turn, images: images),
+                    partialText: "")
+            }
+            if case .unavailable(let why) = status.availability {
+                throw TurnStopped(
+                    stop: stop(for: status, .unavailable(why), known, turn, images: images),
+                    partialText: "")
+            }
+            if let reason = status.imageFit(images).reason(among: known) {
+                throw TurnStopped(
+                    stop: stop(for: status, reason, known, turn, images: images), partialText: "")
+            }
+            return [forced]
+        }
+        switch ModelRoutingPolicy.decide(
+            configuration: configuration, providers: known, cloudAllowed: turn.cloudAllowed, imageCount: images)
+        {
+        case .serve(let chosen):
+            announceStayingOnDevice(serving: chosen.first, known: known, turn: turn)
+            return chosen
+        case .stop(let stop): throw TurnStopped(stop: stop, partialText: "")
+        }
+    }
+
+    /// In the switching mode, restricted content moves the turn on-device without asking.
+    ///
+    /// Say so once, so the
+    /// conversation stays there.
+    private func announceStayingOnDevice(serving: ProviderID?, known: [ProviderStatus], turn: Turn) {
+        let configuration = turn.route.configuration
+        guard !turn.cloudAllowed, configuration.mode == .fallbackChain, !configuration.staysOnDevice,
+            let serving, known.first(where: { $0.id == serving })?.isOnDevice == true,
+            case .serve(let unrestricted) = ModelRoutingPolicy.decide(
+                configuration: configuration, providers: known, cloudAllowed: true),
+            let first = unrestricted.first, known.first(where: { $0.id == first })?.isOnDevice == false,
+            turn.route.markAnnouncedStayingOnDevice()
+        else { return }
+        turn.sink(.conversationStaysOnDevice)
+    }
+
+    private func stop(
+        for provider: any LLMProvider, reason: StopReason, turn: Turn, prompt: Prompt
+    ) async -> ProviderStop {
+        let known = await statuses(models: prompt.request.modelIDs)
+        let status =
+            known.first { $0.id == provider.id }
+            ?? ProviderStatus(
+                id: provider.id, displayName: provider.displayName, isOnDevice: provider.capabilities.isOnDevice,
+                availability: .available)
+        return stop(for: status, reason, known, turn, images: Self.imageCount(in: prompt.messages))
+    }
+
+    private func stop(
+        for status: ProviderStatus, _ reason: StopReason, _ known: [ProviderStatus], _ turn: Turn, images: Int
+    ) -> ProviderStop {
+        ModelRoutingPolicy.stop(
+            for: status, reason: reason, configuration: turn.route.configuration, providers: known,
+            cloudAllowed: turn.cloudAllowed, imageCount: images)
+    }
+
+    /// How many images the current user message has.
+    static func imageCount(in messages: [ChatMessage]) -> Int {
+        messages.last { $0.role == .user }?.attachments.filter { $0.kind == .image }.count ?? 0
+    }
+
+    /// Why a provider's failure ends the turn, or `nil` when it fails the turn instead.
+    static func stopReason(for error: ProviderError) -> StopReason? {
+        switch error {
+        case .network: .network
+        case .rateLimited: .rateLimited
+        case .unavailable(.modelNotOffered): .modelNotOffered
+        case .unavailable(let reason): .unavailable(reason)
+        case .contextTooLong, .cancelled, .unknown: nil
+        }
+    }
+
+    /// Failures that mean "this provider can't be reached", so the switching mode may try the next one.
     static func allowsFallback(_ error: ProviderError) -> Bool {
         switch error {
         case .network, .unavailable: true
@@ -65,13 +153,41 @@ extension Orchestrator {
         }
     }
 
-    func statuses() async -> [ProviderStatus] {
+    /// Every provider's status, for the model each request names.
+    ///
+    /// - Parameter models: The model to ask a provider for, by provider. A provider that isn't listed is
+    ///   described by its own default model.
+    /// - Returns: Each provider's status.
+    func statuses(models: [ProviderID: String] = [:]) async -> [ProviderStatus] {
+        // The tools are only needed to size the images a vision model takes, so they are read on first use.
+        var tools: [ToolDefinition]?
         var result: [ProviderStatus] = []
         for provider in providers {
+            let capabilities = provider.capabilities(forModel: models[provider.id])
+            var maxImages: Int?
+            if capabilities.supportsVision {
+                if tools == nil {
+                    tools = await catalog.tools().map {
+                        ToolDefinition(
+                            name: $0.modelName, description: $0.tool.description, parameters: $0.tool.parameters)
+                    }
+                }
+                // A message with images is untrusted, so its turn's system message always carries the notice.
+                let system =
+                    await context.systemMessage(
+                        for: ToolContext(), destination: capabilities.isOnDevice ? .onDevice : .cloud)
+                    + "\n\n" + UntrustedContentWrapper.systemNotice
+                let fixed = ImageCapacity.worstCaseFixedTokens(
+                    system: system, tools: capabilities.supportsToolCalling ? (tools ?? []) : [],
+                    maxTools: capabilities.maxTools, estimator: provider.tokenEstimator)
+                maxImages = ImageCapacity.maxImages(
+                    window: capabilities.contextWindowTokens, fixed: fixed, tokensPerImage: capabilities.tokensPerImage)
+            }
             result.append(
                 ProviderStatus(
-                    id: provider.id, displayName: provider.displayName, isOnDevice: provider.capabilities.isOnDevice,
-                    availability: await provider.availability()))
+                    id: provider.id, displayName: provider.displayName, isOnDevice: capabilities.isOnDevice,
+                    availability: await provider.availability(), supportsVision: capabilities.supportsVision,
+                    maxImagesPerMessage: maxImages, contextWindow: capabilities.contextWindowTokens))
         }
         return result
     }
@@ -92,14 +208,24 @@ extension Orchestrator {
         let definitions = offered.map {
             ToolDefinition(name: $0.modelName, description: $0.tool.description, parameters: $0.tool.parameters)
         }
-        let budget = ContextBudget(estimator: provider.tokenEstimator)
+        let capabilities = provider.capabilities(forModel: request.modelIDs[provider.id])
+        try await checkImagesFit(provider, system: system, tools: definitions, prompt: prompt, turn: turn)
+        let budget = ContextBudget(
+            estimator: provider.tokenEstimator, tokensPerImage: capabilities.tokensPerImage,
+            readsImages: capabilities.supportsVision)
         var margin = ContextBudget.defaultMargin
         while true {
             let fitted = try budget.fit(
-                system: system, messages: messages, tools: definitions,
-                window: provider.capabilities.contextWindowTokens, margin: margin)
+                system: system, messages: messages, tools: definitions, window: capabilities.contextWindowTokens,
+                margin: margin)
             do {
-                let chat = ChatRequest(turnID: request.turnID, messages: fitted.messages, tools: definitions)
+                // The files are read here, once per turn, for the messages the budget kept.
+                let resolved = await turn.route.attachments.resolve(
+                    fitted.messages, readsImages: capabilities.supportsVision, allowances: fitted.documentAllowances)
+                announceTruncation(resolved.truncated, provider: provider, turn: turn)
+                let chat = ChatRequest(
+                    turnID: request.turnID, messages: resolved.messages, tools: definitions,
+                    modelID: request.modelIDs[provider.id])
                 let read = try await read(
                     provider.stream(chat), sink: turn.sink, control: turn.control, progress: progress)
                 return Response(text: read.text, calls: read.calls, offered: offered)
@@ -107,6 +233,51 @@ extension Orchestrator {
                 margin = ContextBudget.retryMargin
             }
         }
+    }
+
+    /// Stops the turn when the current message has more images than the model can take.
+    ///
+    /// The composer warns about the same number before sending. This is the check with what the request really
+    /// holds: the typed text and the tools that were chosen.
+    private func checkImagesFit(
+        _ provider: any LLMProvider, system: String, tools: [ToolDefinition], prompt: Prompt, turn: Turn
+    ) async throws {
+        let capabilities = provider.capabilities(forModel: prompt.request.modelIDs[provider.id])
+        let images = Self.imageCount(in: prompt.messages)
+        guard images > 0, capabilities.supportsVision else { return }
+        let estimator = provider.tokenEstimator
+        let fixed =
+            ImageCapacity.worstCaseFixedTokens(
+                system: system, tools: tools, maxTools: tools.count, estimator: estimator)
+        let typed = prompt.messages.last { $0.role == .user }.map { estimator.estimateTokens(in: $0.content) } ?? 0
+        let limit = ImageCapacity.maxImages(
+            window: capabilities.contextWindowTokens, fixed: fixed, typedText: typed,
+            tokensPerImage: capabilities.tokensPerImage)
+        guard images > limit else { return }
+        throw TurnStopped(
+            stop: await stop(for: provider, reason: .tooManyImages(limit: limit), turn: turn, prompt: prompt),
+            partialText: "")
+    }
+
+    /// Tells the caller, once per turn, which documents were cut, and names a model with a larger window.
+    private func announceTruncation(
+        _ files: [TruncationNotice.File], provider: any LLMProvider, turn: Turn
+    ) {
+        guard !files.isEmpty, turn.route.markAnnouncedTruncation() else { return }
+        turn.sink(
+            .attachmentsTruncated(TruncationNotice(files: files, largerModelName: largerModel(than: provider, turn))))
+    }
+
+    /// The first available, allowed model with a larger window than the provider's, if there is one.
+    private func largerModel(than provider: any LLMProvider, _ turn: Turn) -> String? {
+        let window = provider.capabilities.contextWindowTokens
+        guard !turn.route.configuration.staysOnDevice, turn.route.configuration.effectiveMode != .onDeviceOnly else {
+            return nil
+        }
+        return providers.first { other in
+            other.id != provider.id && other.capabilities.contextWindowTokens > window
+                && (turn.cloudAllowed || other.capabilities.isOnDevice)
+        }?.displayName
     }
 
     /// What the model said, and which tools it had been offered.
@@ -141,6 +312,7 @@ extension Orchestrator {
                 switch event {
                 case .text(let fragment):
                     progress.markStarted()
+                    progress.append(fragment)
                     collected.withLock { $0.text += fragment }
                     sink(.text(fragment))
                 case .toolCall(let call):
@@ -165,5 +337,13 @@ extension Orchestrator {
     /// Whether each provider can serve requests right now, for Settings.
     public func providerStatuses() async -> [ProviderStatus] {
         await statuses()
+    }
+
+    /// Every provider's status for the models `models` names, for the composer and the title menu.
+    ///
+    /// - Parameter models: The model to ask a provider for, by provider.
+    /// - Returns: Each provider's status.
+    public func providerStatuses(models: [ProviderID: String]) async -> [ProviderStatus] {
+        await statuses(models: models)
     }
 }

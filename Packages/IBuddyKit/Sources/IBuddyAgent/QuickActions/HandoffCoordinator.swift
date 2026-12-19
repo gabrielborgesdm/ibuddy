@@ -132,7 +132,7 @@ extension TurnOutcome {
     fileprivate var isCompleted: Bool {
         switch self {
         case .completed, .stepLimitReached: true
-        case .cancelled, .needsHandoff: false
+        case .cancelled, .needsHandoff, .providerStopped: false
         }
     }
 }

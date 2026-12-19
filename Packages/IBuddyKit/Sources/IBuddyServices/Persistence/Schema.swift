@@ -1,12 +1,13 @@
 internal import Foundation
 public import SwiftData
 
-/// Version 1 of the SwiftData schema.
+/// Version 2 of the SwiftData schema.
 ///
-/// The schema is final from day one for what later milestones need: projects, the policy and trust of every
-/// message, tool calls and result cards. Changing it later means adding a schema version and a migration stage.
-enum IBuddySchemaV1: VersionedSchema {
-    static var versionIdentifier: Schema.Version { Schema.Version(1, 0, 0) }
+/// It adds what a stopped turn needs: a message can carry the reason its provider stopped, the provider that
+/// was offered instead and whether the offer is still live, and a conversation can be marked as staying on
+/// the device. Both are new properties with defaults, so the move from version 1 is a lightweight migration.
+enum IBuddySchemaV2: VersionedSchema {
+    static var versionIdentifier: Schema.Version { Schema.Version(2, 0, 0) }
 
     static var models: [any PersistentModel.Type] {
         [ProjectRecord.self, ConversationRecord.self, MessageRecord.self, AttachmentRecord.self]
@@ -34,6 +35,8 @@ enum IBuddySchemaV1: VersionedSchema {
         var title: String?
         var createdAt: Date
         var updatedAt: Date
+        /// Set once restricted content was answered on the device, so the conversation never goes to the cloud again.
+        var staysOnDevice: Bool = false
         @Relationship(deleteRule: .cascade, inverse: \MessageRecord.conversation)
         var messages: [MessageRecord] = []
 
@@ -64,6 +67,12 @@ enum IBuddySchemaV1: VersionedSchema {
         var cloudAllowed: Bool
         var restrictedBy: String?
         var containsUntrusted: Bool
+        /// Why the provider stopped the turn, as the agent wrote it. `nil` for a message that wasn't stopped.
+        var stopReason: String?
+        /// The provider the stop offered instead.
+        var stopOfferedProviderID: String?
+        /// Whether the stop's actions were retired by a later message or by answering it.
+        var stopRetired: Bool = false
         @Relationship(deleteRule: .cascade, inverse: \AttachmentRecord.message)
         var attachments: [AttachmentRecord] = []
 
@@ -110,13 +119,20 @@ enum IBuddySchemaV1: VersionedSchema {
     }
 }
 
-typealias ProjectRecord = IBuddySchemaV1.ProjectRecord
-typealias ConversationRecord = IBuddySchemaV1.ConversationRecord
-typealias MessageRecord = IBuddySchemaV1.MessageRecord
-typealias AttachmentRecord = IBuddySchemaV1.AttachmentRecord
+typealias ProjectRecord = IBuddySchemaV3.ProjectRecord
+typealias ConversationRecord = IBuddySchemaV3.ConversationRecord
+typealias MessageRecord = IBuddySchemaV3.MessageRecord
+typealias AttachmentRecord = IBuddySchemaV3.AttachmentRecord
 
-/// Later schema versions are added here, each with a migration stage.
+/// The schema versions, oldest first, and how to move between them.
 enum IBuddyMigrationPlan: SchemaMigrationPlan {
-    static var schemas: [any VersionedSchema.Type] { [IBuddySchemaV1.self] }
-    static var stages: [MigrationStage] { [] }
+    static var schemas: [any VersionedSchema.Type] {
+        [IBuddySchemaV1.self, IBuddySchemaV2.self, IBuddySchemaV3.self]
+    }
+    static var stages: [MigrationStage] {
+        [
+            .lightweight(fromVersion: IBuddySchemaV1.self, toVersion: IBuddySchemaV2.self),
+            .lightweight(fromVersion: IBuddySchemaV2.self, toVersion: IBuddySchemaV3.self),
+        ]
+    }
 }

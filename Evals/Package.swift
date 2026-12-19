@@ -37,6 +37,7 @@ let package = Package(
                 "IBuddyEvalsCore",
                 .product(name: "IBuddyCore", package: "IBuddyKit"),
                 .product(name: "IBuddyProviders", package: "IBuddyKit"),
+                .product(name: "IBuddyServices", package: "IBuddyKit"),
             ],
             swiftSettings: swiftSettings
         ),

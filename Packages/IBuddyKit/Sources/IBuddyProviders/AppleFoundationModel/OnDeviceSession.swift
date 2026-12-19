@@ -14,6 +14,17 @@ public protocol OnDeviceSession: Sendable {
     ///
     /// Each element is the answer so far (cumulative), not a fragment.
     func respond(to prompt: String) -> AsyncThrowingStream<String, any Error>
+
+    /// Streams the model's answer to `prompt` and the `images` that came with it.
+    ///
+    /// The default ignores the images. A session for a model that can read images overrides it.
+    func respond(to prompt: String, images: [ImageInput]) -> AsyncThrowingStream<String, any Error>
+}
+
+extension OnDeviceSession {
+    public func respond(to prompt: String, images _: [ImageInput]) -> AsyncThrowingStream<String, any Error> {
+        respond(to: prompt)
+    }
 }
 
 /// What a new session is told before it answers: the instructions, and the conversation so far with who said
@@ -26,6 +37,8 @@ public struct OnDeviceTranscript: Sendable, Equatable {
     public enum Entry: Sendable, Equatable {
         /// Something the user said.
         case prompt(String)
+        /// Something the user said with images.
+        case imagePrompt(String, [ImageInput])
         /// Something the model said.
         case response(String)
         /// Tools the model asked for.
@@ -54,10 +67,18 @@ public struct OnDeviceTranscript: Sendable, Equatable {
 ///
 /// The real one wraps Foundation Models; tests use a scripted one.
 public protocol OnDeviceSessionFactory: Sendable {
+    /// Whether the system model can read images, as it reports now.
+    var supportsVision: Bool { get }
+
     /// Creates a session that starts from `transcript` and may call `tools` through `toolHandler`.
     func makeSession(
         transcript: OnDeviceTranscript, tools: [ToolDefinition], toolHandler: @escaping OnDeviceToolHandler
     ) -> any OnDeviceSession
+}
+
+extension OnDeviceSessionFactory {
+    /// A factory declares no vision unless it says so.
+    public var supportsVision: Bool { false }
 }
 
 /// Whether the system model can be used, as the system reports it.

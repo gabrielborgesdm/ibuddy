@@ -14,16 +14,6 @@ public protocol FileAccess: Sendable {
     func resolve(_ bookmark: Data) async throws -> URL
 }
 
-/// Keeps copies of files the user attached.
-///
-/// Arrives with attachments (M4).
-public protocol AttachmentStore: Sendable {
-    /// Copies `data` into the app group and describes it.
-    func store(_ data: Data, filename: String, typeIdentifier: String) async throws -> InputAttachment
-    /// Deletes a stored attachment.
-    func remove(_ id: UUID) async throws
-}
-
 /// An account the user connected, such as a mail or music account.
 public struct Account: Sendable, Hashable, Identifiable {
     public let id: String

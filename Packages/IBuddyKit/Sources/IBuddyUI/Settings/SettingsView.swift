@@ -6,6 +6,7 @@ public import SwiftUI
 /// Settings: providers, plugins, preferences and memory.
 public struct SettingsView: View {
     private let providers: ProvidersSettingsModel
+    private let chatGPT: ChatGPTSettingsModel?
     private let plugins: PluginsSettingsModel
     private let memory: MemorySettingsModel
     private let openSystemSettings: () -> Void
@@ -14,14 +15,16 @@ public struct SettingsView: View {
     ///
     /// - Parameters:
     ///   - providers: Which models are available and how they are chosen.
+    ///   - chatGPT: Signing in to ChatGPT, or `nil` for an app without it.
     ///   - plugins: The plugins and their permissions.
     ///   - memory: What the user told IBuddy about themselves.
     ///   - openSystemSettings: Opens the system's Settings app, for permissions the user denied.
     public init(
-        providers: ProvidersSettingsModel, plugins: PluginsSettingsModel, memory: MemorySettingsModel,
-        openSystemSettings: @escaping () -> Void
+        providers: ProvidersSettingsModel, chatGPT: ChatGPTSettingsModel? = nil, plugins: PluginsSettingsModel,
+        memory: MemorySettingsModel, openSystemSettings: @escaping () -> Void
     ) {
         self.providers = providers
+        self.chatGPT = chatGPT
         self.plugins = plugins
         self.memory = memory
         self.openSystemSettings = openSystemSettings
@@ -30,7 +33,7 @@ public struct SettingsView: View {
     public var body: some View {
         List {
             NavigationLink {
-                ProvidersSettingsView(model: providers)
+                ProvidersSettingsView(model: providers, chatGPT: chatGPT)
             } label: {
                 Label(String(localized: "settings.providers", bundle: .module), systemImage: "cpu")
             }
@@ -57,14 +60,17 @@ public struct SettingsView: View {
 /// Settings → Providers: which models are available, and how one is chosen.
 public struct ProvidersSettingsView: View {
     @Bindable private var model: ProvidersSettingsModel
+    private let chatGPT: ChatGPTSettingsModel?
 
     /// Creates the view.
-    public init(model: ProvidersSettingsModel) {
+    public init(model: ProvidersSettingsModel, chatGPT: ChatGPTSettingsModel? = nil) {
         self.model = model
+        self.chatGPT = chatGPT
     }
 
     public var body: some View {
         Form {
+            if let chatGPT { ChatGPTSettingsSection(model: chatGPT) }
             Section {
                 ForEach(model.rows) { row in
                     IBListRow(
@@ -93,7 +99,19 @@ public struct ProvidersSettingsView: View {
             }
         }
         .navigationTitle(Text("settings.providers", bundle: .module))
-        .task { await model.refresh() }
+        .task {
+            await chatGPT?.load()
+            await model.refresh()
+        }
+        .task { await chatGPT?.observe() }
+        .onChange(of: chatGPT?.session) { Task { await model.refresh() } }
+        .sheet(isPresented: Binding(get: { chatGPT?.showsWelcome ?? false }, set: { chatGPT?.showsWelcome = $0 })) {
+            if let chatGPT {
+                ChatGPTWelcomeSheet(
+                    onManageUsage: { Task { await chatGPT.manageUsage() } },
+                    onContinue: { Task { await chatGPT.continueFromWelcome() } })
+            }
+        }
     }
 
     static func name(of mode: RoutingMode) -> String {
@@ -119,8 +137,8 @@ public struct PreferencesSettingsView: View {
             Picker(String(localized: "settings.defaultProvider", bundle: .module), selection: $model.defaultProviderID)
             {
                 Text("settings.defaultProvider.automatic", bundle: .module).tag(ProviderID?.none)
-                ForEach(model.rows) { row in
-                    Text(row.name).tag(ProviderID?.some(row.id))
+                ForEach(model.defaultChoices) { choice in
+                    Text(choice.note.map { "\(choice.name) (\($0))" } ?? choice.name).tag(ProviderID?.some(choice.id))
                 }
             }
             .pickerStyle(.inline)

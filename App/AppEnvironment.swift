@@ -6,6 +6,7 @@ import IBuddyPluginSDK
 import IBuddyProviders
 import IBuddyServices
 import IBuddyUI
+import UIKit
 import os
 
 /// The composition root: the one place that chooses concrete services and wires them together.
@@ -27,6 +28,18 @@ final class AppEnvironment: Sendable {
         ///
         /// Debug builds only.
         var usesMockDictation = false
+        /// Signs in to a scripted ChatGPT account instead of OpenAI, and offers no ChatGPT provider.
+        ///
+        /// Debug builds only.
+        var usesMockChatGPT = false
+        /// With `usesMockChatGPT`, the scripted account hasn't accepted the welcome sheet yet, so Settings shows it.
+        var mockChatGPTShowsWelcome = false
+        /// With `usesMockProvider`, the mock model can't answer, so a message stops with a warning card.
+        var mockProviderIsUnavailable = false
+        /// With `usesMockProvider`, the mock model answers slowly and at length, for the scrolling tests.
+        var mockProviderAnswersSlowly = false
+        /// With `inMemory`, the store starts with the UI tests' saved conversations.
+        var seedsConversations = false
 
         /// The configuration for this launch.
         static func current(
@@ -38,6 +51,11 @@ final class AppEnvironment: Sendable {
                 configuration.usesMockProvider = arguments.contains("--mock-provider")
                 configuration.inMemory = arguments.contains("--in-memory")
                 configuration.usesMockDictation = arguments.contains("--mock-dictation")
+                configuration.usesMockChatGPT = arguments.contains("--mock-chatgpt")
+                configuration.mockChatGPTShowsWelcome = arguments.contains("--mock-chatgpt-welcome")
+                configuration.mockProviderIsUnavailable = arguments.contains("--mock-provider-unavailable")
+                configuration.mockProviderAnswersSlowly = arguments.contains("--mock-slow-answer")
+                configuration.seedsConversations = arguments.contains("--seed-chat")
             #endif
             return configuration
         }
@@ -51,7 +69,24 @@ final class AppEnvironment: Sendable {
     /// Asks for the microphone and speech recognition, for dictation.
     let dictationPermissions: any PermissionsBroker
     let catalog: PluginCatalog
+    /// The ChatGPT account, or a scripted one for UI tests.
+    let chatGPT: any ChatGPTAccountControlling
+    /// The real ChatGPT account behind `chatGPT`, or `nil` when UI tests script it.
+    private let liveChatGPT: ChatGPTAccount?
+    /// What Settings and the chat's warnings use to sign in to ChatGPT.
+    let chatGPTSettings: ChatGPTSettingsModel
     let orchestrator: Orchestrator
+    /// Names the models from Settings and the ChatGPT account.
+    let models: PreferencesModelDirectory
+    /// Says which model a conversation uses and what each model can do.
+    let routing: StoredConversationRouting
+    /// Prepares attachments on the device.
+    let attachmentPreparer: any AttachmentPreparing
+    /// The launch work on saved data: sweeping attachment files nothing references, and saving the default model into
+    /// conversations from before.
+    ///
+    /// Anything that creates a draft waits for it.
+    let storageReady: Task<Void, Never>
     let turns: ConversationTurnRunner
     let quickAction: QuickActionRunner
     let handoff: HandoffCoordinator
@@ -76,19 +111,21 @@ final class AppEnvironment: Sendable {
             inMemory: configuration.inMemory)
         let sheet = ConfirmationSheetPresenter()
         let confirmations = SurfaceConfirmationPresenter(sheet)
+        let (chatGPT, liveChatGPT) = Self.makeChatGPT(configuration, preferences: preferences)
+        let routing = Self.makeRouting(preferences)
         let orchestrator = Orchestrator(
-            catalog: catalog, providers: Self.makeProviders(configuration), confirmations: confirmations,
+            catalog: catalog,
+            providers: Self.makeProviders(configuration, chatGPT: liveChatGPT),
+            confirmations: confirmations,
             alwaysAllow: preferences,
-            routing: {
-                RoutingConfiguration(mode: preferences.routingMode, defaultProviderID: preferences.defaultProviderID)
-            },
-            context: ContextAssembler(catalog: catalog, memory: memory, preferences: preferences))
-        let turns = ConversationTurnRunner(store: stack.conversations, orchestrator: orchestrator)
+            routing: routing,
+            context: ContextAssembler(catalog: catalog, memory: memory, preferences: preferences),
+            attachments: stack.attachments)
+        let models = PreferencesModelDirectory(preferences: preferences, chatGPT: chatGPT)
+        let turns = ConversationTurnRunner(store: stack.conversations, orchestrator: orchestrator, models: models)
         let router = AppRouter()
         let notifications = NotificationOpener { url in Task { @MainActor in router.open(url: url) } }
-        let handoff = HandoffCoordinator(
-            runner: turns, appConfirmations: sheet, notifier: UserNotificationNotifier(),
-            background: SystemBackgroundTasks(system: UIKitBackgroundTime()), appState: UIApplicationState())
+        let handoff = Self.makeHandoff(turns: turns, sheet: sheet)
 
         self.stack = stack
         self.preferences = preferences
@@ -96,7 +133,16 @@ final class AppEnvironment: Sendable {
         self.permissions = permissions
         (self.dictation, self.dictationPermissions) = Self.makeDictation(configuration)
         self.catalog = catalog
+        self.chatGPT = chatGPT
+        self.liveChatGPT = liveChatGPT
+        self.chatGPTSettings = ChatGPTSettingsModel(
+            account: chatGPT, openURL: { UIApplication.shared.open($0) })
         self.orchestrator = orchestrator
+        self.models = models
+        self.routing = StoredConversationRouting(
+            store: stack.conversations, orchestrator: orchestrator, routing: routing, models: models)
+        self.attachmentPreparer = AttachmentPreparer()
+        self.storageReady = Self.makeStorageReady(configuration, stack: stack, preferences: preferences, models: models)
         self.turns = turns
         self.handoff = handoff
         self.quickAction = QuickActionRunner(store: stack.conversations, runner: turns, handoff: handoff)
@@ -105,6 +151,53 @@ final class AppEnvironment: Sendable {
         self.sheet = sheet
         self.router = router
         self.notifications = notifications
+    }
+}
+
+// MARK: Launch work
+
+extension AppEnvironment {
+    private static func makeRouting(_ preferences: UserPreferences) -> @Sendable () -> RoutingConfiguration {
+        { RoutingConfiguration(mode: preferences.routingMode, defaultProviderID: preferences.defaultProviderID) }
+    }
+
+    @MainActor
+    private static func makeHandoff(
+        turns: ConversationTurnRunner, sheet: ConfirmationSheetPresenter
+    )
+        -> HandoffCoordinator
+    {
+        HandoffCoordinator(
+            runner: turns, appConfirmations: sheet, notifier: UserNotificationNotifier(),
+            background: SystemBackgroundTasks(system: UIKitBackgroundTime()), appState: UIApplicationState())
+    }
+
+    /// Seeds the debug conversations when asked, then prepares the store.
+    private static func makeStorageReady(
+        _ configuration: Configuration, stack: PersistenceStack, preferences: UserPreferences,
+        models: PreferencesModelDirectory
+    ) -> Task<Void, Never> {
+        Task {
+            #if DEBUG
+                if configuration.inMemory, configuration.seedsConversations { try? await ChatSeed.seed(stack) }
+            #endif
+            await prepareStorage(stack: stack, preferences: preferences, models: models)
+        }
+    }
+
+    /// Deletes attachment files that no saved message references, and saves the default model into conversations
+    /// that have messages and no model, once.
+    ///
+    /// It runs before any draft exists, so it can't delete an attachment the user is about to send.
+    private static func prepareStorage(
+        stack: PersistenceStack, preferences: UserPreferences, models: PreferencesModelDirectory
+    ) async {
+        try? await stack.sweepAttachments()
+        guard !preferences.conversationModelsSaved else { return }
+        let choice = await models.defaultChoice()
+        if (try? await stack.conversations.saveModelInConversationsWithoutOne(choice)) != nil {
+            preferences.conversationModelsSaved = true
+        }
     }
 
     // MARK: Parts
@@ -137,28 +230,97 @@ final class AppEnvironment: Sendable {
     }
 
     private static func makeStack(_ configuration: Configuration) throws -> PersistenceStack {
-        if configuration.inMemory { return try PersistenceStack(storeURL: nil) }
+        if configuration.inMemory {
+            let files = FileAttachmentStore(
+                directory: FileManager.default.temporaryDirectory.appending(
+                    path: "ibuddy-attachments-\(UUID().uuidString)"))
+            return try PersistenceStack(storeURL: nil, attachments: files)
+        }
         if let id = configuration.appGroupID, let shared = try? PersistenceStack.appGroup(identifier: id) {
             return shared
         }
         // Without the App Group (an unsigned build, for example) the app keeps its own store.
         let support = try FileManager.default.url(
             for: .applicationSupportDirectory, in: .userDomainMask, appropriateFor: nil, create: true)
-        return try PersistenceStack(storeURL: support.appending(path: "IBuddy.store"))
+        return try PersistenceStack(
+            storeURL: support.appending(path: "IBuddy.store"),
+            attachments: FileAttachmentStore(directory: support.appending(path: "Attachments")))
     }
 
-    private static func makeProviders(_ configuration: Configuration) -> [any LLMProvider] {
+    /// The ChatGPT account: what the UI controls, and the real account, which the UI tests' scripted one isn't.
+    ///
+    /// Its tokens live in the Keychain, under a name plugins can't reach.
+    private static func makeChatGPT(
+        _ configuration: Configuration, preferences: UserPreferences
+    ) -> (controls: any ChatGPTAccountControlling, live: ChatGPTAccount?) {
         #if DEBUG
-            if configuration.usesMockProvider { return [MockProvider()] }
+            if configuration.usesMockChatGPT {
+                let scripted = PreviewChatGPTAccount(
+                    state: .signedIn(email: "person@example.com"), chosen: "gpt-6-luna",
+                    welcome: !configuration.mockChatGPTShowsWelcome)
+                return (scripted, nil)
+            }
         #endif
+        let http = URLSessionHTTPClient(
+            session: URLSession(configuration: .ephemeral), logSink: SystemLogSink(category: "chatgpt"))
+        let account = ChatGPTAccount(
+            http: http,
+            secrets: KeychainSecretStore(
+                keychain: SystemKeychain(), namespace: "openai.chatgpt", servicePrefix: "dev.ibuddy.account"),
+            preferences: preferences, logSink: SystemLogSink(category: "chatgpt"),
+            makeReceiver: { LoopbackCallbackReceiver() })
+        return (account, account)
+    }
+
+    private static func makeProviders(
+        _ configuration: Configuration, chatGPT account: ChatGPTAccount?
+    ) -> [any LLMProvider] {
+        #if DEBUG
+            if configuration.usesMockProvider {
+                // The mock stands in for the on-device model, under its ID, so the title menu lists it as on a device.
+                var providers: [any LLMProvider] = [
+                    configuration.mockProviderIsUnavailable
+                        ? MockProvider(id: .appleOnDevice, availability: .unavailable(.modelNotReady))
+                        : MockProvider(
+                            id: .appleOnDevice,
+                            responses: configuration.mockProviderAnswersSlowly
+                                ? Array(repeating: .slowText(fragments: 400, every: .milliseconds(40)), count: 4) : [])
+                ]
+                // With the scripted ChatGPT account, a cloud model that can see images answers for it.
+                if configuration.usesMockChatGPT {
+                    providers.append(
+                        MockProvider(
+                            id: .chatGPT, displayName: "ChatGPT",
+                            capabilities: .mock(isOnDevice: false, contextWindowTokens: 32_000, supportsVision: true)))
+                }
+                return providers
+            }
+        #endif
+        var providers: [any LLMProvider] = []
         #if canImport(FoundationModels)
-            return [
+            providers.append(
                 AppleFoundationModelProvider(
-                    factory: SystemLanguageModelFactory(), availabilitySource: SystemLanguageModelAvailability())
-            ]
-        #else
-            return []
+                    factory: SystemLanguageModelFactory(), availabilitySource: SystemLanguageModelAvailability()))
         #endif
+        // ChatGPT comes after the on-device model. Nothing is sent to it before the user has accepted the
+        // welcome sheet, so it has no model until then.
+        if let account {
+            let http = URLSessionHTTPClient(
+                session: URLSession(configuration: .ephemeral), logSink: SystemLogSink(category: "chatgpt"))
+            providers.append(
+                ChatGPTProvider(
+                    http: http, tokens: account,
+                    model: { account.modelForTurns }, contextWindow: { account.contextWindow(for: $0) },
+                    isOffered: { account.isOffered($0) },
+                    modelRejected: { slug in await account.refreshModels(rejecting: slug) }))
+        }
+        return providers
+    }
+
+    /// Runs the ChatGPT launch check, which signs out a session left by an earlier install, and reads the model list
+    /// again for a signed-in account.
+    func prepareChatGPT() async {
+        await liveChatGPT?.prepareForLaunch()
     }
 
     private static func makeCatalog(

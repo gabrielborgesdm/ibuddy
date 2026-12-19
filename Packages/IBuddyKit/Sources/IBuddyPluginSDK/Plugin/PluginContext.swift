@@ -30,16 +30,6 @@ public protocol PluginStorage: Sendable {
     func set(_ data: Data?, forKey key: String) async throws
 }
 
-/// Secrets (API keys, tokens) private to one plugin.
-///
-/// They live in the Keychain only.
-public protocol SecretStore: Sendable {
-    /// The secret stored under `key`.
-    func secret(forKey key: String) async throws -> String?
-    /// Stores `secret` under `key`. `nil` removes it.
-    func setSecret(_ secret: String?, forKey key: String) async throws
-}
-
 /// Where a system permission stands.
 public enum PermissionStatus: Sendable, Hashable {
     case notDetermined, granted, denied, restricted
@@ -61,12 +51,6 @@ public protocol PermissionsBroker: Sendable {
     func status(of permission: SystemPermission) async -> PermissionStatus
     /// Asks for the permission if it hasn't been asked for yet, and returns the outcome.
     func request(_ permission: SystemPermission) async -> PermissionResult
-}
-
-/// Makes HTTP requests for plugins.
-public protocol HTTPClient: Sendable {
-    /// Sends `request` and returns the body and response.
-    func send(_ request: URLRequest) async throws -> (Data, HTTPURLResponse)
 }
 
 extension PermissionsBroker {

@@ -59,11 +59,13 @@ public struct EvalRunner: Sendable {
 
         var tools: [String] = []
         var answer = ""
+        var stopped: String?
         do {
             for try await event in await orchestrator.run(request) {
                 switch event {
                 case .text(let fragment): answer += fragment
                 case .toolFinished(let run): tools.append(run.call.name)
+                case .finished(.providerStopped(let stop, _)): stopped = stop.message
                 default: break
                 }
             }
@@ -74,7 +76,7 @@ public struct EvalRunner: Sendable {
                 since: started)
         }
         return finish(
-            scenario, Run(tools: tools, confirmations: confirmations.count, answer: answer, error: nil),
+            scenario, Run(tools: tools, confirmations: confirmations.count, answer: answer, error: stopped),
             since: started)
     }
 

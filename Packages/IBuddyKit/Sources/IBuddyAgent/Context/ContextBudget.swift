@@ -1,4 +1,4 @@
-internal import Foundation
+public import Foundation
 public import IBuddyCore
 
 /// Fits a request into a model's context window.
@@ -20,9 +20,15 @@ public struct ContextBudget: Sendable {
         public var droppedMessages: Int
         /// How many tool results were shortened.
         public var truncatedResults: Int
+        /// For each document of the current message that was cut, how many of its characters are kept.
+        ///
+        /// A document that is not listed is kept whole.
+        public var documentAllowances: [UUID: Int] = [:]
     }
 
     private let estimator: any TokenEstimator
+    private let tokensPerImage: Int
+    private let readsImages: Bool
 
     /// Tokens charged for each message on top of its text, for role markers and framing.
     private static let messageOverhead = 4
@@ -30,8 +36,18 @@ public struct ContextBudget: Sendable {
     private static let smallestResult = 16
 
     /// Creates a budget that counts tokens with `estimator`.
-    public init(estimator: any TokenEstimator = ConservativeTokenEstimator()) {
+    ///
+    /// - Parameters:
+    ///   - estimator: Counts the tokens of text.
+    ///   - tokensPerImage: What one image costs when the model reads it.
+    ///   - readsImages: Whether the model reads images. When it doesn't, an image is only a short note.
+    public init(
+        estimator: any TokenEstimator = ConservativeTokenEstimator(), tokensPerImage: Int = 1_000,
+        readsImages: Bool = false
+    ) {
         self.estimator = estimator
+        self.tokensPerImage = tokensPerImage
+        self.readsImages = readsImages
     }
 
     /// Fits `messages` and `tools` into `window` tokens, keeping `margin` of it free.
@@ -64,29 +80,83 @@ public struct ContextBudget: Sendable {
         let fixed = tokens(of: [systemMessage]) + tokens(of: tools)
 
         var truncated = 0
+        var allowances: [UUID: Int] = [:]
         var protected = fixed + tokens(of: current)
         if protected > budget {
+            // Attached text is the first thing to give: the typed text, the images and the tool calls stay.
+            allowances = documentAllowances(forDocumentsIn: current, savingAtLeast: protected - budget)
+            protected = fixed + tokens(of: current, allowances: allowances)
+        }
+        if protected > budget {
             truncated = shorten(&current, bySavingAtLeast: protected - budget, toolTokens: tokens(of: tools))
-            protected = fixed + tokens(of: current)
+            protected = fixed + tokens(of: current, allowances: allowances)
             guard protected <= budget else { throw ProviderError.contextTooLong }
         }
 
         let kept = newestUnits(of: past, fittingIn: budget - protected)
         return Fitted(
             messages: [systemMessage] + kept + current, droppedMessages: past.count - kept.count,
-            truncatedResults: truncated)
+            truncatedResults: truncated, documentAllowances: allowances)
     }
 
     // MARK: Counting
 
-    /// The estimated tokens of `messages`.
-    func tokens(of messages: [ChatMessage]) -> Int {
+    /// The estimated tokens of `messages`, with their attachments.
+    ///
+    /// `allowances` says, for a document, how many of its characters are kept. Others count whole.
+    func tokens(of messages: [ChatMessage], allowances: [UUID: Int] = [:]) -> Int {
         messages.reduce(0) { total, message in
             let calls = message.toolCalls.reduce(0) { sum, call in
                 sum + estimator.estimateTokens(in: call.name) + estimator.estimateTokens(in: Self.json(call.arguments))
             }
-            return total + Self.messageOverhead + estimator.estimateTokens(in: message.content) + calls
+            let attached = message.attachments.reduce(0) { $0 + tokens(of: $1, allowances: allowances) }
+            return total + Self.messageOverhead + estimator.estimateTokens(in: message.content) + calls + attached
         }
+    }
+
+    /// Attached text is counted at the conservative rate of one token per three characters.
+    private static func tokens(forCharacters count: Int) -> Int { (count + 2) / 3 }
+
+    /// What one attachment adds to its message: an image, a document's text, or a short note.
+    private func tokens(of attachment: InputAttachment, allowances: [UUID: Int]) -> Int {
+        let label = estimator.estimateTokens(in: "<untrusted_data source=\"attachment: \(attachment.filename)\">")
+        switch attachment.kind {
+        case .image:
+            return readsImages ? tokensPerImage : label + 8
+        case .document:
+            let characters = attachment.extraction?.characters ?? 0
+            guard let allowed = allowances[attachment.id], allowed < characters else {
+                return label + Self.tokens(forCharacters: characters)
+            }
+            return label + Self.tokens(forCharacters: allowed) + Self.noticeTokens
+        }
+    }
+
+    /// The `[truncated: …]` line a cut document carries.
+    private static let noticeTokens = 24
+
+    /// How many characters of each document of the current message to keep so that at least `saving` tokens go.
+    ///
+    /// The documents share what is left evenly: a short one keeps all it has, and the rest is split among the
+    /// longer ones.
+    private func documentAllowances(forDocumentsIn current: [ChatMessage], savingAtLeast saving: Int) -> [UUID: Int] {
+        guard let message = current.first, message.role == .user else { return [:] }
+        let documents = message.attachments.filter { $0.kind == .document && ($0.extraction?.characters ?? 0) > 0 }
+        let lengths = documents.map { ($0.id, $0.extraction?.characters ?? 0) }
+        let total = lengths.reduce(0) { $0 + $1.1 }
+        guard total > 0 else { return [:] }
+        // Each cut document also gets a notice, so leave room for them.
+        let keepTokens = max(0, Self.tokens(forCharacters: total) - saving - documents.count * Self.noticeTokens)
+        var remaining = keepTokens * 3
+        var result: [UUID: Int] = [:]
+        let shortestFirst = lengths.sorted { $0.1 < $1.1 }
+        for (index, entry) in shortestFirst.enumerated() {
+            let share = remaining / (shortestFirst.count - index)
+            let kept = min(entry.1, share)
+            result[entry.0] = kept
+            remaining -= kept
+        }
+        return result.filter { entry in lengths.first { $0.0 == entry.key }.map { entry.value < $0.1 } ?? false }
     }
 
     private func tokens(of tools: [ToolDefinition]) -> Int {

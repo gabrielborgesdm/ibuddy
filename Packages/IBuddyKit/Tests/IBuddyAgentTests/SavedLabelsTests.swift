@@ -50,12 +50,13 @@ struct SavedLabelsTests {
         }
         let rig = try await rig(
             tools: [diary], cloudResponses: [.toolCall(name: "read_diary", arguments: .object([:]))],
-            localResponses: [.text("You planned a surprise."), .text("Anything else?")])
+            localResponses: [.text("You planned a surprise.")])
 
-        _ = try await send("what is in my diary?", in: rig)
+        let first = try await send("what is in my diary?", in: rig)
         let cloudRequestsAfterFirstTurn = rig.cloud.requests.count
 
-        // The labels were saved with the messages that used the restricted result.
+        // The turn stopped when the restricted result came in, and the labels were saved with what it used.
+        #expect(first.outcome?.stop?.reason == .dataMustStayOnDevice)
         let saved = try await rig.stack.conversations.messages(in: rig.conversationID)
         #expect(saved.map(\.role) == [.user, .tool, .assistant])
         #expect(saved[0].cloudAllowed, "The user's own words aren't restricted")
@@ -63,15 +64,26 @@ struct SavedLabelsTests {
             #expect(!message.cloudAllowed)
             #expect(message.restrictedBy == "test.plugin.read_diary")
         }
+        #expect(saved[2].stop != nil, "The warning is saved on the last message")
 
-        // The next turn's default provider is the cloud, yet it is served on the device.
-        let events = try await send("thanks", in: rig)
+        // The next turn's default provider is the cloud, so it stops again without contacting it.
+        let second = try await send("thanks", in: rig)
 
         #expect(rig.cloud.requests.count == cloudRequestsAfterFirstTurn, "Nothing more went to the cloud")
-        #expect(events.providerChanges == ["local"])
-        #expect(events.text == "Anything else?")
+        #expect(second.outcome?.stop?.reason == .dataMustStayOnDevice)
+        #expect(rig.local.requests.isEmpty, "The device answers only when the user chooses it")
+
+        // Answering on the device is the user's choice. It still sees its own history.
+        let answered = try await rig.runner.resume(
+            rig.conversationID, surface: .app, deadline: nil, confirmations: nil, provider: "local"
+        ).collectAll()
+
+        #expect(rig.cloud.requests.count == cloudRequestsAfterFirstTurn, "Nothing more went to the cloud")
+        #expect(answered.text == "You planned a surprise.")
         let sent = try #require(rig.local.requests.last)
-        #expect(sent.messages.contains { $0.content.contains("surprise") }, "The device still sees its own history")
+        #expect(
+            sent.messages.contains { $0.role == .tool && $0.content.contains("secret plan") },
+            "The device still sees the restricted result in its own history")
     }
 
     @Test("messages from a turn with untrusted content are saved as untrusted and taint the next turn")

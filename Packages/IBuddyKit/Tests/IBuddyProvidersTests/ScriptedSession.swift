@@ -7,6 +7,8 @@ import Synchronization
 /// What a scripted on-device session can do while it "generates".
 struct ScriptContext: Sendable {
     let prompt: String
+    /// The images that came with the prompt.
+    var images: [ImageInput] = []
     let tools: [ToolDefinition]
     let toolHandler: OnDeviceToolHandler
     /// Appends `text` to the answer so far and publishes the snapshot.
@@ -27,7 +29,10 @@ final class ScriptedSessionFactory: OnDeviceSessionFactory, Sendable {
     private let script: @Sendable (ScriptContext) async throws -> Void
     private let state = Mutex<[Made]>([])
 
-    init(script: @escaping @Sendable (ScriptContext) async throws -> Void) {
+    let supportsVision: Bool
+
+    init(supportsVision: Bool = false, script: @escaping @Sendable (ScriptContext) async throws -> Void) {
+        self.supportsVision = supportsVision
         self.script = script
     }
 
@@ -46,10 +51,14 @@ final class ScriptedSessionFactory: OnDeviceSessionFactory, Sendable {
         let toolHandler: OnDeviceToolHandler
 
         func respond(to prompt: String) -> AsyncThrowingStream<String, any Error> {
+            respond(to: prompt, images: [])
+        }
+
+        func respond(to prompt: String, images: [ImageInput]) -> AsyncThrowingStream<String, any Error> {
             AsyncThrowingStream { continuation in
                 let text = Mutex("")
                 let context = ScriptContext(
-                    prompt: prompt, tools: tools, toolHandler: toolHandler,
+                    prompt: prompt, images: images, tools: tools, toolHandler: toolHandler,
                     say: { fragment in
                         let snapshot = text.withLock { value -> String in
                             value += fragment

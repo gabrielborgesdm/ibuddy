@@ -67,6 +67,28 @@
           }
         }
       }
+    },
+    "reminders.progress.list": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Checking Reminders…"
+          }
+        }
+      }
+    },
+    "reminders.progress.add": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Adding a reminder…"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

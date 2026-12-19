@@ -44,6 +44,10 @@ extension TurnOutcome {
     var isStepLimit: Bool { if case .stepLimitReached = self { true } else { false } }
     var isCancelled: Bool { if case .cancelled = self { true } else { false } }
     var checkpoint: TurnCheckpoint? { if case .needsHandoff(let checkpoint) = self { checkpoint } else { nil } }
+    var stop: ProviderStop? { if case .providerStopped(let stop, _) = self { stop } else { nil } }
+    var stopCheckpoint: TurnCheckpoint? {
+        if case .providerStopped(_, let checkpoint) = self { checkpoint } else { nil }
+    }
 }
 
 /// The tool-result messages in a request, in order.

@@ -2,6 +2,7 @@ import Foundation
 import IBuddyCore
 import IBuddyPluginSDK
 import IBuddyTestSupport
+import SwiftData
 import Testing
 
 @testable import IBuddyServices
@@ -157,5 +158,74 @@ struct PersistenceTests {
         await #expect(throws: StoreError.projectNotFound(unknown)) {
             try await stack.conversations.createConversation(in: unknown)
         }
+    }
+}
+
+@Suite("Persistence schema versions")
+struct SchemaMigrationTests {
+    @Test("a version 1 store opens under version 2 with nothing lost and every conversation unmarked")
+    func versionOneStoreOpensUnderVersionTwo() async throws {
+        let url = FileManager.default.temporaryDirectory.appending(path: "migration-\(UUID().uuidString)/IBuddy.store")
+        defer { try? FileManager.default.removeItem(at: url.deletingLastPathComponent()) }
+        try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+        let conversationID = UUID()
+        do {
+            let schema = Schema(versionedSchema: IBuddySchemaV1.self)
+            let container = try ModelContainer(
+                for: schema, configurations: ModelConfiguration(schema: schema, url: url))
+            let context = ModelContext(container)
+            let project = IBuddySchemaV1.ProjectRecord(id: Project.generalID, name: "General", createdAt: Date())
+            context.insert(project)
+            let conversation = IBuddySchemaV1.ConversationRecord(
+                id: conversationID, project: project, title: "Old chat", createdAt: Date())
+            context.insert(conversation)
+            for (index, text) in ["Remind me", "Done"].enumerated() {
+                context.insert(
+                    IBuddySchemaV1.MessageRecord(
+                        id: UUID(), conversation: conversation, sequence: index + 1,
+                        role: index == 0 ? "user" : "assistant",
+                        content: text, status: "complete", providerID: nil, createdAt: Date(), toolCallID: nil,
+                        toolID: nil, toolName: nil, toolArguments: nil, toolIsError: false, cloudAllowed: true,
+                        restrictedBy: nil, containsUntrusted: false))
+            }
+            try context.save()
+        }
+
+        let stack = try PersistenceStack(storeURL: url)
+
+        let conversations = try await stack.conversations.conversations()
+        #expect(conversations.map(\.id) == [conversationID])
+        #expect(conversations.first?.title == "Old chat")
+        #expect(conversations.allSatisfy { !$0.staysOnDevice }, "Every conversation starts unmarked")
+        let messages = try await stack.conversations.messages(in: conversationID)
+        #expect(messages.map(\.content) == ["Remind me", "Done"])
+        #expect(messages.allSatisfy { $0.stop == nil })
+    }
+
+    @Test("a stop is saved on its message, replaced by a later one, retired by a new message, and survives a relaunch")
+    func stopRoundTrip() async throws {
+        let url = FileManager.default.temporaryDirectory.appending(path: "stops-\(UUID().uuidString)/IBuddy.store")
+        defer { try? FileManager.default.removeItem(at: url.deletingLastPathComponent()) }
+        var stack: PersistenceStack? = try PersistenceStack(storeURL: url)
+        let store = try #require(stack?.conversations)
+        let conversation = try await store.createConversation()
+        let assistant = try await store.append(
+            NewMessage(
+                role: .assistant, content: "Partial", status: .needsHandoff,
+                stop: StoredStop(reason: "network", offeredProviderID: "apple.foundation-model")),
+            to: conversation.id)
+
+        try await store.update(
+            assistant.id, with: MessageUpdate(stop: StoredStop(reason: "rateLimited", offeredProviderID: nil)))
+        try await store.retireStops(in: conversation.id)
+        try await store.markStaysOnDevice(conversation.id)
+        stack = nil
+
+        let reopened = try PersistenceStack(storeURL: url)
+        let message = try #require(try await reopened.conversations.messages(in: conversation.id).first)
+        #expect(message.stop == StoredStop(reason: "rateLimited", offeredProviderID: nil, retired: true))
+        #expect(try await reopened.conversations.conversation(conversation.id)?.staysOnDevice == true)
+        try await reopened.conversations.update(message.id, with: MessageUpdate(clearStop: true))
+        #expect(try await reopened.conversations.messages(in: conversation.id).first?.stop == nil)
     }
 }

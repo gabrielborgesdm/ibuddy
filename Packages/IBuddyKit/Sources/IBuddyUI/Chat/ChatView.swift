@@ -1,5 +1,9 @@
+internal import AuthenticationServices
+internal import IBuddyAgent
+internal import IBuddyCore
 internal import IBuddyDesignSystem
 public import IBuddyPluginSDK
+internal import QuickLook
 public import SwiftUI
 
 /// A conversation: its messages, the cards tools produced, and the composer.
@@ -9,7 +13,14 @@ public struct ChatView: View {
     private let onAction: (ToolAction) -> Void
     private let autofocus: Bool
     private let dictation: DictationModel?
+    private let sent: SentAttachmentLoader
+    private let openProviderSettings: () -> Void
+    @State private var isAtBottom = true
+    @State private var position = ScrollPosition(edge: .bottom)
+    @State private var preview: URL?
     @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.webAuthenticationSession) private var webAuthenticationSession
 
     /// Creates the view.
     ///
@@ -18,33 +29,50 @@ public struct ChatView: View {
     ///   - renderers: What plugins draw for their attachments.
     ///   - autofocus: Whether the keyboard comes up as soon as the view appears, as it does for a new conversation.
     ///   - dictation: Speaking a message into the composer, or `nil` for a composer without a mic.
+    ///   - sentAttachments: Loads the thumbnails and previews of attachments the user sent.
     ///   - onAction: Called when the user taps a button next to a card, such as "Open Settings".
+    ///   - openProviderSettings: Opens Settings → Providers, for a warning that needs something set up.
     public init(
         model: ChatModel, renderers: [any ResultRenderer] = [], autofocus: Bool = false,
-        dictation: DictationModel? = nil, onAction: @escaping (ToolAction) -> Void = { _ in }
+        dictation: DictationModel? = nil, sentAttachments: SentAttachmentLoader = SentAttachmentLoader(store: nil),
+        onAction: @escaping (ToolAction) -> Void = { _ in }, openProviderSettings: @escaping () -> Void = {}
     ) {
+        self.openProviderSettings = openProviderSettings
         self.model = model
         self.dictation = dictation
         self.renderers = renderers
         self.autofocus = autofocus
+        self.sent = sentAttachments
         self.onAction = onAction
     }
 
     public var body: some View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: Spacing.m) {
+                if model.staysOnDevice {
+                    Label(String(localized: "chat.staysOnDevice", bundle: .module), systemImage: "iphone")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .accessibilityIdentifier("chat.staysOnDevice")
+                }
                 ForEach(model.items) { item in
                     row(for: item)
                 }
+                activity
             }
             .padding(Spacing.l)
         }
-        // Keep the newest message at the bottom, in view. Three things move it: the first layout, the content
-        // growing (a message arrives or an answer streams in), and the visible area changing, as it does when
-        // the keyboard comes up or its height changes. A third-party keyboard changes it after the first message.
+        .accessibilityIdentifier("chat.messages")
+        .scrollPosition($position)
+        // Open at the latest message. While content grows, follow it only if the user is at the bottom: once they
+        // scroll up the view stays where they are. The visible area changing (the keyboard) always keeps the
+        // bottom in view, which also covers a third-party keyboard that resizes the area after the first message.
         .defaultScrollAnchor(.bottom)
-        .defaultScrollAnchor(.bottom, for: .sizeChanges)
         .defaultScrollAnchor(.bottom, for: .alignment)
+        .defaultScrollAnchor(isAtBottom ? .bottom : nil, for: .sizeChanges)
+        .onScrollGeometryChange(for: Bool.self, of: Self.isAtBottom) { _, atBottom in
+            isAtBottom = atBottom
+        }
         .overlay {
             if model.items.isEmpty {
                 EmptyState(
@@ -54,9 +82,25 @@ public struct ChatView: View {
             }
         }
         .safeAreaInset(edge: .bottom) {
-            ChatComposer(model: model, autofocus: autofocus, dictation: dictation)
-                .padding(.horizontal, Spacing.l)
-                .padding(.bottom, Spacing.s)
+            VStack(spacing: Spacing.s) {
+                // An empty conversation has nothing to jump to, whatever the scroll geometry says.
+                if !isAtBottom, !model.items.isEmpty {
+                    JumpToLatestButton(action: jumpToLatest)
+                }
+                ChatComposer(model: model, autofocus: autofocus, dictation: dictation)
+            }
+            .padding(.horizontal, Spacing.l)
+            .padding(.bottom, Spacing.s)
+            .ibAnimation(.quick, value: isAtBottom)
+        }
+        .environment(\.ibCopyText) { [model] text in
+            Task { @MainActor in model.copyPlain(text) }
+        }
+        .quickLookPreview($preview)
+        .task(id: model.items.count) { await sent.load(model.items.flatMap(\.sentAttachments)) }
+        .onChange(of: model.items.count) { old, new in
+            // Sending scrolls the new message into view.
+            if new > old, model.items.last?.isUserMessage == true { jumpToLatest() }
         }
         .task(id: dictation.map(ObjectIdentifier.init)) { await dictation?.load() }
         .onDisappear {
@@ -65,6 +109,13 @@ public struct ChatView: View {
         }
         .onChange(of: scenePhase) { _, phase in if phase == .background { dictation?.didEnterBackground() } }
         .sheet(
+            isPresented: Binding(get: { model.showsWelcome }, set: { if !$0 { model.dismissWelcome() } })
+        ) {
+            ChatGPTWelcomeSheet(
+                onManageUsage: { model.manageUsageFromWelcome() },
+                onContinue: { Task { await model.continueFromWelcome() } })
+        }
+        .sheet(
             isPresented: Binding(
                 get: { dictation?.isPickerPresented ?? false }, set: { dictation?.isPickerPresented = $0 })
         ) {
@@ -72,20 +123,61 @@ public struct ChatView: View {
         }
     }
 
+    /// Whether the end of the conversation is in view above the composer, give or take a little.
+    ///
+    /// The container is the area between the insets. The top inset is the navigation bar plus, for a conversation
+    /// shorter than the screen, the room that keeps it at the bottom, so it counts towards what is in view.
+    static func isAtBottom(_ geometry: ScrollGeometry) -> Bool {
+        geometry.contentOffset.y + geometry.contentInsets.top + geometry.containerSize.height
+            >= geometry.contentSize.height - 24
+    }
+
+    /// How the conversation moves to its latest message: a scroll, or a jump with no animation with Reduce Motion.
+    static func jumpAnimation(reduceMotion: Bool) -> Animation? {
+        Motion.standard.animation(reduceMotion: reduceMotion)
+    }
+
+    private func jumpToLatest() {
+        withAnimation(Self.jumpAnimation(reduceMotion: reduceMotion)) {
+            position.scrollTo(edge: .bottom)
+        }
+        isAtBottom = true
+    }
+
+    /// What IBuddy is doing while the turn runs and no text is arriving: thinking, or running a tool.
+    @ViewBuilder
+    private var activity: some View {
+        switch model.toolActivity {
+        case .running(let text)?: ToolStatusLine(text)
+        case .confirming?: ToolStatusLine(String(localized: "chat.tool.confirming", bundle: .module))
+        case nil: if model.isThinking { ThinkingIndicator() }
+        }
+    }
+
     @ViewBuilder
     private func row(for item: ChatItem) -> some View {
         switch item.content {
-        case .user(let text):
-            MessageBubble(author: .user, text: text)
+        case .user(let text, let attachments):
+            UserMessage(
+                text: text, attachments: sent.items(for: attachments),
+                onOpen: { id in preview = sent.url(for: id, in: attachments) },
+                onCopy: { model.copyPlain(text) })
         case .assistant(let text):
-            VStack(alignment: .leading, spacing: Spacing.xs) {
-                MessageBubble(author: .assistant) { StreamingText(text, isStreaming: item.state == .streaming) }
-                if item.state == .stopped {
-                    Text("chat.stopped", bundle: .module).font(.caption).foregroundStyle(.secondary)
-                }
-            }
+            answer(item, text)
         case .attachments(let attachments, let actions):
             AttachmentHost(attachments: attachments, actions: actions, renderers: renderers, onAction: onAction)
+        case .truncation(let notice):
+            TruncationNote(notice: notice)
+        case .stop(let card):
+            ProviderStopCard(
+                card: card,
+                actions: ProviderStopActions(
+                    answerWithOffer: { model.answerWithOffer(item.id) }, retry: { model.retryStop(item.id) },
+                    manageUsage: { model.manageUsage(item.id) },
+                    signIn: {
+                        let present = ChatGPTSettingsModel.presenter(for: webAuthenticationSession)
+                        Task { await model.signIn(item.id, using: present) }
+                    }, openSettings: openProviderSettings))
         case .error(let message):
             VStack(alignment: .leading, spacing: Spacing.s) {
                 Label(message, systemImage: "exclamationmark.triangle").font(.callout)
@@ -96,6 +188,50 @@ public struct ChatView: View {
                 }
             }
         }
+    }
+
+    private func answer(_ item: ChatItem, _ text: String) -> some View {
+        let context = model.answers[item.id]
+        let actions = context.map { context in
+            AnswerActionsContent(
+                modelLabel: context.modelLabel, shareText: context.turnText, onCopy: { model.copy(context.turnText) })
+        }
+        return AnswerLayout(
+            isStreaming: item.state == .streaming, actions: actions,
+            showsActionRow: (context?.isLastOfTurn ?? false) && (context?.turnEnded ?? false)
+        ) {
+            VStack(alignment: .leading, spacing: Spacing.xs) {
+                StreamingText(text, isStreaming: item.state == .streaming)
+                if item.state == .stopped {
+                    Text("chat.stopped", bundle: .module).font(.caption).foregroundStyle(.secondary)
+                }
+            }
+        }
+    }
+}
+
+/// A line under a message that says how much of a file the model read.
+struct TruncationNote: View {
+    let notice: TruncationNotice
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: Spacing.xs) {
+            ForEach(notice.files, id: \.filename) { file in
+                Text(
+                    String(
+                        format: String(localized: "chat.truncated.file", bundle: .module), file.filename,
+                        file.includedCharacters.formatted(), file.totalCharacters.formatted()))
+            }
+            if let larger = notice.largerModelName {
+                Text(String(format: String(localized: "chat.truncated.larger", bundle: .module), larger))
+            }
+        }
+        .font(.caption)
+        .foregroundStyle(.secondary)
+        .frame(maxWidth: .infinity, alignment: .trailing)
+        .multilineTextAlignment(.trailing)
+        .accessibilityElement(children: .combine)
+        .accessibilityIdentifier("chat.truncated")
     }
 }
 
@@ -111,10 +247,15 @@ private struct ChatComposer: View {
     var body: some View {
         Composer(
             text: $model.draft, isStreaming: model.isStreaming, autofocus: autofocus,
-            dictation: dictation?.composerDictation(),
+            dictation: dictation?.composerDictation(), attachments: model.attachments.map(composerAttachments),
             onSend: {
                 if let dictation { dictation.send() } else { model.send() }
             }, onStop: model.stop
         )
+        .modifier(AttachmentPickers(model: model.attachments))
+    }
+
+    private func composerAttachments(_ attachments: ComposerAttachmentsModel) -> ComposerAttachments {
+        attachments.composerContent(addMenu: AnyView(AddMenuRows(model: attachments)))
     }
 }

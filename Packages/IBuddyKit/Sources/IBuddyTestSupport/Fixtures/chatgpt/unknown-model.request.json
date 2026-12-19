@@ -1,0 +1,17 @@
+{
+  "input" : [
+    {
+      "content" : [
+        {
+          "text" : "Say hi.",
+          "type" : "input_text"
+        }
+      ],
+      "role" : "user"
+    }
+  ],
+  "instructions" : "You are IBuddy, a concise assistant. Use the tools you are given.",
+  "model" : "not-a-real-model-xyz",
+  "store" : false,
+  "stream" : true
+}

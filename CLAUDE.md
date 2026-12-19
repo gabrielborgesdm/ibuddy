@@ -8,7 +8,7 @@ Quick reminders for Claude Code:
 - **The person tries it on a device before any tests.** Build first, install on the Simulator or iPhone, list what to try, then **stop and wait**. Only after they say it works, lock it in with the `tdd-scenario` skill. Bug fixes work the same way: fix, they confirm, then add the regression test.
 - While iterating, run `swift build` and only the targeted tests (`scripts/swift-test.sh <package> --filter <Name>`). Run the full `scripts/swift-test.sh`, `swift scripts/check-architecture.swift` and the other gates once, at the end, before saying a change is done.
 - Use the repo skills (`new-plugin`, `new-provider`, `new-capability-backend`, `ui-component`) instead of hand-scaffolding.
-- Before archiving a change, get it reviewed by the `swift-architect`, `security-reviewer` and `test-reviewer` agents.
+- Before archiving a change, get it reviewed by the `swift-architect`, `security-reviewer` and `test-reviewer` agents, plus `ui-reviewer` when it has UI. A proposal with UI also gets a `ui-reviewer` pass before Build.
 - Commits follow Conventional Commits. Do not add `Co-authored-by` or "Generated with" attribution lines.
 - Run tests through `scripts/swift-test.sh`, which also works when only Command Line Tools are installed.
 

@@ -29,10 +29,10 @@ actor TurnBridge {
     private var isCancelled = false
 
     /// Starts the model answering `prompt`.
-    func start(session: any OnDeviceSession, prompt: String) {
+    func start(session: any OnDeviceSession, prompt: String, images: [ImageInput] = []) {
         generation = Task {
             do {
-                for try await snapshot in session.respond(to: prompt) {
+                for try await snapshot in session.respond(to: prompt, images: images) {
                     self.ingest(snapshot)
                 }
                 self.push(.done)

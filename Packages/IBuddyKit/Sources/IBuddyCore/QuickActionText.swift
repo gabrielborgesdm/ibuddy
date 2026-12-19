@@ -23,4 +23,7 @@ public enum QuickActionText {
 
     /// What to add after an explanation of something only the app can fix.
     public static var openApp: String { localized("quickAction.openApp") }
+
+    /// What to add after saying why a provider couldn't answer, when IBuddy can finish the request.
+    public static var finishInApp: String { localized("quickAction.finishInApp") }
 }

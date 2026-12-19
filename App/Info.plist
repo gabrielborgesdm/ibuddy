@@ -17,6 +17,8 @@
 	</array>
 	<key>IBuddyAppGroupID</key>
 	<string>$(APP_GROUP_ID)</string>
+	<key>NSCameraUsageDescription</key>
+	<string>IBuddy uses the camera when you choose Camera to attach a photo to a message. The photo is prepared on your iPhone and sent only to the model that answers that conversation.</string>
 	<key>NSMicrophoneUsageDescription</key>
 	<string>IBuddy listens while you dictate a message, and turns your speech into text on your iPhone. Audio is never saved or sent anywhere.</string>
 	<key>NSSpeechRecognitionUsageDescription</key>

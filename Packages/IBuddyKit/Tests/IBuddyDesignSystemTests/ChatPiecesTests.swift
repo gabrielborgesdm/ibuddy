@@ -1,0 +1,207 @@
+import CoreGraphics
+import IBuddyTestSupport
+import SwiftUI
+import Testing
+
+@testable import IBuddyDesignSystem
+
+#if canImport(AppKit)
+    import AppKit
+#elseif canImport(UIKit)
+    import UIKit
+#endif
+
+/// The height `view` takes at phone width.
+@MainActor
+func fittedHeight(_ view: some View, width: CGFloat = 390, textSize: DynamicTypeSize = .large) -> CGFloat {
+    let sized = view.frame(width: width).dynamicTypeSize(textSize)
+    #if canImport(AppKit)
+        return NSHostingView(rootView: sized).fittingSize.height
+    #else
+        return UIHostingController(rootView: sized)
+            .sizeThatFits(in: CGSize(width: width, height: .greatestFiniteMagnitude)).height
+    #endif
+}
+
+/// Pieces of the chat for tests: thumbnails, attachments and an answer's actions.
+@MainActor
+enum ChatSamples {
+    static func thumbnail(_ hue: CGFloat) -> Image {
+        guard
+            let context = CGContext(
+                data: nil, width: 120, height: 90, bitsPerComponent: 8, bytesPerRow: 0,
+                space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)
+        else { return Image(systemName: "photo") }
+        context.setFillColor(red: hue, green: 0.5, blue: 1 - hue, alpha: 1)
+        context.fill(CGRect(x: 0, y: 0, width: 120, height: 90))
+        guard let image = context.makeImage() else { return Image(systemName: "photo") }
+        return Image(decorative: image, scale: 1)
+    }
+
+    static func photos(_ count: Int) -> [AttachmentItem] {
+        (0..<count).map {
+            AttachmentItem(
+                name: "Photo \($0 + 1)", kind: .image, thumbnail: thumbnail(CGFloat($0) / CGFloat(max(count, 1))))
+        }
+    }
+
+    static let pdf = AttachmentItem(
+        name: "Residential lease agreement for the apartment on Rua Augusta, signed copy.pdf", kind: .document,
+        typeLabel: "PDF", sizeText: "2.3 MB")
+
+    static let actions = AnswerActionsContent(modelLabel: "GPT-6 Luna", shareText: "Hi!", onCopy: {})
+
+    static let longLine =
+        "let message = \"This line of code is much longer than a phone screen is wide, so it scrolls sideways.\""
+
+    static let table = """
+        | Day | Mon | Tue | Wed | Thu | Fri | Sat | Sun |
+        |-----|-----|-----|-----|-----|-----|-----|-----|
+        | Run | 5 km | — | 8 km | — | 5 km | 12 km | — |
+        | Gym | — | Legs | — | Arms | — | — | Rest |
+        """
+}
+
+@Suite("Chat pieces")
+@MainActor
+struct ChatPiecesTests {
+    @Test(.spec("chat/answer-finishing-doesn-t-move-the-text-above-it"))
+    func finishingKeepsTheTextInPlace() {
+        let text = "Here is an answer long enough to take a couple of lines on a phone-width screen."
+        let streaming = fittedHeight(
+            AnswerLayout(isStreaming: true, actions: ChatSamples.actions) { MarkdownText(text) })
+        let finished = fittedHeight(
+            AnswerLayout(isStreaming: false, actions: ChatSamples.actions, showsActionRow: true) { MarkdownText(text) })
+        let bare = fittedHeight(AnswerLayout(isStreaming: false) { MarkdownText(text) })
+
+        #expect(streaming == finished, "The marker and the action row take the same room")
+        #expect(streaming > bare, "…a slot under the text, not nothing")
+    }
+
+    @Test(.spec("design-system/thinking-indicator-with-reduce-motion"))
+    func indicatorsAreStillWithReduceMotion() {
+        #expect(PulsingDot.phases(reduceMotion: true).count == 1, "One opacity: the dot doesn't pulse")
+        #expect(PulsingDot.phases(reduceMotion: false).count == 2, "Without Reduce Motion it pulses")
+    }
+
+    @Test(.spec("design-system/many-attachments-at-the-largest-text-size"))
+    func manyAttachmentsAtTheLargestTextSize() {
+        let items = ChatSamples.photos(8) + [ChatSamples.pdf, ChatSamples.pdf]
+        let tray = fittedHeight(
+            AttachmentTray(items: items, onRemove: { _ in }), textSize: .accessibility3)
+        let oneRow = fittedHeight(
+            AttachmentTray(items: Array(items.prefix(1)), onRemove: { _ in }), textSize: .accessibility3)
+        #expect(tray <= 64 * 3 + 2 * Spacing.s + 1, "The list scrolls within about three rows: \(tray)")
+        #expect(tray > oneRow, "…and still shows more than one")
+
+        let composer = fittedHeight(
+            Composer(
+                text: .constant("Compare these"), isStreaming: false,
+                attachments: ComposerAttachments(
+                    items: items,
+                    notice: ComposerNoticeContent(
+                        message: "Apple Intelligence takes up to 2 images. Remove 8, or switch to GPT-5.",
+                        symbol: "photo", actionTitle: "Switch to GPT-5", priority: .state)),
+                onSend: {}, onStop: {}), textSize: .accessibility3)
+        // An iPhone is about 844 points tall and the keyboard takes about 340 of them.
+        #expect(composer < 500, "The field and Send stay on screen above the keyboard: \(composer)")
+    }
+
+    /// A long line that wrapped would make the block taller than a one-line block.
+    ///
+    /// The snapshot shows the rest.
+    @Test(.spec("chat/long-code-line-scrolls"))
+    func longCodeLineDoesNotWrap() {
+        let long = fittedHeight(MarkdownText("```swift\n\(ChatSamples.longLine)\n```"))
+        let short = fittedHeight(MarkdownText("```swift\nlet x = 1\n```"))
+        #expect(long == short, "The long line stays on one line, and the block scrolls sideways instead")
+    }
+}
+
+@Suite("Chat piece snapshots", .disabled(if: isMacInCI, "Mac snapshots are checked on the Mac that recorded them"))
+@MainActor
+struct ChatPieceSnapshotTests {
+    @Test(.spec("chat/question-and-answer-layout"))
+    func questionAndAnswerLayout() {
+        assertSnapshots(
+            of: VStack(spacing: Spacing.m) {
+                UserMessage(text: "hello")
+                AnswerLayout(isStreaming: false, actions: ChatSamples.actions, showsActionRow: true) {
+                    MarkdownText("Hi! What can I help you with today? I can check your reminders or answer a question.")
+                }
+            }, named: "question-and-answer")
+    }
+
+    @Test(.spec("chat/long-code-line-scrolls"))
+    func longCodeLineScrolls() {
+        assertSnapshots(of: MarkdownText("```swift\n\(ChatSamples.longLine)\n```"), named: "code-long-line")
+    }
+
+    @Test(.spec("chat/wide-table"))
+    func wideTable() {
+        assertSnapshots(of: MarkdownText(ChatSamples.table), named: "table-wide")
+    }
+
+    @Test(.spec("chat/code-block-still-streaming"))
+    func codeBlockStillStreaming() {
+        assertSnapshots(
+            of: AnswerLayout(isStreaming: true) {
+                // swiftlint:disable:next no_print
+                StreamingText("Here you go:\n\n```swift\nfunc greet() {\n    print(\"hi\")", isStreaming: true)
+            }, named: "code-streaming")
+    }
+
+    @Test(.spec("chat-attachments/message-with-only-attachments"))
+    func messageWithOnlyAttachments() {
+        assertSnapshots(of: UserMessage(text: "", attachments: ChatSamples.photos(2)), named: "message-photos-only")
+    }
+
+    @Test(.spec("chat-attachments/message-with-ten-images"))
+    func messageWithTenImages() {
+        assertSnapshots(
+            of: UserMessage(text: "Which of these is the best?", attachments: ChatSamples.photos(10)),
+            named: "message-ten-photos")
+    }
+
+    @Test(.spec("design-system/jump-button-with-reduce-transparency"))
+    func jumpButtonIsOpaqueWithReduceTransparency() {
+        assertSnapshots(
+            of: JumpToLatestButton(action: {}).environment(\.ibForceOpaqueSurfaces, true), named: "jump-opaque")
+    }
+
+    @Test("the new chat pieces")
+    func newChatPieces() {
+        assertSnapshots(
+            of: VStack(alignment: .leading, spacing: Spacing.m) {
+                AttachmentTray(
+                    items: ChatSamples.photos(2) + [ChatSamples.pdf], destinationNote: "Sent to ChatGPT (OpenAI)",
+                    onRemove: { _ in })
+                ComposerNotice(
+                    ComposerNoticeContent(
+                        message: "Apple Intelligence can't see images.", symbol: "photo",
+                        actionTitle: "Switch to GPT-5", priority: .state),
+                    onAction: {}, onDismiss: {})
+                ToolStatusLine("Checking Reminders…")
+                ThinkingIndicator()
+                AnswerActions(ChatSamples.actions)
+            }, named: "chat-pieces")
+    }
+
+    #if os(iOS)
+        @Test(.spec("design-system/new-chat-pieces-at-the-largest-text-size"))
+        func newChatPiecesAtTheLargestTextSize() {
+            assertSnapshots(
+                of: VStack(alignment: .leading, spacing: Spacing.m) {
+                    FileChip(ChatSamples.pdf, onRemove: {})
+                    ComposerNotice(
+                        ComposerNoticeContent(
+                            message: "Apple Intelligence takes up to 2 images. Remove 3, or switch to GPT-6 Luna.",
+                            symbol: "photo", actionTitle: "Switch to GPT-6 Luna", priority: .state),
+                        onAction: {}, onDismiss: {})
+                    AnswerActions(ChatSamples.actions)
+                    ToolStatusLine("Checking Reminders…")
+                    MarkdownText("```swift\nlet x = 1\n```\n\n" + ChatSamples.table)
+                }, named: "chat-pieces-largest", in: [.lightLargest, .darkLargest])
+        }
+    #endif
+}

@@ -18,7 +18,10 @@ enum ConversationHistory {
             index += 1
             switch message.role {
             case .system: continue
-            case .user: result.append(.user(message.content).labelled(by: policy(of: [message])))
+            case .user:
+                // A message with attachments counts as untrusted, which `ChatMessage.policy` says.
+                let user = ChatMessage.user(message.content, attachments: message.inputAttachments)
+                result.append(user.labelled(by: policy(of: [message]).combining(user.policy)))
             case .assistant:
                 guard message.status != .failed, !message.content.isEmpty else { continue }
                 let tools = toolGroup(in: stored, from: &index)
@@ -75,6 +78,15 @@ enum ConversationHistory {
 
 /// Makes a conversation title from the first message.
 enum ConversationTitle {
+    /// A title for a message that has no text: its first document's name, or its photos.
+    static func make(fromAttachments attachments: [InputAttachment]) -> String? {
+        if let first = attachments.first(where: { $0.kind == .document }) {
+            return AttachmentTitle.document(first.filename, others: attachments.count - 1)
+        }
+        let photos = attachments.filter { $0.kind == .image }.count
+        return photos > 0 ? AttachmentTitle.photos(photos) : nil
+    }
+
     static let maximumLength = 40
 
     /// A short title: the first line, tidied, cut at a word boundary if it is long.

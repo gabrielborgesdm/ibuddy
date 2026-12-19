@@ -21,7 +21,13 @@ The standard for iOS UI is **SwiftUI following Apple's [Human Interface Guidelin
 
 ### Components
 
-`MessageBubble`, `StreamingText`, `MarkdownText`, `Composer` (attachment chips, stop/send morph), `IBCard`, `IBListRow`, `ConfirmationCard`, `EmptyState`. `CitationChip` and `ProviderBadge` arrive with the milestones that need them (M1 and M5).
+`UserMessage`, `AnswerLayout`, `StreamingText`, `MarkdownText`, `Composer` (**+** menu, attachment tray, stop/send morph), `IBCard`, `IBListRow`, `ConfirmationCard`, `EmptyState`. `MessageBubble` stays for plain bubbles. `CitationChip` and `ProviderBadge` arrive with the milestones that need them (M1 and M5).
+
+**The answer layout.** The conversation reads like ChatGPT's. The user's message is a bubble on the trailing side (`UserMessage`), with its attachments above it. An answer is full width with no bubble (`AnswerLayout`). Under it sits one 44-pt slot: while the answer streams it holds a `StreamingMarker` (a pulsing dot), and when the turn ends the same slot holds `AnswerActions` (the model that wrote the answer, Copy and Share), so the text above never moves. Before the first words, a `ThinkingIndicator` shows. While a tool runs, a `ToolStatusLine` ("Checking Reminders…") replaces it. The dots are 10 pt (scaled), hidden from VoiceOver, and still with Reduce Motion; the conversation announces each step once instead. A long-press on a message offers Copy, and on an answer Copy and Share. `CopyFeedbackButton` is the one Copy button: it shows a checkmark and "Copied" for 1.5 s, plays the success haptic and posts an announcement. The clipboard itself is a closure the screen supplies (`ibCopyText` for code blocks), so the design system doesn't touch it. The conversation opens at its latest message and follows a growing answer only while the user is at the bottom; scrolled away, it stays put and shows `JumpToLatestButton`, which jumps without animation under Reduce Motion.
+
+**Markdown theme.** `IBMarkdownTheme` (MarkdownUI's `Theme`) sets a heading scale, `Spacing`-based paragraph and list spacing, inline code on a soft fill, block quotes with a leading bar, tables that scroll sideways, and code blocks (`IBCodeBlock`) with a language label, a Copy button, a monospaced font and sideways scrolling instead of wrapping. There is no syntax highlighting: it would need a dependency and an ADR.
+
+**Attachments.** An attachment is an `AttachmentItem` (plain values: name, kind, type label, size, thumbnail, state). `AttachmentThumbnail` and `FileChip` draw it, each as one accessibility element with a named Remove action and a 44-pt remove target. States: ready, preparing (progress), failed, "No text found", and "No longer available" (a sent attachment whose copy is gone: no button trait, read as "<name>, no longer available"). `AttachmentTray` sits above the field: a sideways row, or at accessibility sizes a list capped at about three rows that scrolls inside, with the destination note ("Sent to ChatGPT (OpenAI)") under it. `SentAttachments` shows the same items above a sent message.
 
 Dictation adds five more, all driven by one `ComposerDictation` value that holds plain text and closures, so the design system never imports a speech framework:
 
@@ -29,15 +35,21 @@ Dictation adds five more, all driven by one `ComposerDictation` value that holds
 - `DictationTranscript` takes the field's place while listening. Settled words are primary and words that may still change are secondary. It grows to six lines and then scrolls with the newest words in view. New words replace the old without animation, so nothing shows twice while the recognizer corrects itself. VoiceOver reads only the settled words.
 - `DictationLevelMeter`: seven bars that follow the voice, or a still `waveform` symbol with Reduce Motion on.
 - `LanguageChip`: a globe, the language's name and a chevron, dropping to a short code when space is tight. Its label always has the full name.
-- `ComposerNotice`: one line above the field for a denied permission, an offline or failed download, or an interrupted session, with "Open Settings" or "Try Again" when there is something to do.
+- `ComposerNotice`: one message above the field with an optional action and a dismiss control, each with a 44-pt target. Its content is a `ComposerNoticeContent` (message, symbol, action title, priority), which dictation and attachments both make. One shows at a time, by priority: a dictation error that stopped listening, then an event that just happened (a limit reached, an unsupported file), then a note about the draft as it stands (a model that can't see the images), then a dictation hint. The announcement for VoiceOver is posted once, after any picker or sheet has finished going away. The action wraps onto more lines at large text sizes rather than being cut off.
+
+A `ComposerAttachments` value (plain values and closures, like `ComposerDictation`) gives the composer its **+** menu (Photos, Camera, Files, Paste Image: the screen supplies the rows), the draft's tray and notice, and why Send is disabled. **+** leads the field row, or the controls row when dictation uses two rows, and is disabled while listening. Send is disabled while an attachment is preparing or failed, or when the caller says why, and its VoiceOver hint names the reason.
 
 Snapshots of these use the opaque surface: over glass, dimmed text and the chip's fill are drawn with vibrancy, which snapshots don't capture.
+
+The conversation's title is the model menu (IBuddyUI `ModelPickerMenu`, through `toolbarTitleMenu`). The system draws the menu, so SwiftUI accessibility modifiers on its rows never reach it: each row is a `Toggle` whose title is the model's name and whose second text is its mark ("Can't see images", "Up to 3 images", "No longer offered"). The system shows that as a subtitle with a checkmark, and VoiceOver reads the name, the mark and "selected", each once.
+
+`ProviderStopCard` (IBuddyUI) shows why a turn ended without an answer from the chosen provider. It has the reason as a title and a sentence, then one or two buttons: the main action (for example "Answer on this iPhone" or "Sign in again") and, when there is a second way out, a plain one. Buttons use `ProviderStopCard.CardButton` so they keep a 44pt target and wrap at accessibility sizes. Once answered, or when a new message arrives, the buttons go away and the card turns into a one-line note. The ChatGPT settings section (`ChatGPTSettingsSection`) uses stock Form rows, with a text sign-in button because OpenAI provides no official asset.
 
 Plugins **must** build their result cards from these components. The SDK re-exports the design system, so a plugin's card looks like the rest of the app.
 
 ### Liquid Glass
 
-- Use `.glassEffect()` and `GlassEffectContainer` for the **composer**. Other surfaces use standard materials.
+- Use `.glassEffect()` and `GlassEffectContainer` for the **composer**, and for the floating controls that sit next to it (the jump-to-latest button, drawn with `ibSurface(in: Circle())`, 44 pt, centered just above the composer without touching its glass). Other surfaces use standard materials.
 - Respect **Reduce Transparency**: fall back to an opaque material.
 - Don't stack glass on glass, and keep text on glass legible (check contrast in snapshots).
 
@@ -50,7 +62,7 @@ Plugins **must** build their result cards from these components. The SDK re-expo
 
 ## Markdown output
 
-Model output is markdown, and SwiftUI `Text` can't render block elements (lists, code blocks, tables). We use **MarkdownUI** (or its successor from the same author, once it's stable). It must handle **streaming** without flicker. Code highlighting comes in M1. See [ADR 0006](decisions/0006-dependency-policy.md).
+Model output is markdown, and SwiftUI `Text` can't render block elements (lists, code blocks, tables). We use **MarkdownUI** (or its successor from the same author, once it's stable). It must handle **streaming** without flicker. There is no syntax highlighting in code blocks, which would need a dependency and an ADR. Remote images are never loaded. See [ADR 0006](decisions/0006-dependency-policy.md).
 
 ## The quality bar (required for every UI change)
 

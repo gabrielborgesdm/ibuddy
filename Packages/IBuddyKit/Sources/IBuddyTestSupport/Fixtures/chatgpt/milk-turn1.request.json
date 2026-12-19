@@ -1,0 +1,39 @@
+{
+  "input" : [
+    {
+      "content" : [
+        {
+          "text" : "Remind me to buy milk tomorrow at 9.",
+          "type" : "input_text"
+        }
+      ],
+      "role" : "user"
+    }
+  ],
+  "instructions" : "You are IBuddy, a concise assistant. Use the tools you are given.",
+  "model" : "gpt-6-luna",
+  "store" : false,
+  "stream" : true,
+  "tools" : [
+    {
+      "description" : "Create a reminder for the user.",
+      "name" : "create_reminder",
+      "parameters" : {
+        "properties" : {
+          "due" : {
+            "description" : "ISO 8601 date and time",
+            "type" : "string"
+          },
+          "title" : {
+            "type" : "string"
+          }
+        },
+        "required" : [
+          "title"
+        ],
+        "type" : "object"
+      },
+      "type" : "function"
+    }
+  ]
+}

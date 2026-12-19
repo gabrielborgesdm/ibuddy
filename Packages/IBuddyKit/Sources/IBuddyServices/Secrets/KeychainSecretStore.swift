@@ -1,6 +1,5 @@
 internal import Foundation
 public import IBuddyCore
-public import IBuddyPluginSDK
 
 /// Secrets in the Keychain, each plugin in its own namespace.
 ///

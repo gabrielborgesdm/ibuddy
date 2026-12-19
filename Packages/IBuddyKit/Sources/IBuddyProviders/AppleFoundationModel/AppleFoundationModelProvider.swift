@@ -7,9 +7,18 @@ internal import Synchronization
 /// Tool calls follow design D3: the model's call is handed out as a `.toolCall` event and stays suspended
 /// until the next request for the same turn brings the result.
 public final class AppleFoundationModelProvider: LLMProvider {
-    public let id: ProviderID = "apple.foundation-model"
+    public let id: ProviderID = .appleOnDevice
     public let displayName = "Apple Intelligence (on-device)"
-    public let capabilities: ProviderCapabilities
+    private let baseCapabilities: ProviderCapabilities
+
+    /// What the provider can do now.
+    ///
+    /// It reads images only when the system model reports that it can, which depends on the OS and the device.
+    public var capabilities: ProviderCapabilities {
+        var result = baseCapabilities
+        result.supportsVision = factory.supportsVision
+        return result
+    }
 
     private let factory: any OnDeviceSessionFactory
     private let availabilitySource: any OnDeviceAvailabilitySource
@@ -22,8 +31,8 @@ public final class AppleFoundationModelProvider: LLMProvider {
     ) {
         self.factory = factory
         self.availabilitySource = availabilitySource
-        self.capabilities = ProviderCapabilities(
-            isOnDevice: true, contextWindowTokens: contextWindowTokens, maxTools: maxTools)
+        self.baseCapabilities = ProviderCapabilities(
+            isOnDevice: true, contextWindowTokens: contextWindowTokens, maxTools: maxTools, tokensPerImage: 600)
     }
 
     public func availability() async -> ProviderAvailability {
@@ -84,12 +93,12 @@ public final class AppleFoundationModelProvider: LLMProvider {
         }
         let bridge = TurnBridge()
         bridges.withLock { $0[request.turnID] = bridge }
-        let (transcript, prompt) = Self.transcript(for: request.messages)
+        let rendered = Self.transcript(for: request.messages, readsImages: factory.supportsVision)
         let handler: OnDeviceToolHandler = { name, arguments in
             try await bridge.handle(name: name, arguments: arguments)
         }
-        let session = factory.makeSession(transcript: transcript, tools: request.tools, toolHandler: handler)
-        await bridge.start(session: session, prompt: prompt)
+        let session = factory.makeSession(transcript: rendered.transcript, tools: request.tools, toolHandler: handler)
+        await bridge.start(session: session, prompt: rendered.prompt, images: rendered.images)
         return bridge
     }
 
@@ -128,11 +137,18 @@ public final class AppleFoundationModelProvider: LLMProvider {
     /// System messages become the instructions. Every other message stays a separate entry with its own role,
     /// so the model can tell its own earlier answers from what the user said, and tool output is never part of
     /// the instructions. When the conversation ends with a user message, that message is the prompt.
-    static func transcript(for messages: [ChatMessage]) -> (transcript: OnDeviceTranscript, prompt: String) {
+    ///
+    /// A user message with `parts` is its text parts joined, and its images when `readsImages` is `true`.
+    static func transcript(
+        for messages: [ChatMessage], readsImages: Bool = false
+    ) -> RenderedConversation {
         var history = messages
         var prompt = "Continue, using the conversation above."
+        var promptImages: [ImageInput] = []
         if let last = history.last, last.role == .user {
-            prompt = last.content
+            let content = userContent(last, readsImages: readsImages)
+            prompt = content.text
+            promptImages = content.images
             history.removeLast()
         }
         var instructions: [String] = []
@@ -142,7 +158,9 @@ public final class AppleFoundationModelProvider: LLMProvider {
             case .system:
                 if !message.content.isEmpty { instructions.append(message.content) }
             case .user:
-                entries.append(.prompt(message.content))
+                let content = userContent(message, readsImages: readsImages)
+                entries.append(
+                    content.images.isEmpty ? .prompt(content.text) : .imagePrompt(content.text, content.images))
             case .assistant:
                 // A message that only made tool calls has no text, and still counts.
                 if !message.content.isEmpty { entries.append(.response(message.content)) }
@@ -153,6 +171,29 @@ public final class AppleFoundationModelProvider: LLMProvider {
                 }
             }
         }
-        return (OnDeviceTranscript(instructions: instructions.joined(separator: "\n\n"), entries: entries), prompt)
+        return RenderedConversation(
+            transcript: OnDeviceTranscript(instructions: instructions.joined(separator: "\n\n"), entries: entries),
+            prompt: prompt, images: promptImages)
+    }
+
+    /// A conversation as the on-device session takes it: the history, the message to answer and its images.
+    struct RenderedConversation {
+        let transcript: OnDeviceTranscript
+        let prompt: String
+        let images: [ImageInput]
+    }
+
+    /// The text and images of a user message: its parts when it has them, else its content.
+    private static func userContent(_ message: ChatMessage, readsImages: Bool) -> (text: String, images: [ImageInput]) {
+        guard !message.parts.isEmpty else { return (message.content, []) }
+        var texts: [String] = []
+        var images: [ImageInput] = []
+        for part in message.parts {
+            switch part {
+            case .text(let text): texts.append(text)
+            case .image(let image): if readsImages { images.append(image) }
+            }
+        }
+        return (texts.joined(separator: "\n\n"), images)
     }
 }

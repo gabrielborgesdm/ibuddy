@@ -46,28 +46,6 @@ public enum ChatRole: String, Sendable, Hashable, Codable {
     case system, user, assistant, tool
 }
 
-/// A file or image the user attached to a message.
-///
-/// Only the type exists in this version. Ingestion arrives with the attachments milestone.
-public struct InputAttachment: Sendable, Hashable, Codable, Identifiable {
-    /// A unique id for the attachment.
-    public let id: UUID
-    /// The file name to show to the user.
-    public let filename: String
-    /// The uniform type identifier, for example `public.png`.
-    public let typeIdentifier: String
-    /// Where the copied file lives in the app group.
-    public let fileURL: URL
-
-    /// Creates an attachment description.
-    public init(id: UUID = UUID(), filename: String, typeIdentifier: String, fileURL: URL) {
-        self.id = id
-        self.filename = filename
-        self.typeIdentifier = typeIdentifier
-        self.fileURL = fileURL
-    }
-}
-
 /// One message in the history sent to a model.
 public struct ChatMessage: Sendable, Hashable, Codable {
     /// Who wrote it.
@@ -82,6 +60,11 @@ public struct ChatMessage: Sendable, Hashable, Codable {
     public var toolResult: ToolResultPayload?
     /// Files attached to a user message.
     public var attachments: [InputAttachment]
+    /// What a provider receives for this message, in order, when it carries more than text.
+    ///
+    /// Filled only while a request is built, from the attachments. It is never saved or encoded, so image bytes
+    /// can't end up in a log or a store by accident. When it is empty, providers use ``content``.
+    public var parts: [MessagePart]
     /// Whether this message may be sent to a cloud provider.
     ///
     /// `false` when it holds, or was built from, content a plugin or a result restricted to the device.
@@ -98,6 +81,7 @@ public struct ChatMessage: Sendable, Hashable, Codable {
         toolCalls: [ToolCall] = [],
         toolResult: ToolResultPayload? = nil,
         attachments: [InputAttachment] = [],
+        parts: [MessagePart] = [],
         cloudAllowed: Bool = true,
         restrictedBy: String? = nil,
         containsUntrusted: Bool = false
@@ -107,9 +91,39 @@ public struct ChatMessage: Sendable, Hashable, Codable {
         self.toolCalls = toolCalls
         self.toolResult = toolResult
         self.attachments = attachments
+        self.parts = parts
         self.cloudAllowed = cloudAllowed
         self.restrictedBy = restrictedBy
         self.containsUntrusted = containsUntrusted
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case role, content, toolCalls, toolResult, attachments, cloudAllowed, restrictedBy, containsUntrusted
+    }
+
+    public init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        self.init(
+            role: try container.decode(ChatRole.self, forKey: .role),
+            content: try container.decode(String.self, forKey: .content),
+            toolCalls: try container.decode([ToolCall].self, forKey: .toolCalls),
+            toolResult: try container.decodeIfPresent(ToolResultPayload.self, forKey: .toolResult),
+            attachments: try container.decode([InputAttachment].self, forKey: .attachments),
+            cloudAllowed: try container.decode(Bool.self, forKey: .cloudAllowed),
+            restrictedBy: try container.decodeIfPresent(String.self, forKey: .restrictedBy),
+            containsUntrusted: try container.decode(Bool.self, forKey: .containsUntrusted))
+    }
+
+    public func encode(to encoder: any Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(role, forKey: .role)
+        try container.encode(content, forKey: .content)
+        try container.encode(toolCalls, forKey: .toolCalls)
+        try container.encodeIfPresent(toolResult, forKey: .toolResult)
+        try container.encode(attachments, forKey: .attachments)
+        try container.encode(cloudAllowed, forKey: .cloudAllowed)
+        try container.encodeIfPresent(restrictedBy, forKey: .restrictedBy)
+        try container.encode(containsUntrusted, forKey: .containsUntrusted)
     }
 
     /// A system message.
@@ -157,12 +171,17 @@ public struct ChatRequest: Sendable, Hashable {
     ///
     /// Empty when the provider doesn't support tools.
     public var tools: [ToolDefinition]
+    /// The model to use, when the provider has more than one and the conversation chose one.
+    ///
+    /// `nil` means the provider's own default.
+    public var modelID: String?
 
     /// Creates a request.
-    public init(turnID: UUID, messages: [ChatMessage], tools: [ToolDefinition] = []) {
+    public init(turnID: UUID, messages: [ChatMessage], tools: [ToolDefinition] = [], modelID: String? = nil) {
         self.turnID = turnID
         self.messages = messages
         self.tools = tools
+        self.modelID = modelID
     }
 }
 

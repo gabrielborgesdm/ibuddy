@@ -16,6 +16,7 @@ struct AddReminderTool: AssistantTool {
         ], required: ["title"])
     let effect = ToolEffect.write
     let trust = OutputTrust.trusted
+    var progressTitle: String? { String(localized: "reminders.progress.add", bundle: .module) }
 
     let store: any ReminderStore
     let permissions: any PermissionsBroker

@@ -18,6 +18,9 @@ extension Orchestrator {
         let (context, tainted, sink) = (turn.context, turn.tainted, turn.sink)
         let match = offered.first { $0.modelName == call.name }
         sink(.toolStarted(call, match?.toolID))
+        if let match {
+            sink(.toolStatus(match.tool.progressTitle ?? ToolStatusText.using(match.manifest.name)))
+        }
         guard let match else {
             let names = offered.map(\.modelName).sorted().joined(separator: ", ")
             return failure(call, nil, "There is no tool named '\(call.name)'. Available tools: \(names).")
@@ -27,19 +30,7 @@ extension Orchestrator {
         } catch {
             return failure(call, match.toolID, "Invalid arguments for '\(call.name)': \(describe(error))")
         }
-        let effect = match.tool.effect
-        let remembered = ConfirmationPolicy.offersAlwaysAllow(for: effect) && alwaysAllow.isAlwaysAllowed(match.toolID)
-        if ConfirmationPolicy.mustConfirm(effect: effect, alwaysAllowed: remembered, turnTainted: tainted) {
-            switch await confirm(match, call, in: turn) {
-            case .approve(let always):
-                if always, ConfirmationPolicy.offersAlwaysAllow(for: effect) { alwaysAllow.allowAlways(match.toolID) }
-            case .deny:
-                return failure(
-                    call, match.toolID, "The user declined to run '\(call.name)'.", declined: true)
-            case .dismissed:
-                return failure(call, match.toolID, "The user did not answer, so '\(call.name)' was not run.")
-            }
-        }
+        if let refused = await askIfNeeded(match, call, tainted: tainted, in: turn) { return refused }
         try Task.checkCancellation()
         let output: ToolOutput
         do {
@@ -61,6 +52,26 @@ extension Orchestrator {
             result: ToolResultPayload(callID: call.id, name: call.name, content: content, isError: output.isError),
             attachments: output.attachments, actions: output.actions, policy: policy,
             needsForegroundPermission: output.needsForegroundPermission)
+    }
+
+    /// Asks the user when the tool needs it, and returns the failure to report when they don't approve.
+    private func askIfNeeded(
+        _ match: CatalogTool, _ call: ToolCall, tainted: Bool, in turn: ToolTurn
+    ) async -> ToolRun? {
+        let effect = match.tool.effect
+        let remembered = ConfirmationPolicy.offersAlwaysAllow(for: effect) && alwaysAllow.isAlwaysAllowed(match.toolID)
+        guard ConfirmationPolicy.mustConfirm(effect: effect, alwaysAllowed: remembered, turnTainted: tainted) else {
+            return nil
+        }
+        switch await confirm(match, call, in: turn) {
+        case .approve(let always):
+            if always, ConfirmationPolicy.offersAlwaysAllow(for: effect) { alwaysAllow.allowAlways(match.toolID) }
+            return nil
+        case .deny:
+            return failure(call, match.toolID, "The user declined to run '\(call.name)'.", declined: true)
+        case .dismissed:
+            return failure(call, match.toolID, "The user did not answer, so '\(call.name)' was not run.")
+        }
     }
 
     func confirm(

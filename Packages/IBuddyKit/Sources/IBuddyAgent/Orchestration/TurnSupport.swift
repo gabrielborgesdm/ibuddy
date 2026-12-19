@@ -41,10 +41,15 @@ final class TurnControl: Sendable {
 /// Whether a model response has produced anything yet.
 final class Progress: Sendable {
     private let didStart = Mutex(false)
+    private let streamed = Mutex("")
 
     var started: Bool { didStart.withLock { $0 } }
+    /// What the response has said so far.
+    var text: String { streamed.withLock { $0 } }
 
     func markStarted() { didStart.withLock { $0 = true } }
+
+    func append(_ fragment: String) { streamed.withLock { $0 += fragment } }
 }
 
 /// The providers a turn has used so far, and which one is answering.
@@ -52,17 +57,38 @@ final class TurnRoute: Sendable {
     private struct State {
         var serving: ProviderID?
         var used: [any LLMProvider] = []
+        var announcedStayingOnDevice = false
+        var announcedTruncation = false
     }
 
     let configuration: RoutingConfiguration
+    /// The files this turn has read, so each is opened once.
+    let attachments: TurnAttachments
     private let state = Mutex(State())
 
-    init(configuration: RoutingConfiguration) {
+    init(configuration: RoutingConfiguration, attachments: TurnAttachments) {
         self.configuration = configuration
+        self.attachments = attachments
     }
 
     var serving: ProviderID? { state.withLock { $0.serving } }
     var usedProviders: [any LLMProvider] { state.withLock { $0.used } }
+
+    /// Records that the turn said its conversation stays on-device. `false` if it already had.
+    func markAnnouncedStayingOnDevice() -> Bool {
+        state.withLock { state in
+            defer { state.announcedStayingOnDevice = true }
+            return !state.announcedStayingOnDevice
+        }
+    }
+
+    /// Records that the turn reported cut documents. `false` if it already had.
+    func markAnnouncedTruncation() -> Bool {
+        state.withLock { state in
+            defer { state.announcedTruncation = true }
+            return !state.announcedTruncation
+        }
+    }
 
     func use(_ provider: any LLMProvider) {
         state.withLock { state in

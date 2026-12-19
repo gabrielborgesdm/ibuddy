@@ -52,5 +52,5 @@ operations:
       - Report failures with their output; never skip or weaken tests to get green
   archive:
     guidance:
-      - Before archiving, ask the swift-architect, security-reviewer and test-reviewer agents to review the change and resolve their blockers
+      - Before archiving, ask the swift-architect, security-reviewer and test-reviewer agents to review the change and resolve their blockers. Run them as the "Running the review agents" section of AGENTS.md describes, in parallel, each with its own file slice, and with the gate results in the prompt instead of rerunning the gates
       - Update docs/ROADMAP.md status for the milestone

@@ -14,6 +14,12 @@ A plugin gives IBuddy three things:
 
 Start with <doc:BuildYourFirstPlugin>, which walks through the Reminders plugin that ships with the app.
 
+## What's new
+
+**0.3.0.** A tool can say what the chat shows while it runs, with the optional ``AssistantTool/progressTitle``. The attachment types in the core module changed shape: `InputAttachment` now has a `kind`, a `storagePath` relative to the attachments directory and a `byteCount` in place of an absolute `fileURL`, and `ChatMessage` gained `parts`. Nothing used `InputAttachment` before, so no plugin is affected. A plugin targeting 0.2.0 is not loaded by 0.3.0 while the major version is 0.
+
+**0.2.0.** `SecretStore` and `HTTPClient` moved down into IBuddy's core module, so providers can use them too. This module re-exports that module, so a plugin that writes `import IBuddyPluginSDK` sees both types as before and needs no change. `HTTPClient` gained `lines(for:)`, which streams a response line by line, with a default that buffers through `send`. A plugin targeting 0.1.0 is not loaded by 0.2.0 while the major version is 0.
+
 ## Topics
 
 ### Essentials
