@@ -63,7 +63,8 @@ extension Orchestrator {
         guard ConfirmationPolicy.mustConfirm(effect: effect, alwaysAllowed: remembered, turnTainted: tainted) else {
             return nil
         }
-        switch await confirm(match, call, in: turn) {
+        let reason: ConfirmationReason? = tainted && remembered ? .untrustedContent : nil
+        switch await confirm(match, call, reason: reason, in: turn) {
         case .approve(let always):
             if always, ConfirmationPolicy.offersAlwaysAllow(for: effect) { alwaysAllow.allowAlways(match.toolID) }
             return nil
@@ -75,7 +76,7 @@ extension Orchestrator {
     }
 
     func confirm(
-        _ match: CatalogTool, _ call: ToolCall, in turn: ToolTurn
+        _ match: CatalogTool, _ call: ToolCall, reason: ConfirmationReason? = nil, in turn: ToolTurn
     ) async -> ConfirmationAnswer {
         let (context, sink, presenter) = (turn.context, turn.sink, turn.confirmations)
         let summary =
@@ -83,7 +84,7 @@ extension Orchestrator {
             ?? "Run \(call.name) with \(Self.json(call.arguments))"
         let request = ConfirmationRequest(
             toolID: match.toolID, summary: summary,
-            allowsAlwaysAllow: ConfirmationPolicy.offersAlwaysAllow(for: match.tool.effect))
+            allowsAlwaysAllow: ConfirmationPolicy.offersAlwaysAllow(for: match.tool.effect), reason: reason)
         sink(.confirmationNeeded(request))
         // Waiting for the user doesn't count toward the turn's deadline.
         return await TurnTimeBudget.paused { await presenter.confirm(request) }

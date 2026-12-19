@@ -23,6 +23,19 @@ extension ChatGPTAccount {
         listing.withLock { !$0.rejected.contains(slug) && ($0.ids.isEmpty || $0.ids.contains(slug)) }
     }
 
+    /// Whether the provider may offer web search with the model `slug`.
+    ///
+    /// It is `true` until OpenAI refuses search for that model on this account.
+    public nonisolated func allowsWebSearch(_ slug: String) -> Bool {
+        listing.withLock { !$0.searchRefused.contains(slug) }
+    }
+
+    /// Records that OpenAI refused web search for the model `slug`, so later requests don't offer it.
+    public nonisolated func webSearchRefused(_ slug: String) {
+        _ = listing.withLock { $0.searchRefused.insert(slug) }
+        logSink.log(.info, "ChatGPT: OpenAI refused web search for this account, so answers go without it")
+    }
+
     /// The launch work: the launch check, then a fresh model list for a signed-in account.
     public func prepareForLaunch() async {
         await prepare()

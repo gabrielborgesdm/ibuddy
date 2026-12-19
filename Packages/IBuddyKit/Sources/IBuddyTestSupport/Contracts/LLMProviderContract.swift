@@ -62,7 +62,7 @@ public enum LLMProviderContract {
             }
             #expect(!fragments.isEmpty, "A text response has at least one text fragment")
             #expect(!fragments.joined().isEmpty, "The fragments make up a non-empty answer")
-            expectWellFormed(events)
+            expectWellFormed(events, from: provider)
         } catch {
             Issue.record("The text response failed: \(error)")
         }
@@ -89,7 +89,7 @@ public enum LLMProviderContract {
                     Issue.record("The arguments don't conform to the tool's schema: \(error)")
                 }
             }
-            expectWellFormed(events)
+            expectWellFormed(events, from: provider)
         } catch {
             Issue.record("The tool-call response failed: \(error)")
         }
@@ -113,7 +113,7 @@ public enum LLMProviderContract {
                 return nil
             }.joined()
             #expect(!text.isEmpty, "The provider answers using the tool result")
-            expectWellFormed(events)
+            expectWellFormed(events, from: provider)
         } catch {
             Issue.record("Continuing after a tool result failed: \(error)")
         }
@@ -177,6 +177,20 @@ public enum LLMProviderContract {
     }
 
     // MARK: - Helpers
+
+    /// Checks the rules every response from `provider` follows: one `finished`, last, and no web search
+    /// events unless the provider declares web search.
+    public static func expectWellFormed(_ events: [ChatEvent], from provider: any LLMProvider) {
+        expectWellFormed(events)
+        guard !provider.capabilities.supportsWebSearch else { return }
+        let searchEvents = events.filter {
+            switch $0 {
+            case .webSearch, .citation: true
+            default: false
+            }
+        }
+        #expect(searchEvents.isEmpty, "A provider without web search reports no search or citation")
+    }
 
     /// Checks the ordering rules every response follows: one `finished`, and it comes last.
     public static func expectWellFormed(_ events: [ChatEvent]) {

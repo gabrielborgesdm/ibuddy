@@ -34,6 +34,8 @@ public struct MarkdownText: View {
             .markdownImageProvider(PlaceholderImageProvider())
             .markdownInlineImageProvider(PlaceholderInlineImageProvider())
             .textSelection(.enabled)
+            // Rewriting covers inline links. This also stops autolinks and reference links to another app.
+            .environment(\.openURL, OpenURLAction { MarkdownPreparation.opens($0) ? .systemAction : .discarded })
             .task(id: text) {
                 let wait = Self.throttle - (ContinuousClock.now - shownAt)
                 if wait > .zero { try? await Task.sleep(for: wait) }
@@ -46,8 +48,9 @@ public struct MarkdownText: View {
 
 /// Makes markdown safe and tidy to render.
 enum MarkdownPreparation {
-    /// `markdown`, with remote images replaced by links that show their alt text, and, while streaming, an
-    /// open code block closed.
+    /// `markdown`, with remote images replaced by links that show their alt text, links that aren't `http`,
+    /// `https`, `mailto` or `tel` replaced by their text, and, while streaming, an open code block closed and a
+    /// link that hasn't finished arriving hidden.
     static func prepare(_ markdown: String, isStreaming: Bool) -> String {
         var lines: [String] = []
         var openFence: String?
@@ -60,11 +63,55 @@ enum MarkdownPreparation {
                 }
                 lines.append(line)
             } else {
-                lines.append(openFence == nil ? neutralizingImages(in: line) : line)
+                lines.append(openFence == nil ? neutralizingLinks(in: neutralizingImages(in: line)) : line)
             }
         }
         if isStreaming, let openFence { lines.append(openFence) }
+        if isStreaming, openFence == nil, let last = lines.popLast() { lines.append(hidingUnfinishedLink(in: last)) }
         return lines.joined(separator: "\n")
+    }
+
+    /// The schemes a link in an answer may open. `mailto` and `tel` stay, because the system confirms before
+    /// sending or calling.
+    static let openableSchemes: Set<String> = ["http", "https", "mailto", "tel"]
+
+    /// Whether a tapped link in an answer may open: only when its scheme is openable.
+    static func opens(_ url: URL) -> Bool {
+        url.scheme.map { openableSchemes.contains($0.lowercased()) } ?? false
+    }
+
+    /// A line with each link whose scheme isn't openable reduced to its text.
+    ///
+    /// `[text](address)` becomes `text`, so a link in an answer can't launch another app. Images were already turned into links, so this sees every link.
+    private static func neutralizingLinks(in line: String) -> String {
+        guard line.contains("](") else { return line }
+        return line.replacing(/\[(?<text>[^\[\]]*)\]\((?<url>[^)\s]*)(?:\s+"[^"]*")?\)/) { match in
+            let address = String(match.output.url)
+            guard let colon = address.firstIndex(of: ":"),
+                !address[..<colon].contains("/"), !address[..<colon].contains("?"), !address[..<colon].contains("#")
+            else { return String(match.output.0) }
+            let scheme = address[..<colon].lowercased()
+            return openableSchemes.contains(scheme) ? String(match.output.0) : String(match.output.text)
+        }
+    }
+
+    /// The last line of a streaming answer, without a link that is still arriving.
+    ///
+    /// A citation, `([site](…`,
+    /// is hidden until it is complete, and any other link shows only its text.
+    static func hidingUnfinishedLink(in line: String) -> String {
+        if let open = line.range(of: "([", options: .backwards), !line[open.lowerBound...].contains("))") {
+            var kept = line[..<open.lowerBound]
+            while kept.last == " " { kept = kept.dropLast() }
+            return String(kept)
+        }
+        guard let bracket = line.lastIndex(of: "[") else { return line }
+        let tail = line[bracket...]
+        if let close = tail.range(of: "]("), !tail[close.upperBound...].contains(")") {
+            return String(line[..<bracket]) + tail[tail.index(after: tail.startIndex)..<close.lowerBound]
+        }
+        if !tail.contains("]") { return String(line[..<bracket]) + tail.dropFirst() }
+        return line
     }
 
     private static func fenceMarker(of line: String) -> String? {

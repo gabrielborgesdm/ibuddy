@@ -7,6 +7,8 @@ struct ChatGPTAPIError: Error, Sendable, Hashable {
     let status: Int?
     /// The `error.code` from the body.
     let code: String?
+    /// The `error.param` from the body: the request field OpenAI objected to.
+    var param: String?
 }
 
 /// What the provider does about a failure.
@@ -17,13 +19,25 @@ enum ChatGPTFailureAction: Sendable, Hashable {
     case endSession(UnavailableReason, then: ProviderError)
     /// The chosen model isn't offered. Tell the account to read the list again, then fail with `.modelNotOffered`.
     case modelRejected
+    /// OpenAI refused web search for this account. Send the request again once without it, and remember the model.
+    case dropWebSearchAndRetry
     /// Fail with `error`.
     case fail(ProviderError)
 }
 
 /// Maps what OpenAI says went wrong to a typed provider error (the design's error table).
 enum ChatGPTErrorMapping {
-    static func action(for error: ChatGPTAPIError) -> ChatGPTFailureAction {
+    /// What to do about `error`.
+    ///
+    /// - Parameters:
+    ///   - error: What OpenAI said went wrong.
+    ///   - offeredWebSearch: Whether the refused request offered web search. A refusal of its tools can then only
+    ///     be about search, because function tools are always supported.
+    /// - Returns: Renew the session, resend without web search, or fail with a provider error.
+    static func action(for error: ChatGPTAPIError, offeredWebSearch: Bool = false) -> ChatGPTFailureAction {
+        if error.code == "subscription_sharing_unsupported_capability" {
+            return offeredWebSearch && error.param == "tools" ? .dropWebSearchAndRetry : .fail(.unknown)
+        }
         if let known = action(forCode: error.code ?? "") { return known }
         switch error.status {
         case 401: return .renewAndRetry
@@ -51,7 +65,9 @@ enum ChatGPTErrorMapping {
 
     /// The error from a failed HTTP response, given its status and body text.
     static func error(status: Int, body: String) -> ChatGPTAPIError {
-        ChatGPTAPIError(status: status, code: code(inBody: body))
+        let value = try? JSONDecoder().decode(JSONValue.self, from: Data(body.utf8))
+        return ChatGPTAPIError(
+            status: status, code: value.flatMap(code(in:)), param: value.flatMap(param(in:)))
     }
 
     /// The `error.code` in an error body, or `nil`.
@@ -64,6 +80,12 @@ enum ChatGPTErrorMapping {
     static func code(in value: JSONValue) -> String? {
         value["error"]?["code"]?.stringValue ?? value["response"]?["error"]?["code"]?.stringValue
             ?? value["code"]?.stringValue
+    }
+
+    /// The request field a JSON error objects to, in the same shapes as ``code(in:)``.
+    static func param(in value: JSONValue) -> String? {
+        value["error"]?["param"]?.stringValue ?? value["response"]?["error"]?["param"]?.stringValue
+            ?? value["param"]?.stringValue
     }
 
     /// The error a failure that isn't an OpenAI answer maps to.

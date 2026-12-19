@@ -1,5 +1,6 @@
 import AppIntents
 import IBuddyAgent
+import IBuddyCore
 
 /// "Ask IBuddy": runs a full agent turn from Siri, Shortcuts or Spotlight without opening the app.
 ///
@@ -29,17 +30,19 @@ struct AskIBuddyIntent: AppIntent {
         // Siri and Shortcuts have their own confirmation UI. Tools that change something ask through it.
         let confirmations = IntentConfirmationPresenter { request in
             try await requestConfirmation(
-                actionName: .continue, dialog: IntentDialog(stringLiteral: request.summary))
+                actionName: .continue, dialog: IntentDialog(stringLiteral: request.spokenQuestion))
         }
         let result = await environment.quickAction.ask(prompt, confirmations: confirmations)
         if result.continuation != nil, let url = result.continueURL, let link = DeepLink(url: url) {
             do {
-                try await continueInForeground(IntentDialog(stringLiteral: result.message), alwaysConfirm: true)
+                try await continueInForeground(
+                    IntentDialog(stringLiteral: result.spokenMessage), alwaysConfirm: true)
                 await MainActor.run { environment.router.open(link) }
             } catch {
                 // The user chose to stay where they are. The answer is still returned below.
             }
         }
-        return .result(value: result.message, dialog: IntentDialog(stringLiteral: result.message))
+        // Siri would read link addresses aloud. The value keeps them, for Shortcuts.
+        return .result(value: result.message, dialog: IntentDialog(stringLiteral: result.spokenMessage))
     }
 }

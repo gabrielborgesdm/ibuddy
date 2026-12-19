@@ -49,6 +49,17 @@ bubble (``AnswerLayout``), and under it one slot holds a ``StreamingMarker`` whi
 - ``Composer``
 - ``ConfirmationCard``
 
+### Web sources
+
+When an answer cites web pages, each citation becomes a ``CitationChip`` under the paragraph that cites it
+(``Citations`` finds them), and ``AnswerActions`` offers Sources, a list of ``SourceRow``s built from
+``SourceItem``s. Everything opens with `openURL`, in the default browser, and nothing is fetched to show it.
+
+- ``SourceItem``
+- ``SourceRow``
+- ``CitationChip``
+- ``Citations``
+
 ### Attachments
 
 An attachment is drawn from an ``AttachmentItem``: a ``AttachmentThumbnail`` for an image and a ``FileChip`` for a

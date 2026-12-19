@@ -34,6 +34,11 @@ public struct QuickActionResult: Sendable, Hashable {
         self.wasStopped = wasStopped
     }
 
+    /// What Siri says: the answer without links, citations or web addresses, which it would read aloud.
+    ///
+    /// ``message`` keeps them, for Shortcuts.
+    public var spokenMessage: String { SpokenAnswer.plain(message) }
+
     /// The link that opens the app for ``continuation``.
     public var continueURL: URL? {
         switch continuation {

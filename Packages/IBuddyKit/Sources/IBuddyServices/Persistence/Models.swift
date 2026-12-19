@@ -147,6 +147,8 @@ public struct StoredMessage: Sendable, Hashable, Identifiable {
     public var modelID: String?
     /// The name of that model as it was shown.
     public var modelDisplayName: String?
+    /// The web pages an answer cited, in the order first cited.
+    public var sources: [WebCitation]
 
     /// Creates a stored message value.
     public init(
@@ -154,8 +156,10 @@ public struct StoredMessage: Sendable, Hashable, Identifiable {
         providerID: String?, createdAt: Date, toolCallID: String?, toolID: String?, toolName: String?,
         toolArguments: String?, toolIsError: Bool, cloudAllowed: Bool, restrictedBy: String?,
         containsUntrusted: Bool, attachments: [IBuddyPluginSDK.Attachment], stop: StoredStop? = nil,
-        inputAttachments: [InputAttachment] = [], modelID: String? = nil, modelDisplayName: String? = nil
+        inputAttachments: [InputAttachment] = [], modelID: String? = nil, modelDisplayName: String? = nil,
+        sources: [WebCitation] = []
     ) {
+        self.sources = sources
         self.inputAttachments = inputAttachments
         self.modelID = modelID
         self.modelDisplayName = modelDisplayName
@@ -254,14 +258,17 @@ public struct MessageUpdate: Sendable, Hashable {
     public var modelID: String?
     /// The name of that model as it was shown.
     public var modelDisplayName: String?
+    /// Replaces the web pages the answer cited.
+    public var sources: [WebCitation]?
 
     /// Creates an update.
     public init(
         content: String? = nil, status: MessageStatus? = nil, providerID: String? = nil,
         cloudAllowed: Bool? = nil, restrictedBy: String? = nil, containsUntrusted: Bool? = nil,
         attachments: [IBuddyPluginSDK.Attachment]? = nil, stop: StoredStop? = nil, clearStop: Bool = false,
-        modelID: String? = nil, modelDisplayName: String? = nil
+        modelID: String? = nil, modelDisplayName: String? = nil, sources: [WebCitation]? = nil
     ) {
+        self.sources = sources
         self.modelID = modelID
         self.modelDisplayName = modelDisplayName
         self.stop = stop

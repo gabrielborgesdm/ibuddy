@@ -54,12 +54,13 @@ Packages/IBuddyPlugins/* ──► IBuddyPluginSDK only
 ```swift
 protocol LLMProvider: Sendable {
     var id: ProviderID { get }
-    var capabilities: ProviderCapabilities { get } // streaming, tools, vision, onDevice, contextWindow,
-                                                   // knowledgeCutoff, nativeWebSearch
+    var capabilities: ProviderCapabilities { get } // streaming, tools, vision, webSearch, onDevice,
+                                                   // contextWindow, knowledgeCutoff
     func availability() async -> ProviderAvailability
     func stream(_ request: ChatRequest) -> AsyncThrowingStream<ChatEvent, any Error>
 }
-// ChatEvent: .textDelta(String) | .toolCall(ToolCall) | .finished(Usage?)
+// ChatEvent: .text(String) | .toolCall(ToolCall) | .webSearch(WebSearchActivity) | .citation(WebCitation)
+//            | .finished(Usage?)
 ```
 
 Each provider translates the shared tool format into its own:
@@ -70,6 +71,8 @@ Each provider translates the shared tool format into its own:
 The future self-hostable proxy is just another provider.
 
 **ChatGPT.** `ChatGPTProvider` (Providers) streams `POST /v1/responses` with `store: false` and maps what OpenAI says to typed `ProviderError`s through `ChatGPTErrorMapping`. It knows nothing about sign-in: it gets an `AccessTokenSource` (Core) that hands it a valid token, renews it once after a rejection, says why there is no session and ends a session OpenAI refused. `ChatGPTAccount` (Services) is the actor that implements it: OAuth code with PKCE and OIDC against `auth.openai.com`, a loopback listener for the redirect, renewal, the model list, and sign-out with revocation. Its tokens live in the Keychain under `dev.ibuddy.account.openai.chatgpt`, a service name `KeychainSecretStore` gives plugins no way to reach (they get `dev.ibuddy.secrets.<pluginId>`). See [ADR 0016](decisions/0016-chatgpt-sign-in-on-ios.md).
+
+**Web search.** A provider that can search the web itself declares `supportsWebSearch`, and the agent then sets `ChatRequest.webSearch` on every request of the turn. Only ChatGPT does: it offers OpenAI's hosted `web_search` tool next to the function tools, without forcing it, so the model decides. The provider reports a search starting and finishing (`.webSearch`) and each page the answer cites once (`.citation`, `http` and `https` only). If OpenAI refuses search for the account (`subscription_sharing_unsupported_capability` on `tools`), the provider sends the request once more without it and tells `ChatGPTAccount`, which stops offering search with that model until sign-out, another account or a relaunch. In the agent, the first search of a turn makes it untrusted before anything else is reported, searches in a row show one "Searching the web…" status, and `TurnRecorder` saves the cited pages on the turn's last answer with text (`MessageRecord.sources`). Search results never enter IBuddy's history: the answer's text carries its citations.
 
 ### 3.2 Plugins
 
@@ -223,7 +226,7 @@ What the implementation settled, where it differs from the first sketch:
 
 **Stopped turns.** The turn ends with `TurnOutcome.providerStopped(ProviderStop, TurnCheckpoint)`. The checkpoint keeps the history, the completed tool calls and any streamed text, so continuing never runs a tool twice. `ConversationTurnRunner` saves the stop on the assistant message (`StoredStop`: the reason as JSON, the offered provider and whether it is retired). `TurnRunner.resume(…, provider:)` continues from the checkpoint with the chosen provider for that one turn. It bypasses routing but still enforces `cloudAllowed` and a conversation that stays on the device. See [ADR 0017](decisions/0017-stop-instead-of-switch.md). A new user message, or an answered resume, retires the stop's actions, and the card becomes a note. Quick actions return the stop's message and the conversation holds the card, so opening IBuddy shows what to do. The UI side is `ProviderStopCard` (see [DESIGN.md](DESIGN.md)).
 
-**Schema V2.** SwiftData has `SchemaV1` and `SchemaV2`, with a lightweight migration. V2 adds the stored stop to a message and the "stays on-device" mark to a conversation.
+**Schema.** SwiftData has `SchemaV1` to `SchemaV4`, each a lightweight migration from the one before. V2 adds the stored stop to a message and the "stays on-device" mark to a conversation. V3 adds a conversation's model, a message's input attachments and the model that wrote an answer. V4 adds a message's cited web pages (`sources`, an encoded `[WebCitation]`, read back dropping anything that isn't `http` or `https`).
 
 ### 5.2 Dictation in the composer
 

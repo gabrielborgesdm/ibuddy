@@ -6,9 +6,20 @@ internal import IBuddyCore
 /// ChatGPT's plan usage accepts a small part of the API: the system text goes in `instructions`, the
 /// history is `input` items, tools are functions, and the response is always streamed and never stored.
 /// None of the sampling or bookkeeping fields are sent, because plan usage refuses them.
+///
+/// When the request allows it, the hosted web search tool is offered after the functions. No `tool_choice` is
+/// sent, so the model decides whether to search.
 enum ResponsesMapping {
     /// The JSON body for `request`, for the model `model`.
-    static func body(for request: ChatRequest, model: String) throws -> Data {
+    ///
+    /// - Parameters:
+    ///   - request: The conversation, tools and options to send.
+    ///   - model: The model's slug.
+    ///   - withoutWebSearch: Leaves web search out even when the request allows it, for the resend after OpenAI
+    ///     refused it.
+    /// - Returns: The encoded JSON body.
+    /// - Throws: An encoding error.
+    static func body(for request: ChatRequest, model: String, withoutWebSearch: Bool = false) throws -> Data {
         var instructions: [String] = []
         var input: [JSONValue] = []
         for message in request.messages {
@@ -22,7 +33,9 @@ enum ResponsesMapping {
             "model": .string(model), "store": .bool(false), "stream": .bool(true), "input": .array(input),
         ]
         if !instructions.isEmpty { body["instructions"] = .string(instructions.joined(separator: "\n\n")) }
-        if !request.tools.isEmpty { body["tools"] = .array(try request.tools.map(function(for:))) }
+        var tools = try request.tools.map(function(for:))
+        if request.webSearch && !withoutWebSearch { tools.append(.object(["type": .string("web_search")])) }
+        if !tools.isEmpty { body["tools"] = .array(tools) }
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
         return try encoder.encode(JSONValue.object(body))

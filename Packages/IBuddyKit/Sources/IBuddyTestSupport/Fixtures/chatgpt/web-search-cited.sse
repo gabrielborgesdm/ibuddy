@@ -1,0 +1,56 @@
+event: response.created
+data: {"type":"response.created","response":{"id":"id_1","status":"in_progress"},"sequence_number":0}
+
+event: response.in_progress
+data: {"type":"response.in_progress","response":{"id":"id_1","status":"in_progress"},"sequence_number":1}
+
+event: response.output_item.added
+data: {"type":"response.output_item.added","item":{"id":"id_2","type":"web_search_call","status":"in_progress"},"output_index":0,"sequence_number":2}
+
+event: response.web_search_call.in_progress
+data: {"type":"response.web_search_call.in_progress","item_id":"id_2","output_index":0,"sequence_number":3}
+
+event: response.web_search_call.searching
+data: {"type":"response.web_search_call.searching","item_id":"id_2","output_index":0,"sequence_number":4}
+
+event: response.web_search_call.completed
+data: {"type":"response.web_search_call.completed","item_id":"id_2","output_index":0,"sequence_number":5}
+
+event: response.output_item.done
+data: {"type":"response.output_item.done","item":{"id":"id_2","type":"web_search_call","status":"completed","action":{"type":"search","queries":["site:apple.com/newsroom latest iOS version released iOS December 2026","Apple iOS latest version software updates official"],"query":"site:apple.com/newsroom latest iOS version released iOS December 2026"}},"output_index":0,"sequence_number":6}
+
+event: response.output_item.added
+data: {"type":"response.output_item.added","item":{"id":"id_3","type":"message","status":"in_progress","content":[],"phase":"final_answer","role":"assistant"},"output_index":1,"sequence_number":7}
+
+event: response.content_part.added
+data: {"type":"response.content_part.added","content_index":0,"item_id":"id_3","output_index":1,"part":{"type":"output_text","annotations":[],"text":""},"sequence_number":8}
+
+event: response.output_text.delta
+data: {"type":"response.output_text.delta","content_index":0,"delta":"The latest released version is **iOS","item_id":"id_3","output_index":1,"sequence_number":9}
+
+event: response.output_text.delta
+data: {"type":"response.output_text.delta","content_index":0,"delta":" 27.3","item_id":"id_3","output_index":1,"sequence_number":10}
+
+event: response.output_text.delta
+data: {"type":"response.output_text.delta","content_index":0,"delta":"**. ","item_id":"id_3","output_index":1,"sequence_number":11}
+
+event: response.output_text.delta
+data: {"type":"response.output_text.delta","content_index":0,"delta":"([apple.com](https://www.apple.com/newsroom/2026/12/apple-expands-siri-ai-to-be-even-more-helpful-with-27-3-software-updates/?utm_source=openai))","item_id":"id_3","output_index":1,"sequence_number":12}
+
+event: response.output_text.annotation.added
+data: {"type":"response.output_text.annotation.added","annotation":{"type":"url_citation","end_index":190,"start_index":45,"title":"Apple expands Siri AI to be even more helpful with 27.3 software updates - Apple","url":"https://www.apple.com/newsroom/2026/12/apple-expands-siri-ai-to-be-even-more-helpful-with-27-3-software-updates/?utm_source=openai"},"annotation_index":0,"content_index":0,"item_id":"id_3","output_index":1,"sequence_number":13}
+
+event: response.metadata
+data: {"type":"response.metadata","sequence_number":14}
+
+event: response.output_text.done
+data: {"type":"response.output_text.done","content_index":0,"item_id":"id_3","output_index":1,"sequence_number":15,"text":"The latest released version is **iOS 27.3**. ([apple.com](https://www.apple.com/newsroom/2026/12/apple-expands-siri-ai-to-be-even-more-helpful-with-27-3-software-updates/?utm_source=openai))"}
+
+event: response.content_part.done
+data: {"type":"response.content_part.done","content_index":0,"item_id":"id_3","output_index":1,"part":{"type":"output_text","annotations":[{"type":"url_citation","end_index":190,"start_index":45,"title":"Apple expands Siri AI to be even more helpful with 27.3 software updates - Apple","url":"https://www.apple.com/newsroom/2026/12/apple-expands-siri-ai-to-be-even-more-helpful-with-27-3-software-updates/?utm_source=openai"}],"text":"The latest released version is **iOS 27.3**. ([apple.com](https://www.apple.com/newsroom/2026/12/apple-expands-siri-ai-to-be-even-more-helpful-with-27-3-software-updates/?utm_source=openai))"},"sequence_number":16}
+
+event: response.output_item.done
+data: {"type":"response.output_item.done","item":{"id":"id_3","type":"message","status":"completed","content":[{"type":"output_text","annotations":[{"type":"url_citation","end_index":190,"start_index":45,"title":"Apple expands Siri AI to be even more helpful with 27.3 software updates - Apple","url":"https://www.apple.com/newsroom/2026/12/apple-expands-siri-ai-to-be-even-more-helpful-with-27-3-software-updates/?utm_source=openai"}],"text":"The latest released version is **iOS 27.3**. ([apple.com](https://www.apple.com/newsroom/2026/12/apple-expands-siri-ai-to-be-even-more-helpful-with-27-3-software-updates/?utm_source=openai))"}],"phase":"final_answer","role":"assistant"},"output_index":1,"sequence_number":17}
+
+event: response.completed
+data: {"type":"response.completed","response":{"id":"id_1","status":"completed","usage":{"input_tokens":8669,"output_tokens":84}},"sequence_number":18}

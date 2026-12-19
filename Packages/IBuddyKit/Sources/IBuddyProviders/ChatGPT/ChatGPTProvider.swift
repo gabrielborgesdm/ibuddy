@@ -5,6 +5,7 @@ public import IBuddyCore
 ///
 /// The provider knows nothing about signing in. It asks its ``AccessTokenSource`` for a token at the start
 /// of every request, and sends the request again once, with a renewed token, if OpenAI rejects the first.
+/// It also sends it again once without web search, if OpenAI refuses search for the account.
 /// It never retries anything else: a stop is the user's call.
 public struct ChatGPTProvider: LLMProvider {
     public let id: ProviderID = .chatGPT
@@ -16,6 +17,8 @@ public struct ChatGPTProvider: LLMProvider {
     private let contextWindow: @Sendable (String) -> Int?
     private let isOffered: @Sendable (String) -> Bool
     private let modelRejected: @Sendable (String) async -> Void
+    private let allowsWebSearch: @Sendable (String) -> Bool
+    private let webSearchRefused: @Sendable (String) async -> Void
     private let endpoint: URL
 
     /// OpenAI's API base address.
@@ -41,12 +44,16 @@ public struct ChatGPTProvider: LLMProvider {
     ///   - contextWindow: A model's context window by slug, when its list entry reported one.
     ///   - isOffered: Whether the account offers the model `slug`. It is `true` while the list hasn't been read.
     ///   - modelRejected: Called with the slug when OpenAI says it doesn't offer the model.
+    ///   - allowsWebSearch: Whether to offer web search with the model `slug`. It is `false` once OpenAI refused it.
+    ///   - webSearchRefused: Called with the slug when OpenAI refuses web search for the account.
     ///   - baseURL: OpenAI's API base address.
     public init(
         http: any HTTPClient, tokens: any AccessTokenSource, model: @escaping @Sendable () -> String?,
         contextWindow: @escaping @Sendable (String) -> Int? = { _ in nil },
         isOffered: @escaping @Sendable (String) -> Bool = { _ in true },
         modelRejected: @escaping @Sendable (String) async -> Void = { _ in },
+        allowsWebSearch: @escaping @Sendable (String) -> Bool = { _ in true },
+        webSearchRefused: @escaping @Sendable (String) async -> Void = { _ in },
         baseURL: URL = Self.openAIBaseURL
     ) {
         self.http = http
@@ -55,6 +62,8 @@ public struct ChatGPTProvider: LLMProvider {
         self.contextWindow = contextWindow
         self.isOffered = isOffered
         self.modelRejected = modelRejected
+        self.allowsWebSearch = allowsWebSearch
+        self.webSearchRefused = webSearchRefused
         self.endpoint = baseURL.appending(path: "responses")
     }
 
@@ -63,7 +72,8 @@ public struct ChatGPTProvider: LLMProvider {
     public func capabilities(forModel id: String?) -> ProviderCapabilities {
         let slug = id ?? model()
         return ProviderCapabilities(
-            supportsStreaming: true, supportsToolCalling: true, supportsVision: true, isOnDevice: false,
+            supportsStreaming: true, supportsToolCalling: true, supportsVision: true,
+            supportsWebSearch: slug.map(allowsWebSearch) ?? true, isOnDevice: false,
             contextWindowTokens: slug.flatMap(contextWindow) ?? Self.fallbackContextWindow, knowledgeCutoff: nil,
             maxTools: 32, tokensPerImage: Self.tokensPerImage)
     }
@@ -96,7 +106,8 @@ public struct ChatGPTProvider: LLMProvider {
         guard let chosen = model() else { throw ProviderError.unavailable(.missingConfiguration) }
         let slug = request.modelID ?? chosen
         guard isOffered(slug) else { throw ProviderError.unavailable(.modelNotOffered) }
-        let body = try ResponsesMapping.body(for: request, model: slug)
+        var webSearch = request.webSearch
+        var body = try ResponsesMapping.body(for: request, model: slug)
         var token = try await tokens.accessToken()
         var renewed = false
         while true {
@@ -106,14 +117,21 @@ public struct ChatGPTProvider: LLMProvider {
                 return
             }
             let error = ChatGPTErrorMapping.error(status: response.statusCode, body: try await text(of: lines))
-            let action = ChatGPTErrorMapping.action(for: error)
-            guard case .renewAndRetry = action, !renewed else {
-                if case .renewAndRetry = action { try await endRejectedSession() }
+            switch ChatGPTErrorMapping.action(for: error, offeredWebSearch: webSearch) {
+            case .renewAndRetry where !renewed:
+                renewed = true
+                token = try await renewedToken(after: token)
+            case .renewAndRetry:
+                try await endRejectedSession()
+            case .dropWebSearchAndRetry:
+                // Offering search again is what made it refused, so the resend can't loop.
+                webSearch = false
+                await webSearchRefused(slug)
+                body = try ResponsesMapping.body(for: request, model: slug, withoutWebSearch: true)
+            case let action:
                 try await perform(action, model: slug)
                 return
             }
-            renewed = true
-            token = try await renewedToken(after: token)
         }
     }
 
@@ -155,6 +173,9 @@ public struct ChatGPTProvider: LLMProvider {
             throw ProviderError.unavailable(.modelNotOffered)
         case .renewAndRetry:
             try await endRejectedSession()
+        case .dropWebSearchAndRetry:
+            // Only an HTTP refusal is resent. One inside a stream that already started fails the turn.
+            throw ProviderError.unknown
         }
     }
 

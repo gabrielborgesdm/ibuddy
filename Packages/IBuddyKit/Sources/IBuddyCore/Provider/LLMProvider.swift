@@ -77,6 +77,11 @@ public struct ProviderCapabilities: Sendable, Hashable {
     public var supportsToolCalling: Bool
     /// Whether the provider accepts images.
     public var supportsVision: Bool
+    /// Whether the provider can search the web on its own, inside a response.
+    ///
+    /// When it can, the agent asks for it with ``ChatRequest/webSearch``, and the provider reports each search
+    /// with ``ChatEvent/webSearch(_:)`` and each cited page with ``ChatEvent/citation(_:)``.
+    public var supportsWebSearch: Bool
     /// Whether the model runs on the device, so restricted data may be sent to it.
     public var isOnDevice: Bool
     /// The context window, in tokens.
@@ -95,6 +100,7 @@ public struct ProviderCapabilities: Sendable, Hashable {
         supportsStreaming: Bool = true,
         supportsToolCalling: Bool = true,
         supportsVision: Bool = false,
+        supportsWebSearch: Bool = false,
         isOnDevice: Bool,
         contextWindowTokens: Int,
         knowledgeCutoff: Date? = nil,
@@ -105,6 +111,7 @@ public struct ProviderCapabilities: Sendable, Hashable {
         self.supportsStreaming = supportsStreaming
         self.supportsToolCalling = supportsToolCalling
         self.supportsVision = supportsVision
+        self.supportsWebSearch = supportsWebSearch
         self.isOnDevice = isOnDevice
         self.contextWindowTokens = contextWindowTokens
         self.knowledgeCutoff = knowledgeCutoff

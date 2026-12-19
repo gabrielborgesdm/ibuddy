@@ -158,6 +158,12 @@ struct ChatGPTSettingsModelTests {
 
         await model.load()
         #expect(model.showsWelcome)
+        let points = ChatGPTWelcomeSheet.points.map(\.text)
+        #expect(points.contains { $0.contains("count against your ChatGPT plan") })
+        #expect(points.contains { $0.contains("sent to OpenAI") && $0.contains("tools find") })
+        #expect(
+            points.contains { $0.contains("search the web") && $0.contains("OpenAI runs these searches") },
+            "The sheet says ChatGPT can search the web, and who runs the searches")
 
         model.showsWelcome = false  // closed without Continue
         await model.load()
@@ -168,6 +174,18 @@ struct ChatGPTSettingsModelTests {
         #expect(await account.welcome)
         await model.load()
         #expect(!model.showsWelcome, "Never again after Continue")
+    }
+
+    @Test(.spec("chatgpt-sign-in/settings-mention-web-search"))
+    func settingsMentionWebSearch() async {
+        let account = PreviewChatGPTAccount(state: .signedIn(email: "a@b.c"), chosen: "gpt-6-luna", welcome: true)
+        let model = model(account)
+
+        await model.load()
+
+        #expect(
+            model.footerLines.contains { $0.contains("search the web") && $0.contains("OpenAI runs these searches") },
+            "Signed in, the section says ChatGPT can search the web and OpenAI runs the searches")
     }
 
     @Test("loading reads the model list, and the chosen model is kept")

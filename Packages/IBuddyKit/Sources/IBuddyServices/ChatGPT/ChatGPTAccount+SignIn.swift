@@ -104,6 +104,7 @@ extension ChatGPTAccount {
         if let previous, previous != claims.subject {
             preferences.chatGPTModel = nil
             preferences.chatGPTWelcomeShown = false
+            listing.withLock { $0.searchRefused = [] }
         }
         try await store(response, claims: claims, clientID: clientID)
         preferences.chatGPTEndReason = nil

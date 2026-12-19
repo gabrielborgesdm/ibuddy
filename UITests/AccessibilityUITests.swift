@@ -110,6 +110,84 @@ final class AccessibilityUITests: XCTestCase {
         }
     }
 
+    /// Scenario: .spec("design-system/accessibility-audit-passes"), for an answer that searched the web.
+    ///
+    /// The mock model searches three times and answers citing two pages, so the audit sees the chips and the
+    /// Sources button on a live answer, then the sources sheet.
+    @MainActor
+    func testAccessibilityAuditPassesOnAnAnswerWithSources() throws {
+        let app = XCUIApplication()
+        app.launchArguments = [
+            "--mock-provider", "--mock-web-search", "--in-memory", "--open-url", "ibuddy://quick-ask",
+        ]
+        app.launch()
+        let field = composerField(in: app)
+        XCTAssertTrue(field.waitForExistence(timeout: 10))
+        field.typeText("What's new in iOS 27.3?")
+        app.buttons["composer.send"].tap()
+        let sources = app.buttons["answer.sources"]
+        XCTAssertTrue(sources.waitForExistence(timeout: 15), "The answer finishes with Sources")
+        XCTAssertTrue(app.links["Source: apple.com"].exists, "…and its chips")
+        if app.keyboards.firstMatch.exists { app.swipeDown() }
+        Thread.sleep(forTimeInterval: 1)  // The action row has faded in, so the audit sees its final colors.
+        try app.performAccessibilityAudit {
+            Self.isKeyboardPart($0, in: app) || Self.isBrandTint($0, alsoNamed: ["What's new in iOS 27.3?"])
+                || Self.isTitleMenu($0) || Self.isUserBubbleText($0, "What's new in iOS 27.3?")
+                || Self.isActionRowNearPass($0)
+        }
+
+        sources.tap()
+        XCTAssertTrue(
+            app.descendants(matching: .any).matching(identifier: "source.row").firstMatch.waitForExistence(timeout: 10),
+            "The sources sheet is open")
+        Thread.sleep(forTimeInterval: 1)  // The sheet has finished sliding up.
+        try app.performAccessibilityAudit { Self.isSourcesSheetPrediction($0) }
+    }
+
+    /// Whether an audit finding is the navigation title's menu button, which the system draws at the title's height.
+    ///
+    /// The same exemption as `AuditExemption.isTitleMenuButton` on the rework-chat-experience branch; use that one
+    /// once this branch is rebased on it.
+    @MainActor
+    private static func isTitleMenu(_ issue: XCUIAccessibilityAuditIssue) -> Bool {
+        guard issue.auditType == .hitRegion, let element = issue.element else { return false }
+        return element.elementType == .button && element.label.hasPrefix("Apple Intelligence")
+    }
+
+    /// Whether an audit finding is the action row's system secondary colour, which the audit says nearly passes.
+    ///
+    /// Sources, Copy and Share use the same `.secondary` style, the one `ChatScenarioUITests.isCheckedNearPass`
+    /// already accepts for Copy and Share, checked by eye. Here the audit reports them with no element to point to,
+    /// and so with no frame either, which is why this can't be limited to the row's area. Only that near pass is let
+    /// through: a contrast failure, or a near pass on any other named element, still fails. The chips' contrast is
+    /// checked by colour instead: primary text on their fill, far above 4.5:1.
+    @MainActor
+    private static func isActionRowNearPass(_ issue: XCUIAccessibilityAuditIssue) -> Bool {
+        guard issue.auditType == .contrast, issue.compactDescription == "Contrast nearly passed" else { return false }
+        guard let element = issue.element else { return true }
+        return ["Sources", "Copy", "Share"].contains(element.label)
+    }
+
+    /// Whether an audit finding on the sources sheet at the default size is one checked elsewhere.
+    ///
+    /// "May be clipped at larger Dynamic Type sizes" is a prediction: `WebSearchUITests` audits clipped text and
+    /// Dynamic Type on this sheet at the largest accessibility size, and the rows have no line limit. The near pass
+    /// is the site line's system secondary colour, as for Copy and Share. The audit names no element for either.
+    /// A contrast failure, or anything else, still fails.
+    @MainActor
+    private static func isSourcesSheetPrediction(_ issue: XCUIAccessibilityAuditIssue) -> Bool {
+        if issue.auditType == .textClipped { return issue.element == nil }
+        return issue.auditType == .contrast && issue.compactDescription == "Contrast nearly passed"
+            && issue.element == nil
+    }
+
+    /// Whether an audit finding is the user's bubble text scaling only partly, which the snapshots at the largest
+    /// text size check instead (`AuditExemption.isScalingMessageText` on the rework-chat-experience branch).
+    @MainActor
+    private static func isUserBubbleText(_ issue: XCUIAccessibilityAuditIssue, _ text: String) -> Bool {
+        issue.auditType == .dynamicType && issue.element?.label == text
+    }
+
     /// Whether an audit finding is the brand tint's contrast: our prominent buttons, a card's title, or a message
     /// the user sent.
     ///

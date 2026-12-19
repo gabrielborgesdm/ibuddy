@@ -121,6 +121,14 @@ public struct ChatView: View {
         ) {
             if let dictation { DictationLanguagePicker(model: dictation) }
         }
+        // By item, so the sheet keeps its list while it slides away after `shownSources` becomes `nil`.
+        .sheet(
+            item: Binding(
+                get: { model.shownSources.map(SourcesSheet.Shown.init) },
+                set: { if $0 == nil { model.dismissSources() } })
+        ) { shown in
+            SourcesSheet(sources: shown.items, onClose: model.dismissSources)
+        }
     }
 
     /// Whether the end of the conversation is in view above the composer, give or take a little.
@@ -194,10 +202,11 @@ public struct ChatView: View {
         let context = model.answers[item.id]
         let actions = context.map { context in
             AnswerActionsContent(
-                modelLabel: context.modelLabel, shareText: context.turnText, onCopy: { model.copy(context.turnText) })
+                modelLabel: context.modelLabel, shareText: context.turnText, onCopy: { model.copy(context.turnText) },
+                sourceCount: context.sources.count, onShowSources: { model.showSources(for: item.id) })
         }
         return AnswerLayout(
-            isStreaming: item.state == .streaming, actions: actions,
+            isStreaming: item.state == .streaming, showsStreamingMarker: model.toolActivity == nil, actions: actions,
             showsActionRow: (context?.isLastOfTurn ?? false) && (context?.turnEnded ?? false)
         ) {
             VStack(alignment: .leading, spacing: Spacing.xs) {
