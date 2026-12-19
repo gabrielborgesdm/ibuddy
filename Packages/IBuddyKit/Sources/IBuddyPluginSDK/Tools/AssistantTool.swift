@@ -77,6 +77,10 @@ public protocol AssistantTool: Sendable {
     var effect: ToolEffect { get }
     /// Whether its output may contain attacker-controlled text.
     var trust: OutputTrust { get }
+    /// What the chat says while the tool runs, such as "Checking Reminders…".
+    ///
+    /// `nil` makes the chat say "Using" and the plugin's name. Write a short phrase in the user's language.
+    var progressTitle: String? { get }
 
     /// A plain-language description of the action for the confirmation, such as
     /// "Add the reminder 'Buy milk' for tomorrow at 9:00". `nil` uses a generic summary.
@@ -90,6 +94,9 @@ public protocol AssistantTool: Sendable {
 }
 
 extension AssistantTool {
+    /// No custom progress text.
+    public var progressTitle: String? { nil }
+
     /// No custom summary.
     public func confirmationSummary(for _: JSONValue, context _: ToolContext) -> String? { nil }
 }

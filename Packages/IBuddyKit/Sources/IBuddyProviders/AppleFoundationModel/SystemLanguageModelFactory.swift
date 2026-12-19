@@ -2,11 +2,22 @@
     public import FoundationModels
     public import IBuddyCore
     internal import Foundation
+    internal import ImageIO
 
     /// Creates sessions on Apple's system language model.
     public struct SystemLanguageModelFactory: OnDeviceSessionFactory {
         /// Creates the factory.
         public init() {}
+
+        /// Whether the system model reports that it can read images.
+        ///
+        /// That needs iOS 27 or later.
+        public var supportsVision: Bool {
+            if #available(iOS 27.0, macOS 27.0, visionOS 27.0, *) {
+                return SystemLanguageModel.default.capabilities.contains(.vision)
+            }
+            return false
+        }
 
         public func makeSession(
             transcript: OnDeviceTranscript, tools: [ToolDefinition], toolHandler: @escaping OnDeviceToolHandler
@@ -17,6 +28,14 @@
             let session = LanguageModelSession(
                 model: .default, tools: bridged, transcript: TranscriptTranslator.translate(transcript, tools: bridged))
             return SystemSession(session: session)
+        }
+    }
+
+    /// Decodes the prepared image bytes the provider receives.
+    enum ImageDecoding {
+        static func cgImage(from data: Data) -> CGImage? {
+            guard let source = CGImageSourceCreateWithData(data as CFData, nil) else { return nil }
+            return CGImageSourceCreateImageAtIndex(source, 0, nil)
         }
     }
 
@@ -57,6 +76,8 @@
                 switch entry {
                 case .prompt(let content):
                     entries.append(.prompt(Transcript.Prompt(segments: [text(content)])))
+                case .imagePrompt(let content, let images):
+                    entries.append(.prompt(Transcript.Prompt(segments: [text(content)] + imageSegments(images))))
                 case .response(let content):
                     entries.append(.response(Transcript.Response(assetIDs: [], segments: [text(content)])))
                 case .toolCalls(let calls):
@@ -67,6 +88,19 @@
                 }
             }
             return Transcript(entries: entries)
+        }
+
+        /// The images as transcript segments.
+        ///
+        /// Before iOS 27 the model can't read them, so there are none.
+        private static func imageSegments(_ images: [ImageInput]) -> [Transcript.Segment] {
+            guard #available(iOS 27.0, macOS 27.0, visionOS 27.0, *) else { return [] }
+            return images.compactMap { input in
+                guard let image = ImageDecoding.cgImage(from: input.data) else { return nil }
+                return .attachment(
+                    Transcript.AttachmentSegment(
+                        content: .image(Transcript.ImageAttachment(image)), label: input.filename))
+            }
         }
 
         private static func text(_ content: String) -> Transcript.Segment {
@@ -86,10 +120,14 @@
         let session: LanguageModelSession
 
         func respond(to prompt: String) -> AsyncThrowingStream<String, any Error> {
+            respond(to: prompt, images: [])
+        }
+
+        func respond(to prompt: String, images: [ImageInput]) -> AsyncThrowingStream<String, any Error> {
             AsyncThrowingStream { continuation in
                 let task = Task {
                     do {
-                        for try await snapshot in session.streamResponse(to: prompt) {
+                        for try await snapshot in stream(prompt, images: images) {
                             continuation.yield(snapshot.content)
                         }
                         continuation.finish()
@@ -99,6 +137,21 @@
                 }
                 continuation.onTermination = { _ in task.cancel() }
             }
+        }
+
+        /// The framework's stream for the prompt, with its images on iOS 27 and later.
+        private func stream(_ prompt: String, images: [ImageInput]) -> LanguageModelSession.ResponseStream<String> {
+            if #available(iOS 27.0, macOS 27.0, visionOS 27.0, *), !images.isEmpty {
+                let attachments = images.compactMap { input in
+                    ImageDecoding.cgImage(from: input.data).map { Attachment($0).label(input.filename) }
+                }
+                return session.streamResponse(
+                    to: Prompt {
+                        prompt
+                        for attachment in attachments { attachment }
+                    })
+            }
+            return session.streamResponse(to: prompt)
         }
 
         /// Turns the framework's errors into the provider's typed errors.

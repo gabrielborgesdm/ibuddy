@@ -36,14 +36,19 @@ struct TokenTests {
             .deletingLastPathComponent().deletingLastPathComponent()
         let folders = ["App", "Shared", "Widgets", "Packages/IBuddyKit/Sources", "Packages/IBuddyPlugins/Sources"]
         let rawAnimation = /withAnimation|\.animation\(|\.transition\(/
+        // A call that hands the setting over, such as `Motion.standard.animation(reduceMotion: reduceMotion)`, is
+        // fine. A literal `true` or `false` isn't the setting.
+        let passesTheSetting = /reduceMotion: (?!true|false)\w/
         var offenders: [String] = []
         for folder in folders {
             let url = root.appending(path: folder)
             guard let files = FileManager.default.enumerator(at: url, includingPropertiesForKeys: nil) else { continue }
             for case let file as URL in files
             where file.pathExtension == "swift" && file.lastPathComponent != "Tokens.swift" {
-                let lines = try String(contentsOf: file, encoding: .utf8).split(separator: "\n")
-                for (index, line) in lines.enumerated() where line.contains(rawAnimation) {
+                let lines = try String(contentsOf: file, encoding: .utf8)
+                    .split(separator: "\n", omittingEmptySubsequences: false)
+                for (index, line) in lines.enumerated()
+                where line.contains(rawAnimation) && !line.contains(passesTheSetting) {
                     offenders.append("\(folder)/\(file.lastPathComponent):\(index + 1)")
                 }
             }

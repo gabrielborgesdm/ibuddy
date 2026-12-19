@@ -110,9 +110,9 @@ struct PluginCatalogTests {
         #expect(harness.catalog.entries.map(\.state) == [.active])
     }
 
-    @Test("a plugin targeting SDK 0.3.0 is incompatible with 0.2.0 and is not loaded")
+    @Test("a plugin targeting SDK 0.4.0 is incompatible with 0.3.0 and is not loaded")
     func incompatibleSDK() async {
-        let future = SemanticVersion(0, 3, 0)
+        let future = SemanticVersion(0, 4, 0)
         let harness = Harness([
             StubPlugin.registration(manifest("future.one", sdk: future), tools: [FakeTool(name: "x")])
         ])

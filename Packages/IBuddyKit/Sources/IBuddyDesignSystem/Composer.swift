@@ -9,6 +9,7 @@ public struct Composer: View {
     @Binding private var text: String
     private let isStreaming: Bool
     private let dictation: ComposerDictation?
+    private let attachments: ComposerAttachments?
     private let onSend: () -> Void
     private let onStop: () -> Void
     private let autofocus: Bool
@@ -23,12 +24,14 @@ public struct Composer: View {
     ///   - isStreaming: Whether an answer is coming in. The send button becomes a stop button.
     ///   - autofocus: Whether the text field takes focus as soon as the composer appears.
     ///   - dictation: The mic and what it shows, or `nil` for a composer without a mic.
+    ///   - attachments: The **+** menu, the draft's attachments and their notice, or `nil` for a composer without them.
     ///   - onSend: Called when the user sends the text.
     ///   - onStop: Called when the user stops the answer.
     public init(
         text: Binding<String>, isStreaming: Bool, autofocus: Bool = false, dictation: ComposerDictation? = nil,
-        onSend: @escaping () -> Void, onStop: @escaping () -> Void
+        attachments: ComposerAttachments? = nil, onSend: @escaping () -> Void, onStop: @escaping () -> Void
     ) {
+        self.attachments = attachments
         self.autofocus = autofocus
         _text = text
         self.isStreaming = isStreaming
@@ -37,19 +40,24 @@ public struct Composer: View {
         self.onStop = onStop
     }
 
-    /// Whether there is something to send: typed text, or words heard while listening.
-    static func canSend(text: String, dictation: ComposerDictation?) -> Bool {
+    /// Whether there is something to send: typed text, words heard while listening, or an attachment that is ready.
+    ///
+    /// A draft with an attachment that is still being prepared, or that couldn't be read, can't be sent.
+    static func canSend(text: String, dictation: ComposerDictation?, attachments: ComposerAttachments? = nil) -> Bool {
+        if attachments?.blockedHint != nil { return false }
         if case .listening(let words, _) = dictation?.state, !words.isEmpty { return true }
+        if attachments?.items.isEmpty == false { return true }
         return !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     }
 
-    private var canSend: Bool { Self.canSend(text: text, dictation: dictation) }
+    private var canSend: Bool { Self.canSend(text: text, dictation: dictation, attachments: attachments) }
 
     public var body: some View {
         content
             .padding(.horizontal, Spacing.m)
             .padding(.vertical, Spacing.xs)
             .ibSurface(in: RoundedRectangle(cornerRadius: Radius.bubble))
+            .modifier(DropFilesModifier(onDrop: attachments?.onDropFiles))
             .task { if autofocus { isFocused = true } }
             .onChange(of: selection) { _, new in reportSelection(new) }
             .onChange(of: dictation?.cursor) { _, request in if let request { place(request) } }
@@ -71,10 +79,14 @@ public struct Composer: View {
         let dictation = offeredDictation
         let twoRows = dictation?.usesTwoRows(isAccessibilitySize: dynamicTypeSize.isAccessibilitySize) ?? false
         return VStack(alignment: .leading, spacing: twoRows ? Spacing.xs : 0) {
-            if let dictation, let notice = dictation.notice {
-                ComposerNotice(notice, onAction: dictation.onNoticeAction, onDismiss: dictation.onNoticeDismiss)
+            notice(dictation)
+            if let attachments, !attachments.items.isEmpty {
+                AttachmentTray(
+                    items: attachments.items, destinationNote: attachments.destinationNote,
+                    onRemove: attachments.onRemove)
             }
             HStack(alignment: .bottom, spacing: Spacing.s) {
+                if !twoRows, let attachments { addButton(attachments, dictation: dictation) }
                 mainArea(dictation)
                 if !twoRows {
                     if let dictation { micButton(dictation) }
@@ -83,6 +95,35 @@ public struct Composer: View {
             }
             if twoRows, let dictation { controlsRow(dictation) }
         }
+    }
+
+    /// The notice to show: the most important of the dictation's and the attachments'.
+    @ViewBuilder
+    private func notice(_ dictation: ComposerDictation?) -> some View {
+        let fromDictation = dictation?.notice.map { ComposerNoticeContent($0) }
+        if let shown = ComposerNoticeContent.mostImportant(of: [fromDictation, attachments?.notice]) {
+            if let dictation, shown == fromDictation {
+                ComposerNotice(shown, onAction: dictation.onNoticeAction, onDismiss: dictation.onNoticeDismiss)
+            } else if let attachments {
+                ComposerNotice(shown, onAction: attachments.onNoticeAction, onDismiss: attachments.onNoticeDismiss)
+            }
+        }
+    }
+
+    /// The **+** button and its menu.
+    private func addButton(_ attachments: ComposerAttachments, dictation: ComposerDictation?) -> some View {
+        Menu {
+            attachments.addMenu
+        } label: {
+            ComposerIcon("plus")
+        }
+        .menuStyle(.button)
+        .buttonStyle(.bordered)
+        .buttonBorderShape(.circle)
+        .tint(IBColor.brandTint)
+        .disabled((dictation?.isListening ?? false) || (dictation?.isPreparing ?? false))
+        .accessibilityLabel(DSString.resolve("composer.add"))
+        .accessibilityIdentifier("composer.add")
     }
 
     /// The field, or what takes its place while listening or downloading.
@@ -107,27 +148,37 @@ public struct Composer: View {
             .textFieldStyle(.plain)
             .padding(.vertical, Spacing.s)
             .focused($isFocused)
+            .modifier(PasteImagesModifier(onPaste: attachments?.onPasteImages))
             .accessibilityLabel(DSString.resolve("composer.placeholder"))
             .accessibilityIdentifier("composer.field")
     }
 
     private var sendButton: some View {
         Button(action: isStreaming ? onStop : onSend) {
-            Image(systemName: isStreaming ? "stop.fill" : "arrow.up")
-                .contentTransition(.symbolEffect(.replace))
+            ComposerIcon(isStreaming ? "stop.fill" : "arrow.up")
         }
         .buttonStyle(.borderedProminent)
         .buttonBorderShape(.circle)
         .tint(IBColor.brandTint)
         .disabled(!isStreaming && !canSend)
         .accessibilityLabel(DSString.resolve(isStreaming ? "composer.stop" : "composer.send"))
+        .accessibilityHint(sendHint)
         .accessibilityIdentifier(isStreaming ? "composer.stop" : "composer.send")
     }
+
+    /// What Send's hint says: why it is disabled, or what sending will do.
+    static func sendHint(isStreaming: Bool, attachments: ComposerAttachments?) -> String {
+        guard !isStreaming else { return "" }
+        return attachments?.blockedHint ?? attachments?.sendHint ?? ""
+    }
+
+    private var sendHint: String { Self.sendHint(isStreaming: isStreaming, attachments: attachments) }
 
     /// The language, the level and the controls, on their own row while listening, downloading, or at accessibility
     /// text sizes.
     private func controlsRow(_ dictation: ComposerDictation) -> some View {
         HStack(spacing: Spacing.s) {
+            if let attachments { addButton(attachments, dictation: dictation) }
             if dictation.isListening || dictation.isPreparing {
                 Button(action: dictation.onLanguage) {
                     LanguageChip(name: dictation.languageName, code: dictation.languageCode)
@@ -160,7 +211,7 @@ public struct Composer: View {
                 Menu {
                     menu
                 } label: {
-                    Image(systemName: ComposerDictation.Control.mic.symbol)
+                    ComposerIcon(ComposerDictation.Control.mic.symbol)
                 } primaryAction: {
                     dictation.onMic()
                 }
@@ -182,7 +233,7 @@ public struct Composer: View {
     }
 
     private func controlButton(_ control: ComposerDictation.Control, action: @escaping () -> Void) -> some View {
-        Button(action: action) { Image(systemName: control.symbol) }
+        Button(action: action) { ComposerIcon(control.symbol) }
             .buttonStyle(.bordered)
             .buttonBorderShape(.circle)
             .tint(IBColor.brandTint)
@@ -208,6 +259,24 @@ public struct Composer: View {
         let offset = min(max(request.offset, 0), text.count)
         selection = TextSelection(insertionPoint: text.index(text.startIndex, offsetBy: offset))
         if request.focus { isFocused = true }
+    }
+}
+
+/// A symbol in one of the composer's round buttons.
+///
+/// Every symbol gets the same square, so **+**, the mic and send are circles of one size that line up, and send
+/// keeps its size when its arrow becomes the stop square. The square grows with Dynamic Type.
+private struct ComposerIcon: View {
+    let symbol: String
+    @ScaledMetric(relativeTo: .body) private var side: CGFloat = 22
+
+    init(_ symbol: String) { self.symbol = symbol }
+
+    var body: some View {
+        Image(systemName: symbol)
+            .font(.body.weight(.semibold))
+            .contentTransition(.symbolEffect(.replace))
+            .frame(width: side, height: side)
     }
 }
 

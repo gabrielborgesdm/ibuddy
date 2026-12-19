@@ -243,7 +243,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "The chosen model isn't offered anymore."
+            "value": "No longer offered"
           }
         }
       }
@@ -320,7 +320,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@ doesn't offer the model you chose. Choose another in Settings."
+            "value": "%@ doesn't offer this model anymore. Choose another model at the top of this conversation, then tap Retry."
           }
         }
       }
@@ -354,6 +354,218 @@
           "stringUnit": {
             "state": "translated",
             "value": "That message was already answered, or you've moved on from it."
+          }
+        }
+      }
+    },
+    "stop.cannotReadImages %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ can't see images."
+          }
+        }
+      }
+    },
+    "stop.noModelCanReadImages": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No model can see images right now."
+          }
+        }
+      }
+    },
+    "stop.tooManyImages %@ %lld": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%@ can take up to %lld image in one message."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%@ can take up to %lld images in one message."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "title.documentAndMore %@ %lld": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%@ and %lld more"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%@ and %lld more"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "title.photo": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Photo"
+          }
+        }
+      }
+    },
+    "title.photos %lld": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld photo"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld photos"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "tool.progress.using %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Using %@…"
+          }
+        }
+      }
+    },
+    "provider.unavailable.short.deviceNotEligible": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Not on this device"
+          }
+        }
+      }
+    },
+    "provider.unavailable.short.turnedOff": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Turned off"
+          }
+        }
+      }
+    },
+    "provider.unavailable.short.modelNotReady": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Not ready"
+          }
+        }
+      }
+    },
+    "provider.unavailable.short.missingConfiguration": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Needs setup"
+          }
+        }
+      }
+    },
+    "provider.unavailable.short.signedOut": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Signed out"
+          }
+        }
+      }
+    },
+    "provider.unavailable.short.planNotEligible": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Plan not eligible"
+          }
+        }
+      }
+    },
+    "provider.unavailable.short.usageLimitReached": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Plan limit reached"
+          }
+        }
+      }
+    },
+    "provider.unavailable.short.serviceUnavailable": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unavailable"
+          }
+        }
+      }
+    },
+    "provider.unavailable.short.modelNotOffered": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No longer offered"
           }
         }
       }

@@ -2,7 +2,9 @@ public import Foundation
 public import IBuddyAgent
 internal import IBuddyCore
 public import IBuddyPluginSDK
+internal import IBuddyServices
 public import Observation
+internal import SwiftUI
 
 /// The state of one conversation on screen.
 ///
@@ -13,20 +15,33 @@ public final class ChatModel {
     /// What the user is typing.
     public var draft = ""
     /// What is in the conversation, oldest first.
-    public private(set) var items: [ChatItem]
+    public private(set) var items: [ChatItem] {
+        didSet { rebuildAnswers() }
+    }
     /// Whether an answer is coming in.
     ///
     /// The composer shows a stop control.
-    public private(set) var isStreaming = false
+    public private(set) var isStreaming = false {
+        didSet { if isStreaming != oldValue { rebuildAnswers() } }
+    }
     /// Whether the last turn failed and can be tried again.
     public private(set) var canRetry = false
     /// Whether the conversation has data that can't leave the device, so it stays on-device.
     public private(set) var staysOnDevice: Bool
+    /// What a tool is doing right now, or `nil`.
+    public private(set) var toolActivity: ToolActivity?
+    /// The attachments of the draft, or `nil` for a conversation without them.
+    public let attachments: ComposerAttachmentsModel?
+    /// What each assistant answer's action row needs, by the answer's id.
+    public private(set) var answers: [UUID: AnswerContext] = [:]
 
     private let conversationID: UUID
     private let runner: any TurnRunner
     private let surface: Surface
     private let chatGPT: ChatGPTSettingsModel?
+    private let clipboard: any ClipboardWriting
+    private let announce: @MainActor (String) -> Void
+    private var currentModel: ModelChoice?
     private var turn: Task<Void, Never>?
     /// The card whose turn is being answered now.
     private var answeringStop: UUID?
@@ -42,16 +57,25 @@ public final class ChatModel {
     ///   - history: What the conversation already holds.
     ///   - staysOnDevice: Whether the conversation was marked to stay on the device.
     ///   - chatGPT: Signing in to ChatGPT, for the Sign in button of a warning.
+    ///   - attachments: The attachments of the draft.
+    ///   - clipboard: Where Copy writes.
+    ///   - announce: Says something to VoiceOver. By default it posts an accessibility announcement.
     public init(
         conversationID: UUID, runner: any TurnRunner, surface: Surface = .app, history: [ChatItem] = [],
-        staysOnDevice: Bool = false, chatGPT: ChatGPTSettingsModel? = nil
+        staysOnDevice: Bool = false, chatGPT: ChatGPTSettingsModel? = nil,
+        attachments: ComposerAttachmentsModel? = nil, clipboard: any ClipboardWriting = SystemClipboard(),
+        announce: (@MainActor (String) -> Void)? = nil
     ) {
         self.conversationID = conversationID
         self.runner = runner
         self.surface = surface
         self.chatGPT = chatGPT
         self.staysOnDevice = staysOnDevice
+        self.attachments = attachments
+        self.clipboard = clipboard
+        self.announce = announce ?? { AccessibilityNotification.Announcement($0).post() }
         self.items = history
+        rebuildAnswers()
         // A conversation that stopped before its answer was finished, for example because a quick action
         // handed it off and the system ended it, can be carried on.
         canRetry = history.last.map { !$0.isFinishedAnswer && !$0.isStop } ?? false
@@ -60,12 +84,17 @@ public final class ChatModel {
     /// Sends the draft.
     public func send() {
         let text = draft.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !text.isEmpty, !isStreaming else { return }
+        let hasAttachments = !(attachments?.drafts.isEmpty ?? true)
+        guard !text.isEmpty || hasAttachments, !isStreaming else { return }
+        // A draft with an attachment still being prepared, or one that couldn't be read, isn't sent.
+        if let attachments, attachments.drafts.contains(where: { $0.attachment == nil }) { return }
+        if attachments?.sendBlockedHint != nil { return }
+        let sent = attachments?.takeForSending() ?? []
         draft = ""
         removeError()
         retireStops()
-        items.append(ChatItem(content: .user(text)))
-        begin(runner.run(TurnInput(conversationID: conversationID, text: text, surface: surface)))
+        items.append(ChatItem(content: .user(text, attachments: sent)))
+        begin(runner.run(TurnInput(conversationID: conversationID, text: text, attachments: sent, surface: surface)))
     }
 
     /// Stops the answer that is streaming.
@@ -98,6 +127,9 @@ public final class ChatModel {
         turnID = id
         isStreaming = true
         canRetry = false
+        toolActivity = nil
+        currentModel = nil
+        announce(String(localized: "chat.announce.thinking", bundle: .module))
         turn = Task { [weak self] in
             do {
                 for try await event in stream {
@@ -113,16 +145,31 @@ public final class ChatModel {
 
     private func handle(_ event: TurnEvent) {
         switch event {
-        case .text(let fragment): append(fragment)
+        case .text(let fragment):
+            toolActivity = nil
+            append(fragment)
         case .toolStarted: closeOpenAnswer(as: .complete)
-        case .toolFinished(let run):
-            if !run.attachments.isEmpty || !run.actions.isEmpty {
-                items.append(ChatItem(content: .attachments(run.attachments, actions: run.actions)))
-            }
-        case .finished(let outcome): finish(outcome)
+        case .toolStatus(let text):
+            toolActivity = .running(text)
+            announce(text)
+        case .confirmationNeeded:
+            toolActivity = .confirming
+            announce(String(localized: "chat.announce.confirming", bundle: .module))
+        case .toolFinished(let run): showOutput(of: run)
+        case .finished(let outcome):
+            toolActivity = nil
+            finish(outcome)
         case .conversationStaysOnDevice: staysOnDevice = true
-        case .confirmationNeeded, .providerChanged, .policyChanged: break
+        case .answeringModel(let choice): currentModel = choice
+        case .attachmentsTruncated(let notice): items.append(ChatItem(content: .truncation(notice)))
+        case .providerChanged, .policyChanged: break
         }
+    }
+
+    private func showOutput(of run: ToolRun) {
+        toolActivity = nil
+        guard !run.attachments.isEmpty || !run.actions.isEmpty else { return }
+        items.append(ChatItem(content: .attachments(run.attachments, actions: run.actions)))
     }
 
     private func finish(_ outcome: TurnOutcome) {
@@ -135,11 +182,13 @@ public final class ChatModel {
             let card = ChatItem(content: .stop(ChatItem.StopCard(stop: stop)))
             items.append(card)
             answeringStop = nil
+            announce(stop.message)
         case .completed, .stepLimitReached, .needsHandoff:
             closeOpenAnswer(as: .complete)
             // The turn was answered: its card stays as a note.
             if let answering = answeringStop { update(answering) { $0.isLive = false } }
             answeringStop = nil
+            announce(String(localized: "chat.announce.answered", bundle: .module))
         }
     }
 
@@ -147,7 +196,7 @@ public final class ChatModel {
         if let index = openAnswerIndex, case .assistant(let text) = items[index].content {
             items[index].content = .assistant(text + fragment)
         } else {
-            items.append(ChatItem(content: .assistant(fragment), state: .streaming))
+            items.append(ChatItem(content: .assistant(fragment), state: .streaming, model: currentModel))
         }
     }
 
@@ -162,7 +211,9 @@ public final class ChatModel {
         guard turnID == id, !(error is CancellationError) else { return }
         closeOpenAnswer(as: .stopped)
         answeringStop = nil
-        items.append(ChatItem(content: .error(userMessage(for: error))))
+        let message = userMessage(for: error)
+        items.append(ChatItem(content: .error(message)))
+        announce(message)
         turnID = nil
         isStreaming = false
         canRetry = true
@@ -179,7 +230,61 @@ public final class ChatModel {
         if let index = openAnswerIndex { items[index].state = state }
     }
 
-    // MARK: Stopped turns
+    // MARK: Answers
+
+    /// Works out, for each answer, whether its turn's action row goes under it, and what the row copies.
+    ///
+    /// A turn is everything after a user message up to the next one, and its answers are all the answer text in
+    /// it. The row goes under the last answer, once the turn has ended.
+    private func rebuildAnswers() {
+        var result: [UUID: AnswerContext] = [:]
+        var index = 0
+        while index < items.count {
+            var end = index + 1
+            while end < items.count, !items[end].isUser { end += 1 }
+            let turnItems = items[index..<end]
+            let answers = turnItems.filter { $0.assistantText != nil }
+            let isLastTurn = end == items.count
+            let ended = !(isStreaming && isLastTurn)
+            let text = answers.compactMap(\.assistantText).joined(separator: "\n\n")
+            let label = ModelLabel.text(for: answers.last?.model)
+            for answer in answers {
+                result[answer.id] = AnswerContext(
+                    isLastOfTurn: answer.id == answers.last?.id, turnText: text, modelLabel: label, turnEnded: ended)
+            }
+            index = end
+        }
+        if result != answers { answers = result }
+    }
+
+    /// Whether the turn that ends the conversation is still running.
+    public var isThinking: Bool {
+        guard isStreaming else { return false }
+        if let last = items.last, last.state == .streaming, last.assistantText != nil { return false }
+        return toolActivity == nil
+    }
+
+    /// Puts a turn's answer on the clipboard as markdown and as plain text.
+    public func copy(_ markdown: String) {
+        clipboard.write(markdown: markdown, plain: Self.plainText(of: markdown))
+    }
+
+    /// Puts plain text on the clipboard, for code and a user's own message.
+    public func copyPlain(_ text: String) {
+        clipboard.write(markdown: text, plain: text)
+    }
+
+    /// `markdown` without its markup.
+    static func plainText(of markdown: String) -> String {
+        let options = AttributedString.MarkdownParsingOptions(interpretedSyntax: .inlineOnlyPreservingWhitespace)
+        guard let attributed = try? AttributedString(markdown: markdown, options: options) else { return markdown }
+        return String(attributed.characters)
+    }
+}
+
+// MARK: Stopped turns
+
+extension ChatModel {
 
     /// What the offered provider is called on its button, and whether it is on-device.
     private func stopCard(_ id: UUID) -> ChatItem.StopCard? {

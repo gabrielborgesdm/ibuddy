@@ -79,7 +79,7 @@ There are three kinds, all behind one interface:
 - The **Shortcuts bridge** (later) runs the user's Shortcuts.
 
 ```swift
-// SDK 0.2.0. `backgroundWork()` is not part of 0.2.0: it arrives with Knowledge indexing (M5),
+// SDK 0.3.0. `backgroundWork()` is not part of 0.3.0: it arrives with Knowledge indexing (M5),
 // as an additive method with a default implementation.
 protocol IBuddyPlugin: Sendable {
     static var manifest: PluginManifest { get } // id, name, version, sdkVersion, summary, category,
@@ -127,7 +127,7 @@ protocol PluginContext: Sendable {
 
 **Ports live below their implementers.** The SDK declares `PluginStorage` and `PermissionsBroker`, and Core declares `SecretStore`, `HTTPClient`, `AccessTokenSource` and `ConfirmationPresenter`, so the Agent, providers and plugins depend on protocols only. Services and the App implement them. `IBuddyPluginSDK` re-exports Core, so a plugin still sees `SecretStore` and `HTTPClient` through `import IBuddyPluginSDK`. `HTTPClient.lines(for:)` streams a response line by line, and its default implementation buffers through `send`.
 
-**Versioning.** `SemanticVersion.sdk` is `0.2.0`. A plugin loads only when it targets the same major version, and while the major version is 0 the same minor version too.
+**Versioning.** `SemanticVersion.sdk` is `0.3.0`. A plugin loads only when it targets the same major version, and while the major version is 0 the same minor version too.
 
 ### 3.3 Capabilities with backends the user can swap
 
@@ -175,19 +175,21 @@ Every request automatically gets:
 
 Each project is exposed to Siri and Shortcuts as a `ProjectEntity`.
 
-**Input attachments** (`InputAttachment`: `.image`, `.file(UTType, URL)` or `.folder(bookmark)`) come from:
-- the composer;
-- the Share Extension;
-- the `IntentFile` parameter.
+**Input attachments** (`InputAttachment`, with a kind: image or document) come from the composer today, and from the Share Extension and the `IntentFile` parameter in later M4 changes. The path from a file to a model is one pipeline, built in `rework-chat-experience`:
 
-`AttachmentIngestor` decides what to do with each one:
-
-| Input | When the model can handle it | Fallback |
+| Step | Where | What happens |
 |---|---|---|
-| Image | Sent natively to a `vision` model | Vision framework OCR plus image labels |
-| Small text, code or PDF | Extracted text goes inline | n/a |
-| Large file or many files | Indexed as a conversation-scoped Knowledge source | Truncated inline, with a warning |
-| Folder | Registered as a `FolderSource` | Plain text search |
+| Choose | IBuddyUI: `ComposerAttachmentsModel`, Photos, Camera, Files, paste, drop | At most 10 per message, 25 MB each, supported types only |
+| Prepare | IBuddyServices: `AttachmentPreparer` over `ImagePreparer` and `DocumentTextExtractor` | An image is downscaled to 2048 px and rewritten with no metadata. A document's text is read on the device: text and RTF directly, PDF with PDFKit (Vision OCR for pages with no text layer), DOCX, XLSX and PPTX with the in-house `OOXMLReader` ([ADR 0018](decisions/0018-on-device-attachment-extraction.md)). No network request |
+| Keep | IBuddyServices: `FileAttachmentStore` | One folder per conversation in the app group, complete file protection. The folder is the unit of deletion. A sweep at launch removes files no message references |
+| Save | IBuddyAgent: `ConversationTurnRunner` | The message is saved with its attachments (`MessageRecord.inputAttachments`), so history, Retry and a stop's offer all rebuild them |
+| Resolve | IBuddyAgent: `ContextBudget`, then `TurnAttachments` | The budget picks which messages fit without reading any file (images by a fixed estimate, text by its length). Only then are the kept messages' files read, once per turn, into `ChatMessage.parts`: text wrapped as untrusted data, images as bytes for a model that reads them, a note for one that doesn't |
+| Route | IBuddyAgent: `ModelRoutingPolicy` | A model that can't read or take the images is never served for the turn. The turn stops and offers one that can, or in the switching mode moves to it. `ConversationRouting.snapshot` and `ModelRoutingPolicy.preview` give the composer the same answer before sending |
+| Send | IBuddyProviders | `ResponsesMapping` sends `input_image`; the on-device provider passes images to the system model when it reports vision. Providers read only `parts`, never files |
+
+Large files are cut to fit the model's window, with a notice. Indexing them for search arrives with Knowledge (M5).
+
+**A conversation's model** is saved with it (`ConversationRecord.chosenProviderID` and `chosenModelID`): the choice made in the title menu, or the Settings default saved when its first message is sent. Changing the default later never moves an existing conversation. `TurnRequest.conversationProviderID` and `modelIDs` carry it to the orchestrator, and `LLMProvider.capabilities(forModel:)` reports that model's context window.
 
 ## 5. Agent loop
 

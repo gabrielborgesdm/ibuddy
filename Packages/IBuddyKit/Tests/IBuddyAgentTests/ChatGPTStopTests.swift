@@ -24,7 +24,7 @@ struct ChatGPTStopTests {
 
     private func chatGPT(_ client: ScriptedHTTPClient) -> ChatGPTProvider {
         ChatGPTProvider(
-            http: client, tokens: FakeAccessTokenSource(), model: { "gpt-6-luna" }, contextWindow: { 272_000 },
+            http: client, tokens: FakeAccessTokenSource(), model: { "gpt-6-luna" }, contextWindow: { _ in 272_000 },
             modelRejected: { _ in })
     }
 
@@ -81,7 +81,7 @@ struct ChatGPTStopTests {
         }
         let client = ScriptedHTTPClient(replies: replies)
         let provider = ChatGPTProvider(
-            http: client, tokens: tokens, model: model, contextWindow: { 272_000 },
+            http: client, tokens: tokens, model: model, contextWindow: { _ in 272_000 },
             modelRejected: { rejected.add($0) })
         let local = MockProvider(
             id: "local", displayName: "Local", capabilities: .mock(isOnDevice: true), responses: [.text("never")])
@@ -166,7 +166,8 @@ struct ChatGPTStopTests {
         let client = ScriptedHTTPClient(replies: [.init(status: fixture.status, lines: fixture.lines)])
         let tokens = FakeAccessTokenSource(token: token, renewal: .failure(.unavailable(.signedOut)))
         let provider = ChatGPTProvider(
-            http: client, tokens: tokens, model: { "gpt-6-luna" }, contextWindow: { 272_000 }, modelRejected: { _ in })
+            http: client, tokens: tokens, model: { "gpt-6-luna" }, contextWindow: { _ in 272_000 },
+            modelRejected: { _ in })
         let local = MockProvider(
             id: "local", displayName: "Local", capabilities: .mock(isOnDevice: true), responses: [.text("never")])
         let stack = try PersistenceStack(storeURL: nil)

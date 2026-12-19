@@ -9,8 +9,19 @@ extension ChatGPTAccount {
         preferences.chatGPTWelcomeShown ? preferences.chatGPTModel : nil
     }
 
-    /// The chosen model's context window, when its list entry reported one.
-    public nonisolated var contextWindowForTurns: Int? { preferences.chatGPTContextWindow }
+    /// The context window of the model `slug`, when the last model list reported one.
+    ///
+    /// It is `nil` until the list has been read, and for a model the list doesn't hold.
+    public nonisolated func contextWindow(for slug: String) -> Int? {
+        listing.withLock { $0.windows[slug] }
+    }
+
+    /// Whether the last model list holds `slug`.
+    ///
+    /// It is `true` while no list has been read, so the first turn after launch is left to OpenAI to judge.
+    public nonisolated func isOffered(_ slug: String) -> Bool {
+        listing.withLock { !$0.rejected.contains(slug) && ($0.ids.isEmpty || $0.ids.contains(slug)) }
+    }
 
     /// The launch work: the launch check, then a fresh model list for a signed-in account.
     public func prepareForLaunch() async {
@@ -31,12 +42,6 @@ extension ChatGPTAccount {
     public func chooseModel(_ id: String) {
         preferences.chatGPTModel = id
         removedModel = nil
-        syncContextWindow()
-    }
-
-    /// Keeps the saved context window in step with the chosen model, for the provider to declare.
-    func syncContextWindow() {
-        preferences.chatGPTContextWindow = models.first { $0.id == preferences.chatGPTModel }?.contextWindow
     }
 
     /// Whether the user has tapped Continue on the welcome sheet.
@@ -54,11 +59,17 @@ extension ChatGPTAccount {
     /// old name is kept for Settings to mention. A list that can't be read changes nothing.
     public func refreshModels(rejecting rejected: String? = nil) async {
         await prepare()
+        if let rejected { listing.withLock { _ = $0.rejected.insert(rejected) } }
         guard await storedSession() != nil, let list = try? await modelList(), !list.isEmpty else { return }
         models = list
+        listing.withLock {
+            $0.ids = Set(list.map(\.id))
+            $0.windows = Dictionary(
+                list.compactMap { model in model.contextWindow.map { (model.id, $0) } },
+                uniquingKeysWith: { first, _ in first })
+        }
         let chosen = preferences.chatGPTModel
         let stillValid = chosen.map { id in id != rejected && list.contains { $0.id == id } } ?? false
-        defer { syncContextWindow() }
         guard !stillValid else { return }
         if let chosen {
             removedModel = list.first { $0.id == chosen }?.displayName ?? chosen

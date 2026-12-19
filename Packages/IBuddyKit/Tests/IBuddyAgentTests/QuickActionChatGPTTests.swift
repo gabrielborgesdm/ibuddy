@@ -22,7 +22,7 @@ struct QuickActionChatGPTTests {
         let stack = try PersistenceStack(storeURL: nil)
         let client = ScriptedHTTPClient(replies: replies)
         let chatGPT = ChatGPTProvider(
-            http: client, tokens: FakeAccessTokenSource(), model: { "gpt-6-luna" }, contextWindow: { 272_000 },
+            http: client, tokens: FakeAccessTokenSource(), model: { "gpt-6-luna" }, contextWindow: { _ in 272_000 },
             modelRejected: { _ in })
         let local = MockProvider(
             id: "local", displayName: "Local", capabilities: .mock(isOnDevice: true), responses: [.text("never")])

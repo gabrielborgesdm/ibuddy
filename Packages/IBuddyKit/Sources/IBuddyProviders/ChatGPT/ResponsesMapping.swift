@@ -12,49 +12,77 @@ enum ResponsesMapping {
         var instructions: [String] = []
         var input: [JSONValue] = []
         for message in request.messages {
-            switch message.role {
-            case .system:
+            if message.role == .system {
                 instructions.append(message.content)
-            case .user:
-                input.append(item(role: "user", type: "input_text", text: message.content))
-            case .assistant:
-                if !message.content.isEmpty {
-                    input.append(item(role: "assistant", type: "output_text", text: message.content))
-                }
-                for call in message.toolCalls {
-                    input.append(
-                        .object([
-                            "type": .string("function_call"), "call_id": .string(call.id), "name": .string(call.name),
-                            "arguments": .string(try json(call.arguments)),
-                        ]))
-                }
-            case .tool:
-                guard let result = message.toolResult else { continue }
-                input.append(
-                    .object([
-                        "type": .string("function_call_output"), "call_id": .string(result.callID),
-                        "output": .string(result.content),
-                    ]))
+            } else {
+                input += try items(for: message)
             }
         }
         var body: [String: JSONValue] = [
             "model": .string(model), "store": .bool(false), "stream": .bool(true), "input": .array(input),
         ]
         if !instructions.isEmpty { body["instructions"] = .string(instructions.joined(separator: "\n\n")) }
-        if !request.tools.isEmpty {
-            body["tools"] = .array(
-                try request.tools.map { tool in
-                    .object([
-                        "type": .string("function"), "name": .string(tool.name),
-                        "description": .string(tool.description),
-                        "parameters": try JSONDecoder().decode(
-                            JSONValue.self, from: JSONEncoder().encode(tool.parameters)),
-                    ])
-                })
-        }
+        if !request.tools.isEmpty { body["tools"] = .array(try request.tools.map(function(for:))) }
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
         return try encoder.encode(JSONValue.object(body))
+    }
+
+    /// The `input` items for one message of the history.
+    ///
+    /// A system message has none: it goes in `instructions`.
+    private static func items(for message: ChatMessage) throws -> [JSONValue] {
+        switch message.role {
+        case .system:
+            return []
+        case .user:
+            guard !message.parts.isEmpty else {
+                return [item(role: "user", type: "input_text", text: message.content)]
+            }
+            // The parts are the whole message, in order. `content` is only the user's own text.
+            return [.object(["role": .string("user"), "content": .array(message.parts.map(content(of:)))])]
+        case .assistant:
+            var items: [JSONValue] = []
+            if !message.content.isEmpty {
+                items.append(item(role: "assistant", type: "output_text", text: message.content))
+            }
+            for call in message.toolCalls {
+                items.append(
+                    .object([
+                        "type": .string("function_call"), "call_id": .string(call.id), "name": .string(call.name),
+                        "arguments": .string(try json(call.arguments)),
+                    ]))
+            }
+            return items
+        case .tool:
+            guard let result = message.toolResult else { return [] }
+            return [
+                .object([
+                    "type": .string("function_call_output"), "call_id": .string(result.callID),
+                    "output": .string(result.content),
+                ])
+            ]
+        }
+    }
+
+    private static func function(for tool: ToolDefinition) throws -> JSONValue {
+        .object([
+            "type": .string("function"), "name": .string(tool.name), "description": .string(tool.description),
+            "parameters": try JSONDecoder().decode(JSONValue.self, from: JSONEncoder().encode(tool.parameters)),
+        ])
+    }
+
+    private static func content(of part: MessagePart) -> JSONValue {
+        switch part {
+        case .text(let text):
+            .object(["type": .string("input_text"), "text": .string(text)])
+        case .image(let image):
+            .object([
+                "type": .string("input_image"),
+                "image_url": .string("data:\(image.mediaType);base64,\(image.data.base64EncodedString())"),
+                "detail": .string("auto"),
+            ])
+        }
     }
 
     private static func item(role: String, type: String, text: String) -> JSONValue {

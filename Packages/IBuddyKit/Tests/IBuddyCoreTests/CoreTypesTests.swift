@@ -104,6 +104,17 @@ struct ChatTypesTests {
         #expect(try JSONDecoder().decode(ChatMessage.self, from: data) == message)
     }
 
+    @Test("encoding a message with an image part writes no image data")
+    func partsAreNeverEncoded() throws {
+        let marker = Data("SECRET-PIXELS".utf8)
+        var message = ChatMessage.user("look")
+        message.parts = [.text("look"), .image(ImageInput(filename: "a.jpg", mediaType: "image/jpeg", data: marker))]
+        let data = try JSONEncoder().encode(message)
+        let text = try #require(String(bytes: data, encoding: .utf8))
+        #expect(!text.contains("parts") && !text.contains(marker.base64EncodedString()) && !text.contains("SECRET"))
+        #expect(try JSONDecoder().decode(ChatMessage.self, from: data).parts.isEmpty)
+    }
+
     @Test("requests carry the turn id, history and tools")
     func request() {
         let turn = UUID()
@@ -116,9 +127,9 @@ struct ChatTypesTests {
 
     @Test("attachments and capabilities keep what they're given")
     func attachmentAndCapabilities() {
-        let url = URL(fileURLWithPath: "/tmp/a.png")
-        let attachment = InputAttachment(filename: "a.png", typeIdentifier: "public.png", fileURL: url)
-        #expect(attachment.fileURL == url)
+        let attachment = InputAttachment(
+            filename: "a.png", typeIdentifier: "public.png", kind: .image, storagePath: "c/a.png", byteCount: 3)
+        #expect(attachment.storagePath == "c/a.png" && attachment.kind == .image)
         let capabilities = ProviderCapabilities(isOnDevice: true, contextWindowTokens: 4_096, maxTools: 6)
         #expect(capabilities.supportsStreaming && capabilities.supportsToolCalling && !capabilities.supportsVision)
     }

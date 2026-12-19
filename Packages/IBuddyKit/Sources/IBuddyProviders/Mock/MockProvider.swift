@@ -67,11 +67,11 @@
         /// The defaults describe a roomy cloud-like model.
         public static func mock(
             isOnDevice: Bool = true, contextWindowTokens: Int = 8_192, maxTools: Int = 32,
-            supportsToolCalling: Bool = true
+            supportsToolCalling: Bool = true, supportsVision: Bool = false, tokensPerImage: Int = 1_000
         ) -> Self {
             Self(
-                supportsToolCalling: supportsToolCalling, isOnDevice: isOnDevice,
-                contextWindowTokens: contextWindowTokens, maxTools: maxTools)
+                supportsToolCalling: supportsToolCalling, supportsVision: supportsVision, isOnDevice: isOnDevice,
+                contextWindowTokens: contextWindowTokens, maxTools: maxTools, tokensPerImage: tokensPerImage)
         }
     }
 

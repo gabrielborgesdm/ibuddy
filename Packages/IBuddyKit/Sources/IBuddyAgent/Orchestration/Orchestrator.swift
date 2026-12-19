@@ -1,6 +1,7 @@
 internal import Foundation
 public import IBuddyCore
 internal import IBuddyPluginSDK
+public import IBuddyServices
 internal import Synchronization
 
 /// Runs a turn: asks the model, runs the tools it requests, and feeds the results back until it answers.
@@ -16,6 +17,7 @@ public actor Orchestrator {
     let clock: any Clock<Duration>
     let context: ContextAssembler
     let router: any ToolRouter
+    let attachments: (any AttachmentStore)?
 
     /// Creates an orchestrator.
     ///
@@ -30,13 +32,16 @@ public actor Orchestrator {
     ///     and locale, and what enabled plugins add.
     ///   - router: Chooses which tools are offered for each request. By default, the ones whose plugin's
     ///     routing hints match the request.
+    ///   - attachments: Where the files of a message's attachments are read from. Without it, attachments
+    ///     reach the model as "no longer available".
     public init(
         catalog: PluginCatalog, providers: [any LLMProvider], confirmations: any ConfirmationPresenter,
         alwaysAllow: any AlwaysAllowStore = NoAlwaysAllow(),
         routing: @escaping @Sendable () -> RoutingConfiguration = { RoutingConfiguration() },
         clock: any Clock<Duration> = ContinuousClock(), context: ContextAssembler? = nil,
-        router: any ToolRouter = KeywordToolRouter()
+        router: any ToolRouter = KeywordToolRouter(), attachments: (any AttachmentStore)? = nil
     ) {
+        self.attachments = attachments
         self.catalog = catalog
         self.providers = providers
         self.routing = routing
@@ -86,7 +91,9 @@ public actor Orchestrator {
         let control = TurnControl()
         var configuration = routing()
         configuration.staysOnDevice = configuration.staysOnDevice || request.staysOnDevice
-        let route = TurnRoute(configuration: configuration)
+        // The conversation's own model comes before the user's default.
+        if let own = request.conversationProviderID { configuration.defaultProviderID = own }
+        let route = TurnRoute(configuration: configuration, attachments: TurnAttachments(store: attachments))
         let deadline = makeDeadline(limit: request.deadline)
         let watcher = deadline.map { deadline in
             Task {

@@ -33,7 +33,11 @@ struct RootView: View {
                         Button("history.settings", systemImage: "gearshape") { router.showsSettings = true }
                     }
                 }
-                .task { await history.load() }
+                .task {
+                    // The launch work comes first, so history lists what it leaves.
+                    await environment.storageReady.value
+                    await history.load()
+                }
                 .onChange(of: router.path) { Task { await history.load() } }
         }
         .sheet(isPresented: $router.showsSettings) { SettingsScreen(environment: environment) }

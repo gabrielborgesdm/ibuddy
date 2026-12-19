@@ -6,6 +6,17 @@ public import SwiftData
 /// Reads and writes conversations and their messages.
 @ModelActor
 public actor ConversationStore {
+    /// Where the files of a conversation's attachments live, so deleting a conversation deletes them too.
+    private var attachmentStore: (any AttachmentStore)?
+
+    /// Creates a store on `modelContainer` that deletes a conversation's attachment files with the conversation.
+    public init(modelContainer: ModelContainer, attachmentStore: (any AttachmentStore)?) {
+        let context = ModelContext(modelContainer)
+        self.modelExecutor = DefaultSerialModelExecutor(modelContext: context)
+        self.modelContainer = modelContainer
+        self.attachmentStore = attachmentStore
+    }
+
     /// Starts a conversation in `projectID`.
     public func createConversation(in projectID: UUID = Project.generalID, title: String? = nil) throws -> Conversation
     {
@@ -57,6 +68,9 @@ public actor ConversationStore {
             toolArguments: message.toolArguments, toolIsError: message.toolIsError,
             cloudAllowed: message.cloudAllowed, restrictedBy: message.restrictedBy,
             containsUntrusted: message.containsUntrusted)
+        record.modelID = message.modelID
+        record.modelDisplayName = message.modelDisplayName
+        record.inputAttachments = Self.encode(message.inputAttachments)
         Self.write(message.stop, to: record)
         modelContext.insert(record)
         try replaceAttachments(of: record, with: message.attachments)
@@ -73,12 +87,7 @@ public actor ConversationStore {
         guard let record = try modelContext.fetch(descriptor).first else {
             throw StoreError.messageNotFound(messageID)
         }
-        if let content = update.content { record.content = content }
-        if let status = update.status { record.status = status.rawValue }
-        if let providerID = update.providerID { record.providerID = providerID }
-        if let cloudAllowed = update.cloudAllowed { record.cloudAllowed = cloudAllowed }
-        if let restrictedBy = update.restrictedBy { record.restrictedBy = restrictedBy }
-        if let containsUntrusted = update.containsUntrusted { record.containsUntrusted = containsUntrusted }
+        Self.applyFields(of: update, to: record)
         if let attachments = update.attachments { try replaceAttachments(of: record, with: attachments) }
         if let stop = update.stop {
             Self.write(stop, to: record)
@@ -87,6 +96,20 @@ public actor ConversationStore {
         }
         record.conversation?.updatedAt = Date()
         try modelContext.save()
+    }
+
+    /// Writes the plain fields `update` sets.
+    ///
+    /// Attachments and the stop are written by ``update(_:with:)``.
+    private static func applyFields(of update: MessageUpdate, to record: MessageRecord) {
+        if let content = update.content { record.content = content }
+        if let status = update.status { record.status = status.rawValue }
+        if let providerID = update.providerID { record.providerID = providerID }
+        if let cloudAllowed = update.cloudAllowed { record.cloudAllowed = cloudAllowed }
+        if let restrictedBy = update.restrictedBy { record.restrictedBy = restrictedBy }
+        if let containsUntrusted = update.containsUntrusted { record.containsUntrusted = containsUntrusted }
+        if let modelID = update.modelID { record.modelID = modelID }
+        if let modelDisplayName = update.modelDisplayName { record.modelDisplayName = modelDisplayName }
     }
 
     /// Ends the live stops in a conversation, because the user sent another message.
@@ -142,20 +165,79 @@ public actor ConversationStore {
         return true
     }
 
-    /// Deletes a conversation and all its messages.
-    public func delete(_ conversationID: UUID) throws {
-        guard let record = try modelContext.fetch(conversationDescriptor(conversationID)).first else { return }
-        modelContext.delete(record)
+    /// Saves the model a conversation uses, replacing any it had.
+    public func setModel(_ choice: ModelChoice, for conversationID: UUID) throws {
+        guard let record = try modelContext.fetch(conversationDescriptor(conversationID)).first else {
+            throw StoreError.conversationNotFound(conversationID)
+        }
+        Self.write(choice, to: record)
         try modelContext.save()
+    }
+
+    /// Saves `choice` as the conversation's model only if it has none yet.
+    ///
+    /// Returns whether it was saved.
+    @discardableResult
+    public func saveModelIfMissing(_ choice: ModelChoice, for conversationID: UUID) throws -> Bool {
+        guard let record = try modelContext.fetch(conversationDescriptor(conversationID)).first else {
+            throw StoreError.conversationNotFound(conversationID)
+        }
+        guard record.chosenProviderID == nil else { return false }
+        Self.write(choice, to: record)
+        try modelContext.save()
+        return true
+    }
+
+    /// Saves `choice` in every conversation that has messages and no model yet.
+    ///
+    /// This is the one-time step for conversations from before they saved a model. Returns how many changed.
+    @discardableResult
+    public func saveModelInConversationsWithoutOne(_ choice: ModelChoice) throws -> Int {
+        let descriptor = FetchDescriptor<ConversationRecord>(
+            predicate: #Predicate { $0.chosenProviderID == nil && !$0.messages.isEmpty })
+        let records = try modelContext.fetch(descriptor)
+        for record in records { Self.write(choice, to: record) }
+        if !records.isEmpty { try modelContext.save() }
+        return records.count
+    }
+
+    /// For each conversation, the ids of the attachments its messages carry.
+    ///
+    /// The launch sweep keeps these and deletes every other attachment file.
+    public func attachmentReferences() throws -> [UUID: Set<UUID>] {
+        var references: [UUID: Set<UUID>] = [:]
+        for conversation in try modelContext.fetch(FetchDescriptor<ConversationRecord>()) {
+            references[conversation.id] = []
+        }
+        let withAttachments = FetchDescriptor<MessageRecord>(predicate: #Predicate { $0.inputAttachments != nil })
+        for message in try modelContext.fetch(withAttachments) {
+            guard let conversationID = message.conversation?.id else { continue }
+            references[conversationID, default: []].formUnion(Self.decode(message.inputAttachments).map(\.id))
+        }
+        return references
+    }
+
+    /// Deletes a conversation, all its messages and the files of their attachments.
+    public func delete(_ conversationID: UUID) async throws {
+        if let record = try modelContext.fetch(conversationDescriptor(conversationID)).first {
+            modelContext.delete(record)
+            try modelContext.save()
+        }
+        try await removeFiles(of: conversationID)
     }
 
     /// Deletes a conversation that holds no messages, so a new conversation that was never used leaves no trace.
     ///
     /// A conversation with messages is kept.
-    public func deleteIfEmpty(_ conversationID: UUID) throws {
+    public func deleteIfEmpty(_ conversationID: UUID) async throws {
         let count = try modelContext.fetchCount(
             FetchDescriptor<MessageRecord>(predicate: #Predicate { $0.conversation?.id == conversationID }))
-        if count == 0 { try delete(conversationID) }
+        if count == 0 { try await delete(conversationID) }
+    }
+
+    private func removeFiles(of conversationID: UUID) async throws {
+        // The conversation is already gone, so a failure here leaves files the next launch's sweep removes.
+        try? await attachmentStore?.removeAll(conversationID: conversationID)
     }
 
     /// How many messages exist in the whole store.
@@ -186,6 +268,20 @@ public actor ConversationStore {
         }
     }
 
+    private static func write(_ choice: ModelChoice, to record: ConversationRecord) {
+        record.chosenProviderID = choice.providerID
+        record.chosenModelID = choice.modelID
+        record.chosenModelDisplayName = choice.displayName
+    }
+
+    private static func encode(_ attachments: [InputAttachment]) -> Data? {
+        attachments.isEmpty ? nil : try? JSONEncoder().encode(attachments)
+    }
+
+    private static func decode(_ data: Data?) -> [InputAttachment] {
+        data.flatMap { try? JSONDecoder().decode([InputAttachment].self, from: $0) } ?? []
+    }
+
     private static func write(_ stop: StoredStop?, to record: MessageRecord) {
         record.stopReason = stop?.reason
         record.stopOfferedProviderID = stop?.offeredProviderID
@@ -195,7 +291,11 @@ public actor ConversationStore {
     private static func value(of record: ConversationRecord) -> Conversation {
         Conversation(
             id: record.id, projectID: record.project?.id ?? Project.generalID, title: record.title,
-            createdAt: record.createdAt, updatedAt: record.updatedAt, staysOnDevice: record.staysOnDevice)
+            createdAt: record.createdAt, updatedAt: record.updatedAt, staysOnDevice: record.staysOnDevice,
+            model: record.chosenProviderID.map {
+                ModelChoice(
+                    providerID: $0, modelID: record.chosenModelID, displayName: record.chosenModelDisplayName)
+            })
     }
 
     private static func value(of record: MessageRecord) -> StoredMessage {
@@ -213,6 +313,8 @@ public actor ConversationStore {
             stop: record.stopReason.map {
                 StoredStop(
                     reason: $0, offeredProviderID: record.stopOfferedProviderID, retired: record.stopRetired)
-            })
+            },
+            inputAttachments: decode(record.inputAttachments), modelID: record.modelID,
+            modelDisplayName: record.modelDisplayName)
     }
 }

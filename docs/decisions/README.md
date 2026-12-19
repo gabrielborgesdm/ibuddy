@@ -21,3 +21,4 @@ We record significant decisions as [MADR](https://adr.github.io/madr/) files: `N
 | [0015](0015-on-device-dictation.md) | Dictation runs on the device and never goes through the agent | Accepted |
 | [0016](0016-chatgpt-sign-in-on-ios.md) | Sign in with ChatGPT works on iOS through a loopback redirect | Accepted |
 | [0017](0017-stop-instead-of-switch.md) | A turn stops and offers another model instead of switching on its own | Accepted |
+| [0018](0018-on-device-attachment-extraction.md) | Attachments are read on the device, with an in-house OOXML reader | Accepted |

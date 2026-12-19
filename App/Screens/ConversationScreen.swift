@@ -21,19 +21,37 @@ struct ConversationScreen: View {
     @State private var conversationID: UUID?
     @State private var model: ChatModel?
     @State private var dictation: DictationModel?
+    @State private var picker: ModelPickerModel?
+    @State private var sentAttachments: SentAttachmentLoader
+    @State private var draftAttachments: ComposerAttachmentsModel?
+
+    init(environment: AppEnvironment, route: ConversationRoute, onLeave: @escaping () -> Void) {
+        self.environment = environment
+        self.route = route
+        self.onLeave = onLeave
+        _sentAttachments = State(initialValue: SentAttachmentLoader(store: environment.stack.attachments))
+    }
 
     var body: some View {
         Group {
             if let model {
                 ChatView(
                     model: model, renderers: environment.catalog.renderers(), autofocus: isNew, dictation: dictation,
-                    onAction: perform, openProviderSettings: { environment.router.showsSettings = true })
+                    sentAttachments: sentAttachments, onAction: perform,
+                    openProviderSettings: { environment.router.showsSettings = true })
             } else {
                 ProgressView()
             }
         }
         .navigationBarTitleDisplayMode(.inline)
+        .modelPickerTitle(picker, openProviderSettings: { environment.router.showsSettings = true })
         .task(id: route) { await open() }
+        // Settings can change what each model can do, for example the on-device switch, so the title menu reads
+        // again when Settings closes.
+        .onChange(of: environment.router.showsSettings) { _, shown in
+            guard !shown, let picker else { return }
+            Task { await picker.refresh() }
+        }
         .onDisappear(perform: leave)
     }
 
@@ -42,6 +60,8 @@ struct ConversationScreen: View {
     }
 
     private func open() async {
+        // A draft can't exist until the launch sweep of attachment files is done.
+        await environment.storageReady.value
         switch route {
         case .existing(let id):
             conversationID = id
@@ -56,9 +76,7 @@ struct ConversationScreen: View {
             guard model == nil, let conversation = try? await environment.stack.conversations.createConversation()
             else { return }
             conversationID = conversation.id
-            adopt(
-                ChatModel(
-                    conversationID: conversation.id, runner: environment.turns, chatGPT: environment.chatGPTSettings))
+            adopt(makeChat(conversationID: conversation.id, history: [], staysOnDevice: false))
         }
     }
 
@@ -77,13 +95,34 @@ struct ConversationScreen: View {
     private func load(_ id: UUID) async -> ChatModel {
         let stored = (try? await environment.stack.conversations.messages(in: id)) ?? []
         let staysOnDevice = (try? await environment.stack.conversations.conversation(id))?.staysOnDevice ?? false
+        return makeChat(conversationID: id, history: ChatItem.items(from: stored), staysOnDevice: staysOnDevice)
+    }
+
+    /// A conversation's models: the chat, and the model picker and attachments that belong to it.
+    private func makeChat(conversationID: UUID, history: [ChatItem], staysOnDevice: Bool) -> ChatModel {
+        let picker = ModelPickerModel(
+            conversationID: conversationID, routing: environment.routing, store: environment.stack.conversations,
+            account: environment.chatGPT)
+        var attachments: ComposerAttachmentsModel?
+        if let files = environment.stack.attachments {
+            let model = ComposerAttachmentsModel(
+                conversationID: conversationID, store: files, preparer: environment.attachmentPreparer, picker: picker)
+            model.openSettings = {
+                if let url = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(url) }
+            }
+            attachments = model
+        }
+        self.picker = picker
+        draftAttachments = attachments
         return ChatModel(
-            conversationID: id, runner: environment.turns, history: ChatItem.items(from: stored),
-            staysOnDevice: staysOnDevice, chatGPT: environment.chatGPTSettings)
+            conversationID: conversationID, runner: environment.turns, history: history, staysOnDevice: staysOnDevice,
+            chatGPT: environment.chatGPTSettings, attachments: attachments)
     }
 
     /// Removes a new conversation that was never used, then lets history read again.
     private func leave() {
+        // Attachments that were never sent are deleted, whether or not the conversation is kept.
+        draftAttachments?.discardAll()
         guard isNew, let conversationID, model?.items.isEmpty == true else {
             onLeave()
             return

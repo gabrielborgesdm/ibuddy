@@ -13,7 +13,8 @@ public struct ChatGPTProvider: LLMProvider {
     private let http: any HTTPClient
     private let tokens: any AccessTokenSource
     private let model: @Sendable () -> String?
-    private let contextWindow: @Sendable () -> Int?
+    private let contextWindow: @Sendable (String) -> Int?
+    private let isOffered: @Sendable (String) -> Bool
     private let modelRejected: @Sendable (String) async -> Void
     private let endpoint: URL
 
@@ -28,18 +29,23 @@ public struct ChatGPTProvider: LLMProvider {
     /// The context window assumed when the model list doesn't report one.
     static let fallbackContextWindow = 128_000
 
+    /// What an image of at most 2048 px costs at `detail: auto`.
+    static let tokensPerImage = 1_100
+
     /// Creates the provider.
     ///
     /// - Parameters:
     ///   - http: Sends the requests. It must stream with `lines(for:)`.
     ///   - tokens: Gives the access token, renews it and ends the session.
     ///   - model: The slug of the model to use, or `nil` while none is chosen or the welcome sheet is still open.
-    ///   - contextWindow: The chosen model's context window, when its list entry reported one.
+    ///   - contextWindow: A model's context window by slug, when its list entry reported one.
+    ///   - isOffered: Whether the account offers the model `slug`. It is `true` while the list hasn't been read.
     ///   - modelRejected: Called with the slug when OpenAI says it doesn't offer the model.
     ///   - baseURL: OpenAI's API base address.
     public init(
         http: any HTTPClient, tokens: any AccessTokenSource, model: @escaping @Sendable () -> String?,
-        contextWindow: @escaping @Sendable () -> Int? = { nil },
+        contextWindow: @escaping @Sendable (String) -> Int? = { _ in nil },
+        isOffered: @escaping @Sendable (String) -> Bool = { _ in true },
         modelRejected: @escaping @Sendable (String) async -> Void = { _ in },
         baseURL: URL = Self.openAIBaseURL
     ) {
@@ -47,14 +53,19 @@ public struct ChatGPTProvider: LLMProvider {
         self.tokens = tokens
         self.model = model
         self.contextWindow = contextWindow
+        self.isOffered = isOffered
         self.modelRejected = modelRejected
         self.endpoint = baseURL.appending(path: "responses")
     }
 
-    public var capabilities: ProviderCapabilities {
-        ProviderCapabilities(
-            supportsStreaming: true, supportsToolCalling: true, supportsVision: false, isOnDevice: false,
-            contextWindowTokens: contextWindow() ?? Self.fallbackContextWindow, knowledgeCutoff: nil, maxTools: 32)
+    public var capabilities: ProviderCapabilities { capabilities(forModel: nil) }
+
+    public func capabilities(forModel id: String?) -> ProviderCapabilities {
+        let slug = id ?? model()
+        return ProviderCapabilities(
+            supportsStreaming: true, supportsToolCalling: true, supportsVision: true, isOnDevice: false,
+            contextWindowTokens: slug.flatMap(contextWindow) ?? Self.fallbackContextWindow, knowledgeCutoff: nil,
+            maxTools: 32, tokensPerImage: Self.tokensPerImage)
     }
 
     public func availability() async -> ProviderAvailability {
@@ -81,7 +92,10 @@ public struct ChatGPTProvider: LLMProvider {
     private func run(
         _ request: ChatRequest, into continuation: AsyncThrowingStream<ChatEvent, any Error>.Continuation
     ) async throws {
-        guard let slug = model() else { throw ProviderError.unavailable(.missingConfiguration) }
+        // Nothing is sent before the welcome sheet is accepted, whatever model the conversation names.
+        guard let chosen = model() else { throw ProviderError.unavailable(.missingConfiguration) }
+        let slug = request.modelID ?? chosen
+        guard isOffered(slug) else { throw ProviderError.unavailable(.modelNotOffered) }
         let body = try ResponsesMapping.body(for: request, model: slug)
         var token = try await tokens.accessToken()
         var renewed = false

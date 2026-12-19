@@ -132,6 +132,21 @@ public enum StubNetwork {
         return URLSession(configuration: configuration)
     }
 
+    /// Runs `body` while every request made through the process's shared URL loading is recorded and failed, and
+    /// returns what was asked for.
+    ///
+    /// It sees the shared session and anything else that uses the registered protocol classes. It is for checking
+    /// that code with no session of its own makes no request at all.
+    public static func recordingSharedRequests<T>(
+        during body: () async throws -> T
+    ) async rethrows -> (result: T, requests: [URLRequest]) {
+        SharedRecordingProtocol.requests.withLock { $0 = [] }
+        URLProtocol.registerClass(SharedRecordingProtocol.self)
+        defer { URLProtocol.unregisterClass(SharedRecordingProtocol.self) }
+        let result = try await body()
+        return (result, SharedRecordingProtocol.requests.withLock { $0 })
+    }
+
     fileprivate static func entry(for request: URLRequest) -> Entry? {
         guard let token = request.value(forHTTPHeaderField: tokenHeader) else { return nil }
         return registry.withLock { $0[token] }
@@ -224,4 +239,20 @@ private final class StubURLProtocol: URLProtocol, @unchecked Sendable {  // SAFE
         }
         if !wasFinished { recorder?.recordCancellation() }
     }
+}
+
+/// Records and fails every request that reaches the process's registered protocol classes.
+private final class SharedRecordingProtocol: URLProtocol, @unchecked Sendable {  // SAFETY: no instance state.
+    static let requests = Mutex<[URLRequest]>([])
+
+    override static func canInit(with _: URLRequest) -> Bool { true }
+
+    override static func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+
+    override func startLoading() {
+        Self.requests.withLock { $0.append(request) }
+        client?.urlProtocol(self, didFailWithError: URLError(.notConnectedToInternet))
+    }
+
+    override func stopLoading() {}
 }

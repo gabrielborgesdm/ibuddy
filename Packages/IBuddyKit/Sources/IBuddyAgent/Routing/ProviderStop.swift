@@ -14,6 +14,14 @@ public enum StopReason: Sendable, Hashable {
     case modelNotOffered
     /// The turn has data that can't leave the device, and the provider is in the cloud.
     case dataMustStayOnDevice
+    /// The turn has images and the provider can't read images.
+    case cannotReadImages
+    /// The turn has images, and no provider that is available can read images.
+    case noModelCanReadImages
+    /// The turn has more images than the provider can take within its context window.
+    ///
+    /// - Parameter limit: How many images the provider takes, which may be `0`.
+    case tooManyImages(limit: Int)
 
     /// A stable text for saving, such as `network` or `unavailable.signedOut`.
     public var token: String {
@@ -23,6 +31,9 @@ public enum StopReason: Sendable, Hashable {
         case .rateLimited: "rateLimited"
         case .modelNotOffered: "modelNotOffered"
         case .dataMustStayOnDevice: "dataMustStayOnDevice"
+        case .cannotReadImages: "cannotReadImages"
+        case .noModelCanReadImages: "noModelCanReadImages"
+        case .tooManyImages(let limit): "tooManyImages.\(limit)"
         }
     }
 
@@ -33,7 +44,13 @@ public enum StopReason: Sendable, Hashable {
         case "rateLimited": self = .rateLimited
         case "modelNotOffered": self = .modelNotOffered
         case "dataMustStayOnDevice": self = .dataMustStayOnDevice
+        case "cannotReadImages": self = .cannotReadImages
+        case "noModelCanReadImages": self = .noModelCanReadImages
         default:
+            if token.hasPrefix("tooManyImages."), let limit = Int(token.dropFirst("tooManyImages.".count)) {
+                self = .tooManyImages(limit: limit)
+                return
+            }
             guard token.hasPrefix("unavailable."),
                 let reason = UnavailableReason.allCases.first(where: { "unavailable.\($0.token)" == token })
             else { return nil }
@@ -157,6 +174,9 @@ extension ProviderStop {
         case .rateLimited: StopMessage.rateLimited(providerName)
         case .modelNotOffered: StopMessage.modelNotOffered(providerName)
         case .dataMustStayOnDevice: StopMessage.dataMustStayOnDevice
+        case .cannotReadImages: StopMessage.cannotReadImages(providerName)
+        case .noModelCanReadImages: StopMessage.noModelCanReadImages
+        case .tooManyImages(let limit): StopMessage.tooManyImages(providerName, limit: limit)
         }
     }
 }

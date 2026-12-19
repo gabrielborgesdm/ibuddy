@@ -40,7 +40,7 @@ struct ChatGPTProviderBehaviorTests {
         #expect(provider.capabilities.isOnDevice == false)
         #expect(provider.capabilities.knowledgeCutoff == nil)
         #expect(provider.capabilities.supportsToolCalling && provider.capabilities.supportsStreaming)
-        #expect(provider.capabilities.supportsVision == false)
+        #expect(provider.capabilities.supportsVision, "It reads images, as the plan backend accepts input_image")
         #expect(provider.id == .chatGPT)
     }
 
@@ -182,7 +182,7 @@ struct ChatGPTProviderBehaviorTests {
         let client = ScriptedHTTPClient(replies: [try reply(stream: "milk-turn2"), try reply(stream: "milk-turn2")])
         let picked = ModelChoice("gpt-6-luna")
         let provider = ChatGPTProvider(
-            http: client, tokens: FakeAccessTokenSource(), model: { picked.slug }, contextWindow: { 272_000 },
+            http: client, tokens: FakeAccessTokenSource(), model: { picked.slug }, contextWindow: { _ in 272_000 },
             modelRejected: { _ in })
 
         _ = await run(provider, userRequest())

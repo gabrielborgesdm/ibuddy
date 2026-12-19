@@ -10,7 +10,7 @@ import IBuddyServices
 /// it has ended. Running an eval sends the scenarios' prompts to OpenAI, which is the point of the run, so
 /// it counts as accepting what the app's welcome sheet says.
 func makeChatGPTProvider(model requested: String?) async -> any LLMProvider {
-    let (account, preferences) = makeEvalsChatGPTAccount()
+    let (account, _) = makeEvalsChatGPTAccount()
 
     if await !account.currentState().isSignedIn {
         do {
@@ -34,9 +34,8 @@ func makeChatGPTProvider(model requested: String?) async -> any LLMProvider {
     if let path = ProcessInfo.processInfo.environment["IBUDDY_EVALS_TRACE"] {
         http = TracingHTTPClient(base: http, path: path)
     }
-    let window = preferences.chatGPTContextWindow
     return ChatGPTProvider(
-        http: http, tokens: account, model: { slug }, contextWindow: { window },
+        http: http, tokens: account, model: { slug }, contextWindow: { account.contextWindow(for: $0) },
         modelRejected: { rejected in await account.refreshModels(rejecting: rejected) })
 }
 

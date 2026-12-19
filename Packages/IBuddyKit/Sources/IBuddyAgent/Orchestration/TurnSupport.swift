@@ -58,13 +58,17 @@ final class TurnRoute: Sendable {
         var serving: ProviderID?
         var used: [any LLMProvider] = []
         var announcedStayingOnDevice = false
+        var announcedTruncation = false
     }
 
     let configuration: RoutingConfiguration
+    /// The files this turn has read, so each is opened once.
+    let attachments: TurnAttachments
     private let state = Mutex(State())
 
-    init(configuration: RoutingConfiguration) {
+    init(configuration: RoutingConfiguration, attachments: TurnAttachments) {
         self.configuration = configuration
+        self.attachments = attachments
     }
 
     var serving: ProviderID? { state.withLock { $0.serving } }
@@ -75,6 +79,14 @@ final class TurnRoute: Sendable {
         state.withLock { state in
             defer { state.announcedStayingOnDevice = true }
             return !state.announcedStayingOnDevice
+        }
+    }
+
+    /// Records that the turn reported cut documents. `false` if it already had.
+    func markAnnouncedTruncation() -> Bool {
+        state.withLock { state in
+            defer { state.announcedTruncation = true }
+            return !state.announcedTruncation
         }
     }
 

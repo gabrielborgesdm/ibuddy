@@ -3,9 +3,12 @@ internal import IBuddyPluginSDK
 
 extension ChatMessage {
     /// The trust and data restriction this message carries.
+    ///
+    /// A message with attachments is untrusted: the files may have been written by someone else.
     var policy: EffectivePolicy {
         EffectivePolicy(
-            trust: containsUntrusted ? .untrusted : .trusted, cloudAllowed: cloudAllowed, restrictedBy: restrictedBy)
+            trust: containsUntrusted || !attachments.isEmpty ? .untrusted : .trusted, cloudAllowed: cloudAllowed,
+            restrictedBy: restrictedBy)
     }
 
     /// This message labelled with `policy`.
@@ -19,6 +22,7 @@ extension ChatMessage {
 }
 
 extension EffectivePolicy {
+
     /// The strictest policy over the labels of `messages`.
     static func ofHistory(_ messages: [ChatMessage]) -> Self {
         messages.reduce(.initial) { $0.combining($1.policy) }

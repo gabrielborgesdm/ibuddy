@@ -4,12 +4,26 @@ internal import IBuddyCore
 public import IBuddyPluginSDK
 public import IBuddyServices
 
+/// What an answer's action row says about the model that wrote it.
+public enum ModelLabel {
+    /// "On this iPhone" for the on-device model, else the model's name, else the provider's.
+    public static func text(for model: ModelChoice?) -> String {
+        guard let model else { return "" }
+        if model.providerID == ProviderID.appleOnDevice.rawValue {
+            return String(localized: "model.subtitle.onDevice", bundle: .module)
+        }
+        if let name = model.displayName ?? model.modelID { return name }
+        return model.providerID == ProviderID.chatGPT.rawValue
+            ? String(localized: "model.title.chatGPT", bundle: .module) : model.providerID
+    }
+}
+
 /// One thing in the conversation view.
 public struct ChatItem: Identifiable, Sendable {
     /// What the item shows.
     public enum Content: Sendable {
-        /// What the user wrote.
-        case user(String)
+        /// What the user wrote, and the files that came with it.
+        case user(String, attachments: [InputAttachment] = [])
         /// What the assistant wrote, as markdown.
         case assistant(String)
         /// Cards a tool produced, and the buttons that go with them.
@@ -18,6 +32,8 @@ public struct ChatItem: Identifiable, Sendable {
         case error(String)
         /// A provider couldn't serve the turn. The card says why and what can be done.
         case stop(StopCard)
+        /// Part of a file was left out because it didn't fit the model's window.
+        case truncation(TruncationNotice)
     }
 
     /// A stopped turn as the conversation shows it.
@@ -55,17 +71,33 @@ public struct ChatItem: Identifiable, Sendable {
     ///
     /// Only meaningful for assistant answers.
     public var state: State
+    /// The model that wrote an assistant answer.
+    ///
+    /// It can differ from the one in the title, for example after a stopped turn was answered with the offer.
+    public var model: ModelChoice?
 
     /// Creates an item.
-    public init(id: UUID = UUID(), content: Content, state: State = .complete) {
+    public init(id: UUID = UUID(), content: Content, state: State = .complete, model: ModelChoice? = nil) {
         self.id = id
         self.content = content
         self.state = state
+        self.model = model
     }
 
     /// Whether this is an assistant answer that arrived in full.
     var isFinishedAnswer: Bool {
         if case .assistant = content { state == .complete } else { false }
+    }
+
+    /// The files a user message carries, or none.
+    var sentAttachments: [InputAttachment] {
+        if case .user(_, let attachments) = content { attachments } else { [] }
+    }
+
+    var isUserMessage: Bool { isUser }
+
+    var isUser: Bool {
+        if case .user = content { true } else { false }
     }
 
     var isStop: Bool {
@@ -89,7 +121,9 @@ extension ChatItem {
             case .system:
                 return []
             case .user:
-                return [ChatItem(id: message.id, content: .user(message.content))]
+                return [
+                    ChatItem(id: message.id, content: .user(message.content, attachments: message.inputAttachments))
+                ]
             case .assistant:
                 if message.status == .failed { return [ChatItem(id: message.id, content: .error(message.content))] }
                 var items: [ChatItem] = []
@@ -97,7 +131,11 @@ extension ChatItem {
                     items.append(
                         ChatItem(
                             id: message.id, content: .assistant(message.content),
-                            state: message.status == .stopped || message.status == .needsHandoff ? .stopped : .complete)
+                            state: message.status == .stopped || message.status == .needsHandoff ? .stopped : .complete,
+                            model: message.providerID.map {
+                                ModelChoice(
+                                    providerID: $0, modelID: message.modelID, displayName: message.modelDisplayName)
+                            })
                     )
                 }
                 if let saved = message.providerStop {

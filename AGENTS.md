@@ -33,7 +33,7 @@ The person working with you validates behavior on a device **before** tests are 
 2. **Build.** Implement the tasks. While iterating, run only `swift build` and the existing tests for the code you touched (`scripts/swift-test.sh <package> --filter <Name>`). Don't run the full suite, coverage, lint or spec coverage, and don't write the scenario tests yet. The exception is behavior nobody can check by hand (security invariants, `cloudAllowed`, tool-call translation, parsing): write its test now, and run only that test.
 3. **Try it. Stop and wait.** Build and install on the Simulator or iPhone, and give the person a short list of things to try, taken from the scenarios. Don't start step 4 until they say it works. If they ask for changes, go back to step 2 and update the spec if the behavior changed.
 4. **Lock in.** Write a test tagged `@Test(.spec("<capability>/<scenario-slug>"))` for every `#### Scenario:`, and **show it can fail**: run it once with the production change undone and see it fail for the right reason. The `tdd-scenario` skill walks through this.
-5. **Final gates, once.** Run the full suite and the checks in the Definition of Done in [CONTRIBUTING.md](CONTRIBUTING.md). Then ask the `swift-architect`, `security-reviewer` and `test-reviewer` agents to review the change before archiving, following [Running the review agents](#running-the-review-agents).
+5. **Final gates, once.** Run the full suite and the checks in the Definition of Done in [CONTRIBUTING.md](CONTRIBUTING.md). Then ask the `swift-architect`, `security-reviewer` and `test-reviewer` agents, plus `ui-reviewer` when the change has UI, to review the change before archiving, following [Running the review agents](#running-the-review-agents).
 
 **Bugs:** fix the bug, let the person confirm the fix on the device, then add a regression test that fails without the fix.
 
@@ -81,14 +81,15 @@ App                 ← everything; it is the composition root (AppEnvironment)
 | `swift-architect` | layers, dependency injection, concurrency, errors, module boundaries |
 | `security-reviewer` | untrusted output, confirmations, data policy, secrets |
 | `test-reviewer` | scenario coverage, contract tests, test quality |
+| `ui-reviewer` | HIG and Liquid Glass fit, design-system tokens, the UI quality bar, missing states. Also reviews a proposal's UI before Build |
 
 ### Running the review agents
 
 A review should take minutes, not an hour. Keep it cheap:
 
-- **Start all three in one message** so they run in parallel.
+- **Start them all in one message** so they run in parallel.
 - **Don't make them rerun the gates.** You already ran the full suite, coverage, spec coverage, architecture and lint in step 5. Put those results (pass or fail, and the coverage percentage) in the prompt. The agents rerun a gate only if you say it was not run.
-- **Give each agent its own slice.** Name the files or directories it should read. `security-reviewer` gets only code that touches accounts, tokens, networking, providers, confirmations or file access. `test-reviewer` gets the change's specs and their tagged tests. `swift-architect` gets the Swift sources.
+- **Give each agent its own slice.** Name the files or directories it should read. `security-reviewer` gets only code that touches accounts, tokens, networking, providers, confirmations or file access. `test-reviewer` gets the change's specs and their tagged tests. `swift-architect` gets the Swift sources. `ui-reviewer` gets `IBuddyDesignSystem`, `IBuddyUI` and `App/Screens`.
 - **Leave out generated and bulk files** (snapshots, `*.xcstrings`, lockfiles) with `git diff main...HEAD -- . ':(exclude)*.png' ':(exclude)*.xcstrings'`.
 - **For a large change, review in slices** while applying (for example after the provider, then after the settings UI), so no single review reads thousands of lines.
 - **Ask for blockers and should-fix only.** Nits are left out of the final pass.

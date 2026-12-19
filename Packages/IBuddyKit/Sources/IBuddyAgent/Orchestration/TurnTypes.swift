@@ -1,6 +1,7 @@
 public import Foundation
 public import IBuddyCore
 public import IBuddyPluginSDK
+public import IBuddyServices
 
 /// Everything the agent needs to run one turn.
 public struct TurnRequest: Sendable {
@@ -30,13 +31,21 @@ public struct TurnRequest: Sendable {
     public var provider: ProviderID?
     /// Whether the conversation stays on the device, so it is routed like "on-device only".
     public var staysOnDevice: Bool
+    /// The provider the conversation uses, which replaces the user's default for this turn.
+    public var conversationProviderID: ProviderID?
+    /// The model to ask each provider for, by provider, when the conversation saved one.
+    ///
+    /// A provider that isn't listed uses its own default model.
+    public var modelIDs: [ProviderID: String]
 
     /// Creates a request.
     public init(
         turnID: UUID = UUID(), messages: [ChatMessage], context: ToolContext = ToolContext(), stepLimit: Int = 8,
         deadline: Duration? = nil, confirmations: (any ConfirmationPresenter)? = nil, provider: ProviderID? = nil,
-        staysOnDevice: Bool = false
+        staysOnDevice: Bool = false, conversationProviderID: ProviderID? = nil, modelIDs: [ProviderID: String] = [:]
     ) {
+        self.conversationProviderID = conversationProviderID
+        self.modelIDs = modelIDs
         self.provider = provider
         self.staysOnDevice = staysOnDevice
         self.turnID = turnID
@@ -90,6 +99,8 @@ public enum TurnEvent: Sendable {
     case text(String)
     /// A tool is about to run, or be confirmed.
     case toolStarted(ToolCall, ToolID?)
+    /// What the chat says about the tool that just started, such as "Checking Reminders…".
+    case toolStatus(String)
     /// A tool finished, failed, or was declined.
     case toolFinished(ToolRun)
     /// The user is being asked to confirm a tool.
@@ -98,6 +109,12 @@ public enum TurnEvent: Sendable {
     case providerChanged(ProviderID)
     /// Restricted content moved the turn on-device by itself, so the conversation should stay there.
     case conversationStaysOnDevice
+    /// The model that is answering, once it is known.
+    ///
+    /// Sent after ``providerChanged(_:)`` by the runner that saves the turn, which knows the model's name.
+    case answeringModel(ModelChoice)
+    /// Attached text didn't fit the model's window, so part of it was left out.
+    case attachmentsTruncated(TruncationNotice)
     /// What the turn has received so far became stricter: untrusted content came in, or something may no
     /// longer leave the device.
     ///

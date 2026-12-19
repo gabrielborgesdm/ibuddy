@@ -16,10 +16,10 @@ public final class UserPreferences: @unchecked Sendable {  // SAFETY: UserDefaul
         static let memoryCloudConsent = "preferences.memoryCloudConsent"
         static let recentDictationLocales = "dictation.recentLocales"
         static let chatGPTModel = "chatgpt.model"
-        static let chatGPTContextWindow = "chatgpt.contextWindow"
         static let chatGPTWelcomeShown = "chatgpt.welcomeShown"
         static let chatGPTEndReason = "chatgpt.endReason"
         static let chatGPTInstalled = "chatgpt.installed"
+        static let conversationModelsSaved = "conversations.modelsSaved"
     }
 
     /// Creates preferences backed by `defaults`.
@@ -84,10 +84,10 @@ public final class UserPreferences: @unchecked Sendable {  // SAFETY: UserDefaul
         set { defaults.set(newValue, forKey: Key.chatGPTModel) }
     }
 
-    /// The context window, in tokens, of the ChatGPT model the user chose, when the model list gave one.
-    public var chatGPTContextWindow: Int? {
-        get { defaults.object(forKey: Key.chatGPTContextWindow) as? Int }
-        set { defaults.set(newValue, forKey: Key.chatGPTContextWindow) }
+    /// Whether the one-time pass that saved the default model into earlier conversations has run.
+    public var conversationModelsSaved: Bool {
+        get { defaults.bool(forKey: Key.conversationModelsSaved) }
+        set { defaults.set(newValue, forKey: Key.conversationModelsSaved) }
     }
 
     /// Whether the user tapped Continue on the ChatGPT welcome sheet.

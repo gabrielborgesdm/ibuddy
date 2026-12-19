@@ -26,7 +26,7 @@ enum StopFix: Hashable {
             case .planNotEligible, .turnedOffByUser, .deviceNotEligible: nil
             }
         case .network, .rateLimited, .modelNotOffered: .retry
-        case .dataMustStayOnDevice: nil
+        case .dataMustStayOnDevice, .cannotReadImages, .noModelCanReadImages, .tooManyImages: nil
         }
     }
 }
@@ -35,7 +35,14 @@ extension ProviderStop {
     /// Whether nothing can serve the turn: nothing is offered, and every other provider has an issue.
     ///
     /// Retry then routes the message again, so whichever provider the user fixed answers it.
-    var noProviderCanServe: Bool { offer == nil && (providerID == nil || !issues.isEmpty) }
+    ///
+    /// A stop about images never counts: Retry would rebuild the same message with the same images and stop again.
+    var noProviderCanServe: Bool {
+        switch reason {
+        case .cannotReadImages, .noModelCanReadImages, .tooManyImages: false
+        default: offer == nil && (providerID == nil || !issues.isEmpty)
+        }
+    }
 }
 
 /// The actions of a stop's card.

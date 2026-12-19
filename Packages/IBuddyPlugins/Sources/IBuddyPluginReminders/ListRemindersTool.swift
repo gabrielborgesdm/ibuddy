@@ -20,6 +20,7 @@ struct ListRemindersTool: AssistantTool {
     let effect = ToolEffect.read
     // Reminder titles and notes can be written by other people, for example in a shared list.
     let trust = OutputTrust.untrusted
+    var progressTitle: String? { String(localized: "reminders.progress.list", bundle: .module) }
 
     let store: any ReminderStore
     let permissions: any PermissionsBroker

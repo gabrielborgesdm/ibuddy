@@ -29,11 +29,39 @@ Plugins build their result cards from ``IBCard`` and ``IBListRow``, so a card lo
 
 ### Conversation
 
+A user's message is a bubble on the trailing side (``UserMessage``). An assistant's answer is full width with no
+bubble (``AnswerLayout``), and under it one slot holds a ``StreamingMarker`` while it streams and then
+``AnswerActions``, so the text doesn't move. ``ThinkingIndicator`` and ``ToolStatusLine`` say IBuddy is working, and
+``JumpToLatestButton`` brings the conversation back to its newest message.
+
+- ``UserMessage``
 - ``MessageBubble``
+- ``AnswerLayout``
+- ``AnswerActions``
+- ``AnswerActionsContent``
+- ``ThinkingIndicator``
+- ``StreamingMarker``
+- ``ToolStatusLine``
+- ``JumpToLatestButton``
+- ``CopyFeedbackButton``
 - ``StreamingText``
 - ``MarkdownText``
 - ``Composer``
 - ``ConfirmationCard``
+
+### Attachments
+
+An attachment is drawn from an ``AttachmentItem``: a ``AttachmentThumbnail`` for an image and a ``FileChip`` for a
+file. ``AttachmentTray`` lists the draft's attachments above the field, and ``SentAttachments`` shows a sent message's.
+A ``ComposerAttachments`` gives the composer its **+** menu, its tray and its notice.
+
+- ``AttachmentItem``
+- ``AttachmentThumbnail``
+- ``FileChip``
+- ``AttachmentTray``
+- ``SentAttachments``
+- ``ComposerAttachments``
+- ``ComposerNoticeContent``
 
 ### Dictation
 

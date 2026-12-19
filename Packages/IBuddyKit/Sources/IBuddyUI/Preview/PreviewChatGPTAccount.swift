@@ -149,6 +149,7 @@
 
         public func availableModels() -> [RemoteModel] { models }
         public func chosenModelID() -> String? { chosen }
+        public func isModelOffered(_ slug: String) -> Bool { models.contains { $0.id == slug } }
         public func removedModelName() -> String? { removed }
 
         public func chooseModel(_ id: String) {

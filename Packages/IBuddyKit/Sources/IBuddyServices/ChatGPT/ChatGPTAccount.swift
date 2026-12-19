@@ -1,5 +1,6 @@
 public import Foundation
 public import IBuddyCore
+internal import Synchronization
 
 /// The user's ChatGPT account: sign-in, the stored session, renewal, the model list and sign-out.
 ///
@@ -62,6 +63,18 @@ public actor ChatGPTAccount: AccessTokenSource {
     var keyCache: [JSONWebKey] = []
     var preparing: Task<Void, Never>?
     var models: [RemoteModel] = []
+    /// The models the last list held, readable from outside the actor for the provider.
+    nonisolated let listing = Mutex<Listing>(Listing())
+
+    /// What the provider needs to know about the model list without waiting on the account.
+    struct Listing: Sendable {
+        var ids: Set<String> = []
+        var windows: [String: Int] = [:]
+        /// Models OpenAI refused during a turn, though the list holds them.
+        ///
+        /// They stay refused until relaunch.
+        var rejected: Set<String> = []
+    }
     var removedModel: String?
     var observers: [UUID: AsyncStream<ChatGPTSessionState>.Continuation] = [:]
     /// How many times `publish()` has run, so an observer's first state never overwrites a newer one.

@@ -23,6 +23,8 @@ public protocol ChatGPTAccountControlling: Sendable {
     func availableModels() async -> [RemoteModel]
     /// The model the user chose.
     func chosenModelID() async -> String?
+    /// Whether the account offers the model `slug`: the list holds it and OpenAI hasn't refused it.
+    func isModelOffered(_ slug: String) async -> Bool
     /// The name of a chosen model that is gone from the list.
     func removedModelName() async -> String?
     /// Chooses the model for the next turns.
@@ -36,6 +38,8 @@ public protocol ChatGPTAccountControlling: Sendable {
 }
 
 extension ChatGPTAccount: ChatGPTAccountControlling {
+    public func isModelOffered(_ slug: String) async -> Bool { isOffered(slug) }
+
     public func currentState() async -> ChatGPTSessionState {
         await state
     }

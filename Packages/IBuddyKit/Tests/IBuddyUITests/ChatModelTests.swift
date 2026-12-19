@@ -214,7 +214,7 @@ extension ChatItem {
     /// The text of a user or assistant item.
     fileprivate var shownText: String? {
         switch content {
-        case .user(let text), .assistant(let text): text
+        case .user(let text, _), .assistant(let text): text
         default: nil
         }
     }

@@ -10,18 +10,24 @@ internal import Synchronization
 public final class ConversationTurnRunner: TurnRunner {
     private let store: ConversationStore
     private let orchestrator: Orchestrator
+    private let models: (any ModelDirectory)?
     private let running = Mutex<Set<UUID>>([])
 
     /// Creates a runner.
-    public init(store: ConversationStore, orchestrator: Orchestrator) {
+    ///
+    /// `models` names the models. Without it, a conversation saves no model and the user's default is used for
+    /// every turn.
+    public init(store: ConversationStore, orchestrator: Orchestrator, models: (any ModelDirectory)? = nil) {
         self.store = store
         self.orchestrator = orchestrator
+        self.models = models
     }
 
     public func run(_ input: TurnInput) -> AsyncThrowingStream<TurnEvent, any Error> {
         start(
             Job(
-                conversationID: input.conversationID, newMessage: input.text, surface: input.surface,
+                conversationID: input.conversationID,
+                newMessage: NewUserMessage(text: input.text, attachments: input.attachments), surface: input.surface,
                 deadline: input.deadline, stepLimit: input.stepLimit,
                 confirmations: input.confirmations, provider: nil))
     }
@@ -40,7 +46,7 @@ public final class ConversationTurnRunner: TurnRunner {
     private struct Job: Sendable {
         let conversationID: UUID
         /// The user's message, or `nil` when resuming.
-        let newMessage: String?
+        let newMessage: NewUserMessage?
         let surface: Surface
         let deadline: Duration?
         let stepLimit: Int
@@ -83,50 +89,115 @@ public final class ConversationTurnRunner: TurnRunner {
         _ job: Job, continuation: AsyncThrowingStream<TurnEvent, any Error>.Continuation
     ) async throws {
         let conversationID = job.conversationID
-        var stopMessage: UUID?
-        var staysOnDevice = try await store.conversation(conversationID)?.staysOnDevice ?? false
-        if let provider = job.provider {
-            let stored = try await store.messages(in: conversationID)
-            guard let waiting = stored.last(where: { $0.stop != nil }), waiting.stop?.retired == false else {
-                throw TurnError.nothingToResume
-            }
-            stopMessage = waiting.id
-            // Answering restricted data on-device is the user's choice to keep the conversation there.
-            if waiting.providerStop?.stop.reason == .dataMustStayOnDevice,
-                await orchestrator.providerStatuses().first(where: { $0.id == provider })?.isOnDevice == true
-            {
-                try await store.markStaysOnDevice(conversationID)
-                staysOnDevice = true
-            }
-        }
+        let conversation = try await store.conversation(conversationID)
+        let model = try await model(of: conversation, id: conversationID)
+        let resume = try await resume(job, model: model)
+        let staysOnDevice = (conversation?.staysOnDevice ?? false) || resume.staysOnDevice
         if job.newMessage != nil { try await store.retireStops(in: conversationID) }
         var messages = ConversationHistory.messages(
             from: try await store.messages(in: conversationID).replacingHandoffPartials(using: store))
         if let newMessage = job.newMessage {
-            _ = try await store.append(NewMessage(role: .user, content: newMessage), to: conversationID)
-            if let title = ConversationTitle.make(from: newMessage) {
-                _ = try await store.setTitleIfMissing(conversationID, to: title)
-            }
-            messages.append(.user(newMessage))
+            messages.append(try await append(newMessage, to: conversationID))
         }
 
-        var recorder = TurnRecorder(store: store, conversationID: conversationID, resumedStop: stopMessage)
+        var recorder = TurnRecorder(store: store, conversationID: conversationID, resumedStop: resume.stopMessage)
         let request = TurnRequest(
             messages: messages, context: ToolContext(surface: job.surface, conversationID: conversationID),
             stepLimit: job.stepLimit, deadline: job.deadline, confirmations: job.confirmations,
-            provider: job.provider, staysOnDevice: staysOnDevice)
-        var finished = false
+            provider: resume.provider, staysOnDevice: staysOnDevice,
+            conversationProviderID: model.map { ProviderID($0.providerID) },
+            modelIDs: model.flatMap { choice in choice.modelID.map { [ProviderID(choice.providerID): $0] } } ?? [:])
         do {
-            for try await event in await orchestrator.run(request) {
-                try await recorder.record(event)
-                if case .finished = event { finished = true }
-                continuation.yield(event)
-            }
-            if !finished { try await recorder.stop() }
+            try await stream(request, model: model, recorder: &recorder, continuation: continuation)
         } catch {
             try await recorder.fail(error)
             throw error
         }
+    }
+
+    /// The conversation's model.
+    ///
+    /// A conversation keeps the model it started with: the default is saved with its first message.
+    private func model(of conversation: Conversation?, id: UUID) async throws -> ModelChoice? {
+        if let model = conversation?.model { return model }
+        guard let choice = await models?.defaultChoice() else { return nil }
+        _ = try await store.saveModelIfMissing(choice, for: id)
+        return choice
+    }
+
+    /// What resuming a stopped turn changes: the stop it answers, the provider to ask, and whether the
+    /// conversation now stays on-device.
+    private struct Resume {
+        var stopMessage: UUID?
+        var provider: ProviderID?
+        var staysOnDevice = false
+    }
+
+    private func resume(_ job: Job, model: ModelChoice?) async throws -> Resume {
+        guard let asked = job.provider else { return Resume(provider: job.provider) }
+        let stored = try await store.messages(in: job.conversationID)
+        guard let waiting = stored.last(where: { $0.stop != nil }), waiting.stop?.retired == false else {
+            throw TurnError.nothingToResume
+        }
+        var resume = Resume(stopMessage: waiting.id, provider: asked)
+        // Retry asks the provider that stopped. The user may have chosen another model in the title since,
+        // and the retry answers with the conversation's model as it is now.
+        if waiting.providerStop?.stop.providerID == asked, let own = model {
+            resume.provider = ProviderID(own.providerID)
+        }
+        let provider = resume.provider ?? asked
+        // Answering restricted data on-device is the user's choice to keep the conversation there.
+        if waiting.providerStop?.stop.reason == .dataMustStayOnDevice,
+            await orchestrator.providerStatuses().first(where: { $0.id == provider })?.isOnDevice == true
+        {
+            try await store.markStaysOnDevice(job.conversationID)
+            resume.staysOnDevice = true
+        }
+        return resume
+    }
+
+    /// Saves the user's new message, titles the conversation from it, and returns it as the model sees it.
+    private func append(_ newMessage: NewUserMessage, to conversationID: UUID) async throws -> ChatMessage {
+        let hasAttachments = !newMessage.attachments.isEmpty
+        _ = try await store.append(
+            NewMessage(
+                role: .user, content: newMessage.text, containsUntrusted: hasAttachments,
+                inputAttachments: newMessage.attachments),
+            to: conversationID)
+        if let title = ConversationTitle.make(from: newMessage.text)
+            ?? ConversationTitle.make(fromAttachments: newMessage.attachments)
+        {
+            _ = try await store.setTitleIfMissing(conversationID, to: title)
+        }
+        let user = ChatMessage.user(newMessage.text, attachments: newMessage.attachments)
+        return user.labelled(by: user.policy)
+    }
+
+    private func stream(
+        _ request: TurnRequest, model: ModelChoice?, recorder: inout TurnRecorder,
+        continuation: AsyncThrowingStream<TurnEvent, any Error>.Continuation
+    ) async throws {
+        var finished = false
+        for try await event in await orchestrator.run(request) {
+            try await recorder.record(event)
+            if case .finished = event { finished = true }
+            continuation.yield(event)
+            if case .providerChanged(let id) = event {
+                let answering = await answeringModel(for: id, conversation: model)
+                recorder.setAnsweringModel(answering)
+                continuation.yield(.answeringModel(answering))
+            }
+        }
+        if !finished { try await recorder.stop() }
+    }
+}
+
+extension ConversationTurnRunner {
+    /// The model behind `provider` for this turn: the conversation's own when it is the conversation's provider,
+    /// else the one chosen in Settings.
+    fileprivate func answeringModel(for provider: ProviderID, conversation: ModelChoice?) async -> ModelChoice {
+        if let conversation, conversation.providerID == provider.rawValue { return conversation }
+        return await models?.settingsChoice(for: provider) ?? ModelChoice(providerID: provider.rawValue)
     }
 }
 

@@ -27,7 +27,10 @@ public struct HistoryView: View {
                 } label: {
                     IBListRow(
                         title: conversation.title ?? String(localized: "history.untitled", bundle: .module),
-                        trailing: conversation.updatedAt.formatted(date: .abbreviated, time: .omitted))
+                        trailing: conversation.updatedAt.formatted(date: .abbreviated, time: .omitted)
+                    )
+                    // A plain button only takes taps on what it draws, so the whole row is made its shape.
+                    .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
                 .swipeActions {

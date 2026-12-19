@@ -15,6 +15,7 @@ struct TurnRecorder {
     private var text = ""
     private var unsavedEvents = 0
     private var providerID: String?
+    private var model: ModelChoice?
     private var policy = EffectivePolicy.initial
     /// The message holding the stop this turn continues, if it is a stopped turn being answered.
     private let resumedStop: UUID?
@@ -34,11 +35,17 @@ struct TurnRecorder {
         case .toolStarted: try await close(as: .complete)
         case .toolFinished(let run): try await save(run)
         case .providerChanged(let id): providerID = id.rawValue
+        case .answeringModel(let choice): model = choice
         case .conversationStaysOnDevice: try await store.markStaysOnDevice(conversationID)
         case .policyChanged(let policy): self.policy = policy
-        case .confirmationNeeded: break
         case .finished(let outcome): try await finish(outcome)
+        case .toolStatus, .attachmentsTruncated, .confirmationNeeded: break
         }
+    }
+
+    /// Remembers which model is answering, so the answers it writes say so.
+    mutating func setAnsweringModel(_ choice: ModelChoice) {
+        model = choice
     }
 
     /// The turn is over: close the answer, and keep a stop with the message it ended on.
@@ -70,7 +77,8 @@ struct TurnRecorder {
                 NewMessage(
                     role: .assistant, content: "", status: .stopped, providerID: stop.providerID?.rawValue,
                     cloudAllowed: policy.cloudAllowed, restrictedBy: policy.restrictedBy,
-                    containsUntrusted: policy.trust == .untrusted, stop: saved),
+                    containsUntrusted: policy.trust == .untrusted, stop: saved, modelID: model?.modelID,
+                    modelDisplayName: model?.displayName),
                 to: conversationID)
         }
     }
@@ -91,7 +99,8 @@ struct TurnRecorder {
                 NewMessage(
                     role: .assistant, content: userMessage(for: error), status: .failed, providerID: providerID,
                     cloudAllowed: policy.cloudAllowed, restrictedBy: policy.restrictedBy,
-                    containsUntrusted: policy.trust == .untrusted),
+                    containsUntrusted: policy.trust == .untrusted, modelID: model?.modelID,
+                    modelDisplayName: model?.displayName),
                 to: conversationID)
         }
     }
@@ -111,7 +120,8 @@ struct TurnRecorder {
                 NewMessage(
                     role: .assistant, content: text, status: .streaming, providerID: providerID,
                     cloudAllowed: policy.cloudAllowed, restrictedBy: policy.restrictedBy,
-                    containsUntrusted: policy.trust == .untrusted),
+                    containsUntrusted: policy.trust == .untrusted, modelID: model?.modelID,
+                    modelDisplayName: model?.displayName),
                 to: conversationID)
             openMessage = saved.id
             unsavedEvents = 0

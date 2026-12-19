@@ -53,5 +53,6 @@ func makeProvider(
     modelRejected: @escaping @Sendable (String) async -> Void = { _ in }
 ) -> ChatGPTProvider {
     ChatGPTProvider(
-        http: client, tokens: tokens, model: { model }, contextWindow: { contextWindow }, modelRejected: modelRejected)
+        http: client, tokens: tokens, model: { model }, contextWindow: { _ in contextWindow },
+        modelRejected: modelRejected)
 }

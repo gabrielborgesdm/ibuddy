@@ -12,6 +12,10 @@ public protocol LLMProvider: Sendable {
     var displayName: String { get }
     /// What the provider can do.
     var capabilities: ProviderCapabilities { get }
+    /// What the provider can do with the model `id`, for a provider that serves several.
+    ///
+    /// `nil` means the provider's own default model. The default implementation returns ``capabilities``.
+    func capabilities(forModel id: String?) -> ProviderCapabilities
     /// Counts tokens the way this provider's model does, as closely as it can be estimated.
     ///
     /// The default is a conservative estimate that errs on the side of too many tokens.
@@ -31,6 +35,9 @@ public protocol LLMProvider: Sendable {
 }
 
 extension LLMProvider {
+    /// The provider's ``capabilities``, whatever the model.
+    public func capabilities(forModel _: String?) -> ProviderCapabilities { capabilities }
+
     /// A conservative estimate: about one token per three bytes.
     public var tokenEstimator: any TokenEstimator { ConservativeTokenEstimator() }
 
@@ -56,6 +63,8 @@ public struct ProviderID: Sendable, Hashable, Codable, ExpressibleByStringLitera
 extension ProviderID {
     /// The ChatGPT plan provider.
     public static let chatGPT: ProviderID = "openai.chatgpt"
+    /// Apple's on-device model.
+    public static let appleOnDevice: ProviderID = "apple.foundation-model"
 }
 
 /// What a provider can do.
@@ -76,6 +85,10 @@ public struct ProviderCapabilities: Sendable, Hashable {
     public var knowledgeCutoff: Date?
     /// The most tools to offer in one request.
     public var maxTools: Int
+    /// How many tokens one prepared image takes in the context window, as an estimate.
+    ///
+    /// Only meaningful when ``supportsVision`` is `true`.
+    public var tokensPerImage: Int
 
     /// Creates a capability description.
     public init(
@@ -85,8 +98,10 @@ public struct ProviderCapabilities: Sendable, Hashable {
         isOnDevice: Bool,
         contextWindowTokens: Int,
         knowledgeCutoff: Date? = nil,
-        maxTools: Int
+        maxTools: Int,
+        tokensPerImage: Int = 1_000
     ) {
+        self.tokensPerImage = tokensPerImage
         self.supportsStreaming = supportsStreaming
         self.supportsToolCalling = supportsToolCalling
         self.supportsVision = supportsVision
@@ -135,6 +150,21 @@ public enum UnavailableReason: Sendable, Hashable, Codable, CaseIterable {
 
     /// The explanation, localized.
     public var userMessage: String { localized(String.LocalizationValue(userMessageKey)) }
+
+    /// A few words for a row or a subtitle, such as "Signed out", localized.
+    public var shortMessage: String {
+        switch self {
+        case .deviceNotEligible: localized("provider.unavailable.short.deviceNotEligible")
+        case .turnedOffByUser: localized("provider.unavailable.short.turnedOff")
+        case .modelNotReady: localized("provider.unavailable.short.modelNotReady")
+        case .missingConfiguration: localized("provider.unavailable.short.missingConfiguration")
+        case .signedOut: localized("provider.unavailable.short.signedOut")
+        case .planNotEligible: localized("provider.unavailable.short.planNotEligible")
+        case .usageLimitReached: localized("provider.unavailable.short.usageLimitReached")
+        case .serviceUnavailable: localized("provider.unavailable.short.serviceUnavailable")
+        case .modelNotOffered: localized("provider.unavailable.short.modelNotOffered")
+        }
+    }
 }
 
 /// Whether a provider can serve requests right now.

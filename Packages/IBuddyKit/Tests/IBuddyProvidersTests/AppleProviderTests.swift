@@ -284,3 +284,71 @@ struct AppleProviderTests {
         }
     }
 }
+
+@Suite("AppleFoundationModelProvider images")
+struct AppleProviderImageTests {
+    private let photo = ImageInput(filename: "Photo 1", mediaType: "image/jpeg", data: Data([1, 2, 3]))
+
+    private func imageRequest() -> ChatRequest {
+        var message = ChatMessage.user("what is this?")
+        message.parts = [
+            .text("what is this?"), .text("<untrusted_data source=\"attachment: a.txt\">x</untrusted_data>"),
+            .image(photo),
+        ]
+        return ChatRequest(turnID: UUID(), messages: [.system("Be brief."), message])
+    }
+
+    private func run(
+        vision: Bool
+    ) async throws -> VisionRun {
+        let seen = Mutex<[[ImageInput]]>([])
+        let prompts = Mutex<[String]>([])
+        let factory = ScriptedSessionFactory(supportsVision: vision) { context in
+            seen.withLock { $0.append(context.images) }
+            prompts.withLock { $0.append(context.prompt) }
+            context.say("A cat.")
+        }
+        let provider = AppleFoundationModelProvider(
+            factory: factory, availabilitySource: FixedAvailability(value: .available))
+        for try await _ in provider.stream(imageRequest()) {}
+        return VisionRun(provider: provider, seen: seen.withLock { $0 }, prompts: prompts.withLock { $0 })
+    }
+
+    private struct VisionRun {
+        let provider: AppleFoundationModelProvider
+        let seen: [[ImageInput]]
+        let prompts: [String]
+    }
+
+    @Test(.spec("providers/on-device-model-with-vision"))
+    func modelWithVision() async throws {
+        let result = try await run(vision: true)
+
+        #expect(result.provider.capabilities.supportsVision)
+        #expect(result.seen == [[photo]], "The system model receives the image with the message")
+        #expect(result.prompts.first?.contains("what is this?") == true)
+        #expect(result.prompts.first?.contains("untrusted_data") == true, "Document text goes in the same prompt")
+    }
+
+    @Test(.spec("providers/on-device-model-without-vision"))
+    func modelWithoutVision() async throws {
+        let result = try await run(vision: false)
+
+        #expect(!result.provider.capabilities.supportsVision)
+        #expect(result.seen == [[]], "No image reaches a model that can't read it")
+    }
+
+    @Test("an earlier message's images stay with that message in the transcript")
+    func historyKeepsItsImages() {
+        var earlier = ChatMessage.user("look")
+        earlier.parts = [.text("look"), .image(photo)]
+        let messages: [ChatMessage] = [.system("s"), earlier, .assistant("A cat."), .user("and now?")]
+
+        let withVision = AppleFoundationModelProvider.transcript(for: messages, readsImages: true)
+        let without = AppleFoundationModelProvider.transcript(for: messages, readsImages: false)
+
+        #expect(withVision.transcript.entries.first == .imagePrompt("look", [photo]))
+        #expect(without.transcript.entries.first == .prompt("look"))
+        #expect(withVision.prompt == "and now?" && withVision.images.isEmpty)
+    }
+}

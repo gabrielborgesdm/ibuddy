@@ -20,7 +20,7 @@ public struct StreamingText: View {
     public var body: some View {
         Group {
             if text.isEmpty && isStreaming {
-                ProgressView().accessibilityLabel(DSString.resolve("streaming.thinking"))
+                ThinkingIndicator()
             } else {
                 MarkdownText(text, isStreaming: isStreaming)
             }

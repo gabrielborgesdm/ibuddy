@@ -26,6 +26,25 @@ public struct Project: Sendable, Hashable, Identifiable {
     }
 }
 
+/// The model a conversation uses.
+///
+/// The name is saved with it so a title can still say which model it is when the account stops listing it.
+public struct ModelChoice: Sendable, Hashable, Codable {
+    /// The provider's id, for example `apple.foundation-model` or `openai.chatgpt`.
+    public var providerID: String
+    /// The model, for a provider with several. `nil` is the provider's own.
+    public var modelID: String?
+    /// The model's name as it was shown.
+    public var displayName: String?
+
+    /// Creates a choice.
+    public init(providerID: String, modelID: String? = nil, displayName: String? = nil) {
+        self.providerID = providerID
+        self.modelID = modelID
+        self.displayName = displayName
+    }
+}
+
 /// A conversation as listed in history.
 public struct Conversation: Sendable, Hashable, Identifiable {
     public let id: UUID
@@ -36,11 +55,15 @@ public struct Conversation: Sendable, Hashable, Identifiable {
     public var updatedAt: Date
     /// Whether restricted content was answered on the device, so this conversation never goes to the cloud.
     public var staysOnDevice: Bool
+    /// The model this conversation uses, or `nil` until one is picked or its first message is sent.
+    public var model: ModelChoice?
 
     /// Creates a conversation value.
     public init(
-        id: UUID, projectID: UUID, title: String?, createdAt: Date, updatedAt: Date, staysOnDevice: Bool = false
+        id: UUID, projectID: UUID, title: String?, createdAt: Date, updatedAt: Date, staysOnDevice: Bool = false,
+        model: ModelChoice? = nil
     ) {
+        self.model = model
         self.id = id
         self.projectID = projectID
         self.title = title
@@ -118,14 +141,24 @@ public struct StoredMessage: Sendable, Hashable, Identifiable {
     public var attachments: [IBuddyPluginSDK.Attachment]
     /// Why the provider stopped the turn, when it did.
     public var stop: StoredStop?
+    /// The files the user attached to a user message.
+    public var inputAttachments: [InputAttachment]
+    /// The model that wrote an assistant message.
+    public var modelID: String?
+    /// The name of that model as it was shown.
+    public var modelDisplayName: String?
 
     /// Creates a stored message value.
     public init(
         id: UUID, conversationID: UUID, sequence: Int, role: ChatRole, content: String, status: MessageStatus,
         providerID: String?, createdAt: Date, toolCallID: String?, toolID: String?, toolName: String?,
         toolArguments: String?, toolIsError: Bool, cloudAllowed: Bool, restrictedBy: String?,
-        containsUntrusted: Bool, attachments: [IBuddyPluginSDK.Attachment], stop: StoredStop? = nil
+        containsUntrusted: Bool, attachments: [IBuddyPluginSDK.Attachment], stop: StoredStop? = nil,
+        inputAttachments: [InputAttachment] = [], modelID: String? = nil, modelDisplayName: String? = nil
     ) {
+        self.inputAttachments = inputAttachments
+        self.modelID = modelID
+        self.modelDisplayName = modelDisplayName
         self.stop = stop
         self.id = id
         self.conversationID = conversationID
@@ -163,14 +196,24 @@ public struct NewMessage: Sendable, Hashable {
     public var containsUntrusted: Bool
     public var attachments: [IBuddyPluginSDK.Attachment]
     public var stop: StoredStop?
+    /// The files the user attached to a user message.
+    public var inputAttachments: [InputAttachment]
+    /// The model that wrote an assistant message.
+    public var modelID: String?
+    /// The name of that model as it was shown.
+    public var modelDisplayName: String?
 
     /// Creates a message to save.
     public init(
         role: ChatRole, content: String, status: MessageStatus = .complete, providerID: String? = nil,
         toolCallID: String? = nil, toolID: String? = nil, toolName: String? = nil, toolArguments: String? = nil,
         toolIsError: Bool = false, cloudAllowed: Bool = true, restrictedBy: String? = nil,
-        containsUntrusted: Bool = false, attachments: [IBuddyPluginSDK.Attachment] = [], stop: StoredStop? = nil
+        containsUntrusted: Bool = false, attachments: [IBuddyPluginSDK.Attachment] = [], stop: StoredStop? = nil,
+        inputAttachments: [InputAttachment] = [], modelID: String? = nil, modelDisplayName: String? = nil
     ) {
+        self.inputAttachments = inputAttachments
+        self.modelID = modelID
+        self.modelDisplayName = modelDisplayName
         self.stop = stop
         self.role = role
         self.content = content
@@ -207,13 +250,20 @@ public struct MessageUpdate: Sendable, Hashable {
     ///
     /// It takes effect only when `stop` is `nil`.
     public var clearStop: Bool
+    /// The model that wrote the answer.
+    public var modelID: String?
+    /// The name of that model as it was shown.
+    public var modelDisplayName: String?
 
     /// Creates an update.
     public init(
         content: String? = nil, status: MessageStatus? = nil, providerID: String? = nil,
         cloudAllowed: Bool? = nil, restrictedBy: String? = nil, containsUntrusted: Bool? = nil,
-        attachments: [IBuddyPluginSDK.Attachment]? = nil, stop: StoredStop? = nil, clearStop: Bool = false
+        attachments: [IBuddyPluginSDK.Attachment]? = nil, stop: StoredStop? = nil, clearStop: Bool = false,
+        modelID: String? = nil, modelDisplayName: String? = nil
     ) {
+        self.modelID = modelID
+        self.modelDisplayName = modelDisplayName
         self.stop = stop
         self.clearStop = clearStop
         self.content = content

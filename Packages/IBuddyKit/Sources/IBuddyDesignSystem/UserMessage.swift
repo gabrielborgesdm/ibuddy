@@ -1,0 +1,54 @@
+public import SwiftUI
+
+/// A message the user sent: its attachments above, then its text in a bubble on the trailing side.
+///
+/// VoiceOver reads the author, then each attachment's kind and name, then the text. A message with no text has
+/// no bubble.
+public struct UserMessage: View {
+    private let text: String
+    private let attachments: [AttachmentItem]
+    private let onOpen: (UUID) -> Void
+    private let onCopy: (() -> Void)?
+
+    /// Creates the message.
+    ///
+    /// - Parameters:
+    ///   - text: What the user typed. May be empty.
+    ///   - attachments: What came with it.
+    ///   - onOpen: Opens a preview of an attachment.
+    ///   - onCopy: Puts the text on the clipboard, for the long-press menu.
+    public init(
+        text: String, attachments: [AttachmentItem] = [], onOpen: @escaping (UUID) -> Void = { _ in },
+        onCopy: (() -> Void)? = nil
+    ) {
+        self.text = text
+        self.attachments = attachments
+        self.onOpen = onOpen
+        self.onCopy = onCopy
+    }
+
+    public var body: some View {
+        VStack(alignment: .trailing, spacing: Spacing.xs) {
+            if !attachments.isEmpty { SentAttachments(items: attachments, onOpen: onOpen) }
+            if !text.isEmpty {
+                HStack(spacing: 0) {
+                    Spacer(minLength: Spacing.xl)
+                    Text(text)
+                        .padding(.horizontal, Spacing.m)
+                        .padding(.vertical, Spacing.s)
+                        .foregroundStyle(.white)
+                        .background(IBColor.brandTint, in: RoundedRectangle(cornerRadius: Radius.bubble))
+                        .textSelection(.enabled)
+                }
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .trailing)
+        .contextMenu {
+            if let onCopy, !text.isEmpty {
+                Button(DSString.resolve("copy.copy"), systemImage: "doc.on.doc", action: onCopy)
+            }
+        }
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel(DSString.resolve("message.author.you"))
+    }
+}

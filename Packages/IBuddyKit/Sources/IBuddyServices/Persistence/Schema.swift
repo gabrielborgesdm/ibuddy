@@ -119,15 +119,20 @@ enum IBuddySchemaV2: VersionedSchema {
     }
 }
 
-typealias ProjectRecord = IBuddySchemaV2.ProjectRecord
-typealias ConversationRecord = IBuddySchemaV2.ConversationRecord
-typealias MessageRecord = IBuddySchemaV2.MessageRecord
-typealias AttachmentRecord = IBuddySchemaV2.AttachmentRecord
+typealias ProjectRecord = IBuddySchemaV3.ProjectRecord
+typealias ConversationRecord = IBuddySchemaV3.ConversationRecord
+typealias MessageRecord = IBuddySchemaV3.MessageRecord
+typealias AttachmentRecord = IBuddySchemaV3.AttachmentRecord
 
 /// The schema versions, oldest first, and how to move between them.
 enum IBuddyMigrationPlan: SchemaMigrationPlan {
-    static var schemas: [any VersionedSchema.Type] { [IBuddySchemaV1.self, IBuddySchemaV2.self] }
+    static var schemas: [any VersionedSchema.Type] {
+        [IBuddySchemaV1.self, IBuddySchemaV2.self, IBuddySchemaV3.self]
+    }
     static var stages: [MigrationStage] {
-        [.lightweight(fromVersion: IBuddySchemaV1.self, toVersion: IBuddySchemaV2.self)]
+        [
+            .lightweight(fromVersion: IBuddySchemaV1.self, toVersion: IBuddySchemaV2.self),
+            .lightweight(fromVersion: IBuddySchemaV2.self, toVersion: IBuddySchemaV3.self),
+        ]
     }
 }

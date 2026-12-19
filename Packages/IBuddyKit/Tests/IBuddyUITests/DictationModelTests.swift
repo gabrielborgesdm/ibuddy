@@ -287,8 +287,8 @@ struct DictationPrivacyTests {
         #expect(sent.stepLimit == expected.stepLimit)
         #expect(sent.deadline == expected.deadline)
         #expect(dictated.chat.items.count == typed.items.count)
-        guard case .user(let sentText)? = dictated.chat.items.first?.content,
-            case .user(let typedText)? = typed.items.first?.content
+        guard case .user(let sentText, _)? = dictated.chat.items.first?.content,
+            case .user(let typedText, _)? = typed.items.first?.content
         else {
             Issue.record("Both conversations start with the user's message")
             return

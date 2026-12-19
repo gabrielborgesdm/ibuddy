@@ -41,6 +41,9 @@ struct ChatGPTSignInTests {
             await harness.account.availableModels().map(\.id) == ["gpt-5.6-luna", "gpt-6-luna"],
             "Hidden models are left out")
         #expect(await harness.account.availableModels().last?.contextWindow == 272_000)
+        #expect(harness.account.contextWindow(for: "gpt-6-luna") == 272_000, "Each model has its own window")
+        #expect(harness.account.contextWindow(for: "gpt-unknown") == nil)
+        #expect(harness.account.isOffered("gpt-5.6-luna") && !harness.account.isOffered("gpt-unknown"))
         let exchange = try #require(harness.openai.recorder.requests.first { $0.url?.path == "/oauth/token" })
         let body = (String(bytes: exchange.httpBody ?? Data(), encoding: .utf8) ?? "")
         let verifier = try #require(body.split(separator: "&").first { $0.hasPrefix("code_verifier=") }?.dropFirst(14))
