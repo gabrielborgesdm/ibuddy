@@ -110,6 +110,7 @@ public actor ConversationStore {
         if let containsUntrusted = update.containsUntrusted { record.containsUntrusted = containsUntrusted }
         if let modelID = update.modelID { record.modelID = modelID }
         if let modelDisplayName = update.modelDisplayName { record.modelDisplayName = modelDisplayName }
+        if let sources = update.sources { record.sources = SavedSources.encode(sources) }
     }
 
     /// Ends the live stops in a conversation, because the user sent another message.
@@ -321,6 +322,6 @@ public actor ConversationStore {
                     reason: $0, offeredProviderID: record.stopOfferedProviderID, retired: record.stopRetired)
             },
             inputAttachments: decode(record.inputAttachments), modelID: record.modelID,
-            modelDisplayName: record.modelDisplayName)
+            modelDisplayName: record.modelDisplayName, sources: SavedSources.decode(record.sources))
     }
 }

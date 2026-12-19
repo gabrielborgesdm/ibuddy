@@ -32,7 +32,7 @@ OpenSpec proposals are written **only for the next milestone**, so they reflect 
 - The Knowledge plugin (M5) is built as a **general** plugin **before** Obsidian or Projects use it, so its API isn't shaped around one source.
 - If you want Obsidian sooner, M7 only needs M0 plus the small `add-file-access` change, so it can run alongside M1 to M6.
 - M4 comes before M5 because attachments are the main way files get in. M5 then switches large files from inline to indexed.
-- M9 needs cloud models (M1) for fresh world knowledge, and it introduces the capability-backend mechanism that M10 reuses.
+- M9 needs cloud models (M1) for fresh world knowledge, and it introduces the capability-backend mechanism that M10 reuses. ChatGPT turns already search the web with OpenAI's own search (`add-chatgpt-web-search`), so `add-web-search-capability` is for the other providers, the on-device model first.
 - Email (M11) comes late because it's the riskiest for security. It should land once confirmations and routing have matured.
 
 ## Later

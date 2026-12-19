@@ -99,8 +99,14 @@ public enum TurnEvent: Sendable {
     case text(String)
     /// A tool is about to run, or be confirmed.
     case toolStarted(ToolCall, ToolID?)
-    /// What the chat says about the tool that just started, such as "Checking Reminders…".
+    /// What the chat says about the tool that just started, such as "Checking Reminders…", or "Searching the
+    /// web…" while the model searches.
     case toolStatus(String)
+    /// The status ended without a tool finishing: a web search ended with nothing after it in the response.
+    case toolStatusEnded
+    /// The answer cites a web page. Sent once per page per response, so a turn may repeat a page across
+    /// responses: consumers keep the first of each ``WebCitation/pageKey``.
+    case citation(WebCitation)
     /// A tool finished, failed, or was declined.
     case toolFinished(ToolRun)
     /// The user is being asked to confirm a tool.

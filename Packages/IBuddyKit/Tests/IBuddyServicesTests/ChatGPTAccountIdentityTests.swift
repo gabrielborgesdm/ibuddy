@@ -40,6 +40,33 @@ struct ChatGPTAccountIdentityTests {
         #expect(harness.preferences.chatGPTWelcomeShown == false, "The welcome sheet comes back")
     }
 
+    @Test(.spec("providers/another-account-gets-web-search-again"))
+    func anotherAccountGetsWebSearchAgain() async throws {
+        let harness = ChatGPTHarness()
+        defer { harness.close() }
+        try await harness.signIn()
+        let account = harness.account
+        #expect(account.allowsWebSearch("gpt-6-luna"), "Search is offered until OpenAI refuses it")
+
+        account.webSearchRefused("gpt-6-luna")
+        #expect(!account.allowsWebSearch("gpt-6-luna"))
+        #expect(account.allowsWebSearch("gpt-6-sol"), "Only the refused model loses it")
+
+        try await harness.signIn()
+        #expect(!account.allowsWebSearch("gpt-6-luna"), "Signing in again with the same account keeps the refusal")
+
+        harness.openai.configure {
+            $0.subject = "user-2"
+            $0.email = "bo@example.test"
+        }
+        try await harness.signIn()
+        #expect(account.allowsWebSearch("gpt-6-luna"), "A different account gets search again")
+
+        account.webSearchRefused("gpt-6-luna")
+        await account.signOut()
+        #expect(account.allowsWebSearch("gpt-6-luna"), "Signing out forgets the refusal too")
+    }
+
     @Test(.spec("chatgpt-sign-in/reinstalled-app-starts-signed-out"))
     func reinstallCheck() async throws {
         let first = ChatGPTHarness()

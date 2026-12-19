@@ -175,13 +175,22 @@ public struct ChatRequest: Sendable, Hashable {
     ///
     /// `nil` means the provider's own default.
     public var modelID: String?
+    /// Whether the model may search the web while it answers.
+    ///
+    /// Set only for a provider that declares ``ProviderCapabilities/supportsWebSearch``. The model decides
+    /// whether to search.
+    public var webSearch: Bool
 
     /// Creates a request.
-    public init(turnID: UUID, messages: [ChatMessage], tools: [ToolDefinition] = [], modelID: String? = nil) {
+    public init(
+        turnID: UUID, messages: [ChatMessage], tools: [ToolDefinition] = [], modelID: String? = nil,
+        webSearch: Bool = false
+    ) {
         self.turnID = turnID
         self.messages = messages
         self.tools = tools
         self.modelID = modelID
+        self.webSearch = webSearch
     }
 }
 
@@ -201,12 +210,64 @@ public struct Usage: Sendable, Hashable, Codable {
 
 /// One event of a streamed response.
 ///
-/// A response is any number of `.text` and `.toolCall` events, then exactly one `.finished`.
+/// A response is any number of `.text`, `.toolCall`, `.webSearch` and `.citation` events, in the order the model
+/// produced them, then exactly one `.finished`.
 public enum ChatEvent: Sendable, Hashable {
     /// A fragment of the answer. The concatenation of all fragments is the full text.
     case text(String)
     /// The model asks for a tool to run. A response may contain several.
     case toolCall(ToolCall)
+    /// The model searched the web, inside the provider. What it read is untrusted content.
+    ///
+    /// Only a provider that declares ``ProviderCapabilities/supportsWebSearch`` emits it.
+    case webSearch(WebSearchActivity)
+    /// The answer cites a web page. Each page is reported once per response.
+    ///
+    /// Only a provider that declares ``ProviderCapabilities/supportsWebSearch`` emits it.
+    case citation(WebCitation)
     /// The response is complete. No event follows it.
     case finished(Usage?)
+}
+
+/// What a web search inside a response is doing.
+public enum WebSearchActivity: Sendable, Hashable {
+    /// A search started. The model is reading results from the web.
+    case started
+    /// The search finished, with the query it ran, when the provider reports it.
+    case finished(query: String?)
+}
+
+/// A web page an answer cites.
+public struct WebCitation: Sendable, Hashable, Codable {
+    /// The page's address, always `http` or `https`.
+    public let url: URL
+    /// The page's title, as the provider reported it, so untrusted.
+    public let title: String
+
+    /// Creates a citation, or returns `nil` when `url` isn't an `http` or `https` address.
+    public init?(url: URL, title: String) {
+        guard let scheme = url.scheme?.lowercased(), scheme == "http" || scheme == "https", url.host() != nil
+        else { return nil }
+        self.url = url
+        self.title = title
+    }
+
+    /// The address without its fragment, which is what makes two citations the same page.
+    public var pageKey: String {
+        guard var parts = URLComponents(url: url, resolvingAgainstBaseURL: false) else { return url.absoluteString }
+        parts.fragment = nil
+        return parts.string ?? url.absoluteString
+    }
+
+    private enum CodingKeys: String, CodingKey { case url, title }
+
+    public init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        let url = try container.decode(URL.self, forKey: .url)
+        guard let citation = Self(url: url, title: try container.decode(String.self, forKey: .title)) else {
+            throw DecodingError.dataCorruptedError(
+                forKey: .url, in: container, debugDescription: "A citation must be an http or https address.")
+        }
+        self = citation
+    }
 }

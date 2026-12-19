@@ -66,6 +66,21 @@ public final class ChatGPTSettingsModel {
     /// Whether a session exists.
     public var isSignedIn: Bool { session.isSignedIn }
 
+    /// The lines under the ChatGPT section, in order.
+    ///
+    /// While signed in they say what is sent to OpenAI and that ChatGPT can search the web, with OpenAI running
+    /// the searches.
+    public var footerLines: [String] {
+        if isSignedIn {
+            [
+                String(localized: "chatgpt.footer.signedIn", bundle: .module),
+                String(localized: "chatgpt.webSearch", bundle: .module),
+            ]
+        } else {
+            [String(localized: "chatgpt.footer.signedOut", bundle: .module)]
+        }
+    }
+
     /// The email of the signed-in account.
     public var email: String? {
         if case .signedIn(let email) = session { email } else { nil }

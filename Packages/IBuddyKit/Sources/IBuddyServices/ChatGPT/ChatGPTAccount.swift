@@ -65,16 +65,6 @@ public actor ChatGPTAccount: AccessTokenSource {
     var models: [RemoteModel] = []
     /// The models the last list held, readable from outside the actor for the provider.
     nonisolated let listing = Mutex<Listing>(Listing())
-
-    /// What the provider needs to know about the model list without waiting on the account.
-    struct Listing: Sendable {
-        var ids: Set<String> = []
-        var windows: [String: Int] = [:]
-        /// Models OpenAI refused during a turn, though the list holds them.
-        ///
-        /// They stay refused until relaunch.
-        var rejected: Set<String> = []
-    }
     var removedModel: String?
     var observers: [UUID: AsyncStream<ChatGPTSessionState>.Continuation] = [:]
     /// How many times `publish()` has run, so an observer's first state never overwrites a newer one.
@@ -194,6 +184,7 @@ public actor ChatGPTAccount: AccessTokenSource {
         preferences.chatGPTEndReason = nil
         if preferences.defaultProviderID == .chatGPT { preferences.defaultProviderID = nil }
         models = []
+        listing.withLock { $0.searchRefused = [] }
         await publish()
         guard let session else { return }
         let timeout = configuration.revocationTimeout
@@ -338,5 +329,21 @@ public actor ChatGPTAccount: AccessTokenSource {
         )
         discoveryCache = checked
         return checked
+    }
+}
+
+extension ChatGPTAccount {
+    /// What the provider needs to know about the model list without waiting on the account.
+    struct Listing: Sendable {
+        var ids: Set<String> = []
+        var windows: [String: Int] = [:]
+        /// Models OpenAI refused during a turn, though the list holds them.
+        ///
+        /// They stay refused until relaunch.
+        var rejected: Set<String> = []
+        /// Models OpenAI refused web search for, on this account.
+        ///
+        /// They answer without search until relaunch, sign-out or a sign-in with another account.
+        var searchRefused: Set<String> = []
     }
 }

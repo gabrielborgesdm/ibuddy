@@ -3,6 +3,7 @@ public import SwiftUI
 /// Asks the user to approve something the assistant wants to do.
 public struct ConfirmationCard: View {
     private let summary: String
+    private let reason: String?
     private let allowsAlwaysAllow: Bool
     private let onApprove: (_ alwaysAllow: Bool) -> Void
     private let onDeny: () -> Void
@@ -11,14 +12,17 @@ public struct ConfirmationCard: View {
     ///
     /// - Parameters:
     ///   - summary: What will happen, in a sentence.
+    ///   - asksBecauseOfUntrustedContent: Whether IBuddy asks although the tool may be always-allowed, because the
+    ///     conversation used untrusted content. The card says so.
     ///   - allowsAlwaysAllow: Whether to offer "Always allow".
     ///   - onApprove: Called when the user allows it. `alwaysAllow` says whether to remember the choice.
     ///   - onDeny: Called when the user declines.
     public init(
-        summary: String, allowsAlwaysAllow: Bool, onApprove: @escaping (_ alwaysAllow: Bool) -> Void,
-        onDeny: @escaping () -> Void
+        summary: String, asksBecauseOfUntrustedContent: Bool = false, allowsAlwaysAllow: Bool,
+        onApprove: @escaping (_ alwaysAllow: Bool) -> Void, onDeny: @escaping () -> Void
     ) {
         self.summary = summary
+        self.reason = asksBecauseOfUntrustedContent ? DSString.resolve("confirmation.reason.untrusted") : nil
         self.allowsAlwaysAllow = allowsAlwaysAllow
         self.onApprove = onApprove
         self.onDeny = onDeny
@@ -27,6 +31,13 @@ public struct ConfirmationCard: View {
     public var body: some View {
         IBCard(title: DSString.resolve("confirmation.title"), systemImage: "checkmark.shield") {
             Text(summary).font(.body).fixedSize(horizontal: false, vertical: true)
+            if let reason {
+                Label(reason, systemImage: "exclamationmark.shield")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityIdentifier("confirmation.reason")
+            }
             VStack(spacing: Spacing.s) {
                 Button {
                     onApprove(false)

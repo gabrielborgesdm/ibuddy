@@ -5,6 +5,10 @@ internal import IBuddyCore
 ///
 /// Events it doesn't know are ignored, so OpenAI can add new ones. A function call is emitted when its item
 /// is done, with its arguments parsed, so a model that streams the arguments in pieces still gives one call.
+///
+/// A web search item opening and closing becomes a search event, with the query once it is known. Each page the
+/// answer cites becomes one citation, the first time it is cited, whether the stream announces it on its own or
+/// only in the finished message.
 struct ResponsesStreamParser {
     private struct PendingCall {
         var callID: String
@@ -13,6 +17,7 @@ struct ResponsesStreamParser {
     }
 
     private var pending: [String: PendingCall] = [:]
+    private var cited: Set<String> = []
     private(set) var isFinished = false
 
     /// Reads one event, and returns the chat events it produces.
@@ -26,14 +31,14 @@ struct ResponsesStreamParser {
         case "response.output_text.delta":
             return Self.text(in: payload)
         case "response.output_item.added":
-            startCall(payload["item"])
-            return []
+            return itemAdded(payload["item"])
+        case "response.output_text.annotation.added":
+            return citations(in: [payload["annotation"]].compactMap { $0 })
         case "response.function_call_arguments.delta":
             appendArguments(payload)
             return []
         case "response.output_item.done":
-            guard let item = payload["item"], item["type"]?.stringValue == "function_call" else { return [] }
-            return [try finishCall(item)]
+            return try itemDone(payload["item"])
         case "response.completed":
             isFinished = true
             return [.finished(Self.usage(in: payload))]
@@ -42,6 +47,45 @@ struct ResponsesStreamParser {
             throw failure(in: payload, type: type)
         default:
             return []
+        }
+    }
+
+    /// An output item opening: a web search starts, or a function call begins collecting its arguments.
+    private mutating func itemAdded(_ item: JSONValue?) -> [ChatEvent] {
+        if item?["type"]?.stringValue == "web_search_call" { return [.webSearch(.started)] }
+        startCall(item)
+        return []
+    }
+
+    /// An output item finishing: a function call, a search with its query, or a message with its citations.
+    private mutating func itemDone(_ item: JSONValue?) throws -> [ChatEvent] {
+        guard let item else { return [] }
+        switch item["type"]?.stringValue {
+        case "function_call": return [try finishCall(item)]
+        case "web_search_call": return [.webSearch(.finished(query: item["action"]?["query"]?.stringValue))]
+        case "message": return citations(in: Self.annotations(of: item))
+        default: return []
+        }
+    }
+
+    /// The citations among `annotations` that haven't been reported yet in this response.
+    private mutating func citations(in annotations: [JSONValue]) -> [ChatEvent] {
+        annotations.compactMap { annotation in
+            guard annotation["type"]?.stringValue == "url_citation", let address = annotation["url"]?.stringValue,
+                let url = URL(string: address),
+                let citation = WebCitation(url: url, title: annotation["title"]?.stringValue ?? ""),
+                cited.insert(citation.pageKey).inserted
+            else { return nil }
+            return .citation(citation)
+        }
+    }
+
+    /// Every annotation on the text parts of a finished message item.
+    private static func annotations(of item: JSONValue) -> [JSONValue] {
+        guard case .array(let parts)? = item["content"] else { return [] }
+        return parts.flatMap { part -> [JSONValue] in
+            guard case .array(let annotations)? = part["annotations"] else { return [] }
+            return annotations
         }
     }
 
@@ -74,7 +118,7 @@ struct ResponsesStreamParser {
     private func failure(in payload: JSONValue, type: String) -> any Error {
         let code = ChatGPTErrorMapping.code(in: payload)
         if type == "response.incomplete", code == nil { return ProviderError.unknown }
-        return ChatGPTAPIError(status: nil, code: code)
+        return ChatGPTAPIError(status: nil, code: code, param: ChatGPTErrorMapping.param(in: payload))
     }
 
     private mutating func finishCall(_ item: JSONValue) throws -> ChatEvent {

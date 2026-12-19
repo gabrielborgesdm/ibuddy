@@ -6,12 +6,30 @@ public struct ConfirmationRequest: Sendable, Hashable {
     public let summary: String
     /// Whether the user may choose "always allow" for this tool.
     public let allowsAlwaysAllow: Bool
+    /// Why IBuddy asks even though the user may have always-allowed the tool, or `nil` for an ordinary ask.
+    public let reason: ConfirmationReason?
 
     /// Creates a confirmation request.
-    public init(toolID: ToolID, summary: String, allowsAlwaysAllow: Bool) {
+    public init(toolID: ToolID, summary: String, allowsAlwaysAllow: Bool, reason: ConfirmationReason? = nil) {
         self.toolID = toolID
         self.summary = summary
         self.allowsAlwaysAllow = allowsAlwaysAllow
+        self.reason = reason
+    }
+}
+
+/// Why a confirmation is shown although the user always-allowed the tool.
+public enum ConfirmationReason: Sendable, Hashable {
+    /// The conversation holds untrusted content, such as web search results or an attachment, which could be
+    /// trying to make IBuddy act.
+    case untrustedContent
+}
+
+extension ConfirmationRequest {
+    /// What Siri asks before the tool runs: the summary, then why it asks when the turn read untrusted content.
+    public var spokenQuestion: String {
+        guard reason == .untrustedContent else { return summary }
+        return summary + "\n" + localized("confirmation.reason.untrusted.spoken")
     }
 }
 

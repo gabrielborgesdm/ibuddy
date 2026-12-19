@@ -5,7 +5,7 @@
     import UIKit
 
     /// Saved conversations for the UI tests: a long one, one with a code block, one with a wide table, one with a
-    /// photo and a PDF, and one with ten photos.
+    /// photo and a PDF, one with ten photos, and one whose answer cites three web pages.
     ///
     /// Debug builds only, with `--seed-chat` and an in-memory store.
     enum ChatSeed {
@@ -14,12 +14,14 @@
         static let leaseTitle = "Lease"
         static let tableTitle = "Week plan"
         static let tenPhotosTitle = "Ten photos"
+        static let sourcesTitle = "iOS 27.3"
 
         static func seed(_ stack: PersistenceStack) async throws {
             let store = stack.conversations
             try await seedLong(store)
             try await seedCode(store)
             try await seedTable(store)
+            try await seedSources(store)
             if let files = stack.attachments {
                 try await seedLease(store, files: files)
                 try await seedTenPhotos(store, files: files)
@@ -115,6 +117,39 @@
                 NewMessage(
                     role: .assistant, content: "Photo 4 is the sharpest.", providerID: ProviderID.chatGPT.rawValue),
                 to: conversation.id)
+        }
+
+        /// A ChatGPT answer that searched the web and cites three pages, with a chip after each cited sentence.
+        private static func seedSources(_ store: ConversationStore) async throws {
+            let sources = [
+                citation(
+                    "https://www.apple.com/newsroom/2026/12/ios-27-3/",
+                    "Apple expands Siri AI to be even more helpful with 27.3 software updates"),
+                citation("https://support.apple.com/en-us/122868", "About iOS 27 Updates"),
+                citation("https://www.macrumors.com/guide/ios-27-3/", "iOS 27.3: Everything We Know"),
+            ]
+            let first = "The latest version is **iOS 27.3**. ([apple.com](\(sources[0].url.absoluteString)))"
+            let second =
+                "It adds new Siri features and fixes for Mail. ([support.apple.com](\(sources[1].url.absoluteString)))"
+                + " ([macrumors.com](\(sources[2].url.absoluteString)))"
+            let conversation = try await store.createConversation(title: sourcesTitle)
+            _ = try await store.append(
+                NewMessage(role: .user, content: "What's new in the latest iOS?"), to: conversation.id)
+            let answer = try await store.append(
+                NewMessage(
+                    role: .assistant, content: first + "\n\n" + second, providerID: ProviderID.chatGPT.rawValue),
+                to: conversation.id)
+            try await store.update(
+                answer.id,
+                with: MessageUpdate(
+                    containsUntrusted: true, modelID: "gpt-6-luna", modelDisplayName: "GPT-6 Luna", sources: sources))
+        }
+
+        private static func citation(_ address: String, _ title: String) -> WebCitation {
+            guard let url = URL(string: address), let citation = WebCitation(url: url, title: title) else {
+                preconditionFailure("A seeded citation is a valid web address")
+            }
+            return citation
         }
 
         private static func png() -> Data {

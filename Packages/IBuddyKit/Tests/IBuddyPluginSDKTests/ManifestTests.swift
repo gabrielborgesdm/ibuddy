@@ -21,9 +21,9 @@ struct SemanticVersionTests {
         #expect(!(SemanticVersion(1, 0, 0) < SemanticVersion(0, 9, 9)))
     }
 
-    @Test("the SDK is 0.3.0")
+    @Test("the SDK is 0.4.0")
     func sdkVersion() {
-        #expect(SemanticVersion.sdk == SemanticVersion(0, 3, 0))
+        #expect(SemanticVersion.sdk == SemanticVersion(0, 4, 0))
     }
 
     @Test("while the major version is 0, the minor version must match too")

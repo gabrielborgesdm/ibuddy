@@ -15,6 +15,7 @@ struct ReferenceProvider: LLMProvider {
         case acceptsOversizedRequests
         case failsOversizedRequestsWithAnUntypedError
         case failsOversizedRequestsWithTheWrongCase
+        case citesWithoutDeclaringWebSearch
     }
 
     let flaw: Flaw
@@ -48,6 +49,11 @@ struct ReferenceProvider: LLMProvider {
     private func produce(_ request: ChatRequest, into continuation: Continuation) async throws {
         try rejectIfOversized(request)
         try await respond(to: request, into: continuation)
+        if flaw == .citesWithoutDeclaringWebSearch, let page = URL(string: "https://example.com/page"),
+            let citation = WebCitation(url: page, title: "A page")
+        {
+            continuation.yield(.citation(citation))
+        }
         switch flaw {
         case .noFinishedEvent: break
         case .twoFinishedEvents:

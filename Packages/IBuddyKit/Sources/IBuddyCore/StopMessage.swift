@@ -44,4 +44,6 @@ public enum AttachmentTitle {
 public enum ToolStatusText {
     /// "Using Reminders…", for a tool that gives no text of its own.
     public static func using(_ plugin: String) -> String { localized("tool.progress.using \(plugin)") }
+    /// "Searching the web…", while the model searches the web inside its response.
+    public static var searchingWeb: String { localized("tool.progress.searchingWeb") }
 }

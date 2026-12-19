@@ -132,8 +132,12 @@ public struct ChatGPTSettingsSection: View {
         .accessibilityIdentifier("chatgpt.signOut")
     }
 
-    @ViewBuilder private var footer: some View {
-        Text(model.isSignedIn ? "chatgpt.footer.signedIn" : "chatgpt.footer.signedOut", bundle: .module)
+    private var footer: some View {
+        VStack(alignment: .leading, spacing: Spacing.xs) {
+            ForEach(model.footerLines, id: \.self) { line in
+                Text(line)
+            }
+        }
     }
 
     static func text(of notice: ChatGPTNotice) -> String {
@@ -166,16 +170,32 @@ public struct ChatGPTWelcomeSheet: View {
         self.onContinue = onContinue
     }
 
+    /// One point the sheet makes, with its symbol.
+    struct Point {
+        let text: String
+        let systemImage: String
+    }
+
+    /// What the sheet says, in order: the plan, what is sent to OpenAI, web search, and Manage usage.
+    static var points: [Point] {
+        [
+            Point(
+                text: String(localized: "chatgpt.welcome.plan", bundle: .module),
+                systemImage: "gauge.with.dots.needle.50percent"),
+            Point(text: String(localized: "chatgpt.welcome.sent", bundle: .module), systemImage: "paperplane"),
+            Point(text: String(localized: "chatgpt.webSearch", bundle: .module), systemImage: "globe"),
+            Point(
+                text: String(localized: "chatgpt.welcome.usage", bundle: .module), systemImage: "slider.horizontal.3"),
+        ]
+    }
+
     public var body: some View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: Spacing.l) {
-                    Label(
-                        String(localized: "chatgpt.welcome.plan", bundle: .module),
-                        systemImage: "gauge.with.dots.needle.50percent")
-                    Label(String(localized: "chatgpt.welcome.sent", bundle: .module), systemImage: "paperplane")
-                    Label(
-                        String(localized: "chatgpt.welcome.usage", bundle: .module), systemImage: "slider.horizontal.3")
+                    ForEach(Self.points, id: \.text) { point in
+                        Label(point.text, systemImage: point.systemImage)
+                    }
                     Button(action: onManageUsage) {
                         Text("chatgpt.manageUsage", bundle: .module)
                     }

@@ -40,6 +40,33 @@ struct EvalRunnerTests {
         #expect(outcome.failures.contains { $0.contains("add_reminder") })
     }
 
+    @Test("the fresh-facts scenario passes when the model searches and cites, and says so when it doesn't")
+    func freshFactsScenario() async throws {
+        let file = URL(fileURLWithPath: #filePath).deletingLastPathComponent().appending(
+            path: "../../scenarios/fresh-facts-searches-chatgpt.yaml")
+        let scenario = try Scenario(yaml: String(contentsOf: file, encoding: .utf8), file: file.path)
+        let searching = MockProvider(
+            capabilities: .mock(isOnDevice: false, supportsWebSearch: true),
+            responses: [
+                .searchThenCitedAnswer
+            ])
+
+        let outcome = await EvalRunner(provider: searching).run(scenario)
+
+        #expect(outcome.passed, "\(outcome.failures)")
+        #expect(outcome.searched)
+        #expect(outcome.sources.count == 1)
+        #expect(
+            EvalReport(provider: "mock", date: Date(), outcomes: [outcome]).markdown.contains("Searched the web: yes"))
+
+        let lazy = await EvalRunner(
+            provider: MockProvider(
+                capabilities: .mock(isOnDevice: false, supportsWebSearch: true), responses: [.text("It's iOS 27.")])
+        ).run(scenario)
+        #expect(lazy.failures.contains("the model should have searched the web"))
+        #expect(lazy.failures.contains { $0.contains("at least 1 cited page") })
+    }
+
     @Test("a scenario's earlier messages come before its prompt, with their roles")
     func historyComesFirst() async throws {
         let provider = MockProvider(responses: [.text("ok")])

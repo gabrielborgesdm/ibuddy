@@ -1,6 +1,7 @@
 public import Foundation
 public import IBuddyAgent
 internal import IBuddyCore
+internal import IBuddyDesignSystem
 public import IBuddyPluginSDK
 internal import IBuddyServices
 public import Observation
@@ -34,6 +35,8 @@ public final class ChatModel {
     public let attachments: ComposerAttachmentsModel?
     /// What each assistant answer's action row needs, by the answer's id.
     public private(set) var answers: [UUID: AnswerContext] = [:]
+    /// The sources the Sources sheet lists, or `nil` while it is closed.
+    private(set) var shownSources: [SourceItem]?
 
     private let conversationID: UUID
     private let runner: any TurnRunner
@@ -49,6 +52,8 @@ public final class ChatModel {
     private var answeringStop: UUID?
     /// The card that signed in and is waiting for the welcome sheet's Continue.
     private var awaitingWelcomeFor: UUID?
+    /// Pages cited before the turn's first answer text, kept until there is an answer to hold them.
+    private var pendingCitations: [WebCitation] = []
 
     /// Creates a model for a conversation.
     ///
@@ -107,6 +112,8 @@ public final class ChatModel {
         turnID = nil
         turn?.cancel()
         turn = nil
+        // Whatever the turn was doing, such as searching the web, has ended with it.
+        toolActivity = nil
         closeOpenAnswer(as: .stopped)
         isStreaming = false
     }
@@ -131,6 +138,7 @@ public final class ChatModel {
         canRetry = false
         toolActivity = nil
         currentModel = nil
+        pendingCitations = []
         announce(String(localized: "chat.announce.thinking", bundle: .module))
         turn = Task { [weak self] in
             do {
@@ -151,12 +159,8 @@ public final class ChatModel {
             toolActivity = nil
             append(fragment)
         case .toolStarted: closeOpenAnswer(as: .complete)
-        case .toolStatus(let text):
-            toolActivity = .running(text)
-            announce(text)
-        case .confirmationNeeded:
-            toolActivity = .confirming
-            announce(String(localized: "chat.announce.confirming", bundle: .module))
+        case .toolStatus, .toolStatusEnded, .confirmationNeeded: showActivity(for: event)
+        case .citation(let citation): Self.cite(citation, in: &items, pending: &pendingCitations)
         case .toolFinished(let run): showOutput(of: run)
         case .finished(let outcome):
             toolActivity = nil
@@ -165,6 +169,23 @@ public final class ChatModel {
         case .answeringModel(let choice): currentModel = choice
         case .attachmentsTruncated(let notice): items.append(ChatItem(content: .truncation(notice)))
         case .providerChanged, .policyChanged: break
+        }
+    }
+
+    /// What the turn is doing between its words: a tool's status, or waiting for a confirmation.
+    private func showActivity(for event: TurnEvent) {
+        switch event {
+        case .toolStatus(let text):
+            // Searches in a row repeat the same status: it is said once.
+            if toolActivity != .running(text) { announce(text) }
+            toolActivity = .running(text)
+        case .confirmationNeeded:
+            toolActivity = .confirming
+            announce(String(localized: "chat.announce.confirming", bundle: .module))
+        case .toolStatusEnded:
+            toolActivity = nil
+        default:
+            break
         }
     }
 
@@ -190,7 +211,11 @@ public final class ChatModel {
             // The turn was answered: its card stays as a note.
             if let answering = answeringStop { update(answering) { $0.isLive = false } }
             answeringStop = nil
-            announce(String(localized: "chat.announce.answered", bundle: .module))
+            let count = items.last.flatMap { answers[$0.id] }?.sources.count ?? 0
+            announce(
+                count > 0
+                    ? String(localized: "chat.announce.answeredWithSources \(count)", bundle: .module)
+                    : String(localized: "chat.announce.answered", bundle: .module))
         }
     }
 
@@ -198,8 +223,22 @@ public final class ChatModel {
         if let index = openAnswerIndex, case .assistant(let text) = items[index].content {
             items[index].content = .assistant(text + fragment)
         } else {
-            items.append(ChatItem(content: .assistant(fragment), state: .streaming, model: currentModel))
+            var answer = ChatItem(content: .assistant(fragment), state: .streaming, model: currentModel)
+            answer.sources = pendingCitations
+            pendingCitations = []
+            items.append(answer)
         }
+    }
+
+    /// Opens the Sources sheet for the turn of the answer `id`.
+    public func showSources(for id: UUID) {
+        guard let sources = answers[id]?.sources, !sources.isEmpty else { return }
+        shownSources = sources
+    }
+
+    /// Closes the Sources sheet.
+    public func dismissSources() {
+        shownSources = nil
     }
 
     private func end(_ id: UUID) {
@@ -234,34 +273,11 @@ public final class ChatModel {
 
     // MARK: Answers
 
-    /// Works out, for each answer, whether its turn's action row goes under it, and what the row copies.
-    ///
-    /// A turn is everything after a user message up to the next one, and its answers are all the answer text in
-    /// it. The row goes under the last answer, once the turn has ended.
-    ///
-    /// While an answer streams in, only its own turn changes, so only that turn is worked out again on each
-    /// fragment, and its text isn't joined until the turn ends.
+    /// Works out again, for each answer, whether its turn's action row goes under it, and what the row copies.
     private func rebuildAnswers() {
-        let lastStart = items.lastIndex(where: \.isUser) ?? 0
-        var result: [UUID: AnswerContext]
-        var index: Int
-        if isStreaming, rebuiltTurnStart == lastStart {
-            result = answers
-            for item in items[lastStart...] { result[item.id] = nil }
-            index = lastStart
-        } else {
-            result = [:]
-            index = 0
-        }
-        rebuiltTurnStart = isStreaming ? lastStart : nil
-        while index < items.count {
-            var end = index + 1
-            while end < items.count, !items[end].isUser { end += 1 }
-            for (id, context) in Self.contexts(of: items[index..<end], ended: !(isStreaming && end == items.count)) {
-                result[id] = context
-            }
-            index = end
-        }
+        let (result, start) = Self.answerContexts(
+            of: items, isStreaming: isStreaming, previous: answers, previousTurnStart: rebuiltTurnStart)
+        rebuiltTurnStart = start
         if result != answers { answers = result }
     }
 
@@ -286,7 +302,6 @@ public final class ChatModel {
 // MARK: Stopped turns
 
 extension ChatModel {
-
     /// What the offered provider is called on its button, and whether it is on-device.
     private func stopCard(_ id: UUID) -> ChatItem.StopCard? {
         guard let item = items.first(where: { $0.id == id }), case .stop(let card) = item.content, card.isLive else {

@@ -1,0 +1,113 @@
+event: response.created
+data: {"type":"response.created","response":{"id":"id_1","status":"in_progress"},"sequence_number":0}
+
+event: response.in_progress
+data: {"type":"response.in_progress","response":{"id":"id_1","status":"in_progress"},"sequence_number":1}
+
+event: response.output_item.added
+data: {"type":"response.output_item.added","item":{"id":"id_2","type":"web_search_call","status":"in_progress"},"output_index":0,"sequence_number":2}
+
+event: response.web_search_call.in_progress
+data: {"type":"response.web_search_call.in_progress","item_id":"id_2","output_index":0,"sequence_number":3}
+
+event: response.web_search_call.searching
+data: {"type":"response.web_search_call.searching","item_id":"id_2","output_index":0,"sequence_number":4}
+
+event: response.web_search_call.completed
+data: {"type":"response.web_search_call.completed","item_id":"id_2","output_index":0,"sequence_number":5}
+
+event: response.output_item.done
+data: {"type":"response.output_item.done","item":{"id":"id_2","type":"web_search_call","status":"completed","action":{"type":"search","queries":["weather: Lisbon, Portugal"],"query":"weather: Lisbon, Portugal","sources":[{"type":"api","name":"oai-weather"}]}},"output_index":0,"sequence_number":6}
+
+event: response.output_item.added
+data: {"type":"response.output_item.added","item":{"id":"id_3","type":"message","status":"in_progress","content":[],"phase":"final_answer","role":"assistant"},"output_index":1,"sequence_number":7}
+
+event: response.content_part.added
+data: {"type":"response.content_part.added","content_index":0,"item_id":"id_3","output_index":1,"part":{"type":"output_text","annotations":[],"text":""},"sequence_number":8}
+
+event: response.output_text.delta
+data: {"type":"response.output_text.delta","content_index":0,"delta":"Tomorrow, **Sunday","item_id":"id_3","output_index":1,"sequence_number":9}
+
+event: response.output_text.delta
+data: {"type":"response.output_text.delta","content_index":0,"delta":", December 20","item_id":"id_3","output_index":1,"sequence_number":10}
+
+event: response.output_text.delta
+data: {"type":"response.output_text.delta","content_index":0,"delta":"**, Lisbon is","item_id":"id_3","output_index":1,"sequence_number":11}
+
+event: response.output_text.delta
+data: {"type":"response.output_text.delta","content_index":0,"delta":" expected to be around","item_id":"id_3","output_index":1,"sequence_number":12}
+
+event: response.output_text.delta
+data: {"type":"response.output_text.delta","content_index":0,"delta":" **12–","item_id":"id_3","output_index":1,"sequence_number":13}
+
+event: response.output_text.delta
+data: {"type":"response.output_text.delta","content_index":0,"delta":"15°C (53–60","item_id":"id_3","output_index":1,"sequence_number":14}
+
+event: response.output_text.delta
+data: {"type":"response.output_text.delta","content_index":0,"delta":"°F)**.","item_id":"id_3","output_index":1,"sequence_number":15}
+
+event: response.output_text.delta
+data: {"type":"response.output_text.delta","content_index":0,"delta":" A little","item_id":"id_3","output_index":1,"sequence_number":16}
+
+event: response.output_text.delta
+data: {"type":"response.output_text.delta","content_index":0,"delta":" rain is possible early; expect mostly sunny","item_id":"id_3","output_index":1,"sequence_number":17}
+
+event: response.output_text.delta
+data: {"type":"response.output_text.delta","content_index":0,"delta":" to partly cloudy skies through","item_id":"id_3","output_index":1,"sequence_number":18}
+
+event: response.output_text.delta
+data: {"type":"response.output_text.delta","content_index":0,"delta":" the morning, with more clouds","item_id":"id_3","output_index":1,"sequence_number":19}
+
+event: response.output_text.delta
+data: {"type":"response.output_text.delta","content_index":0,"delta":" in the afternoon.","item_id":"id_3","output_index":1,"sequence_number":20}
+
+event: response.output_text.delta
+data: {"type":"response.output_text.delta","content_index":0,"delta":" ","item_id":"id_3","output_index":1,"sequence_number":21}
+
+event: response.output_text.delta
+data: {"type":"response.output_text.delta","content_index":0,"delta":"\n\n**Co","item_id":"id_3","output_index":1,"sequence_number":22}
+
+event: response.output_text.delta
+data: {"type":"response.output_text.delta","content_index":0,"delta":"astal warning:** A","item_id":"id_3","output_index":1,"sequence_number":23}
+
+event: response.output_text.delta
+data: {"type":"response.output_text.delta","content_index":0,"delta":" red warning is","item_id":"id_3","output_index":1,"sequence_number":24}
+
+event: response.output_text.delta
+data: {"type":"response.output_text.delta","content_index":0,"delta":" in effect for","item_id":"id_3","output_index":1,"sequence_number":25}
+
+event: response.output_text.delta
+data: {"type":"response.output_text.delta","content_index":0,"delta":" very high waves,","item_id":"id_3","output_index":1,"sequence_number":26}
+
+event: response.output_text.delta
+data: {"type":"response.output_text.delta","content_index":0,"delta":" and strong winds","item_id":"id_3","output_index":1,"sequence_number":27}
+
+event: response.output_text.delta
+data: {"type":"response.output_text.delta","content_index":0,"delta":" are also forecast near","item_id":"id_3","output_index":1,"sequence_number":28}
+
+event: response.output_text.delta
+data: {"type":"response.output_text.delta","content_index":0,"delta":" the coast.","item_id":"id_3","output_index":1,"sequence_number":29}
+
+event: response.output_text.delta
+data: {"type":"response.output_text.delta","content_index":0,"delta":" Take care around the","item_id":"id_3","output_index":1,"sequence_number":30}
+
+event: response.output_text.delta
+data: {"type":"response.output_text.delta","content_index":0,"delta":" shoreline.","item_id":"id_3","output_index":1,"sequence_number":31}
+
+event: response.output_text.delta
+data: {"type":"response.output_text.delta","content_index":0,"delta":" ","item_id":"id_3","output_index":1,"sequence_number":32}
+
+event: response.metadata
+data: {"type":"response.metadata","sequence_number":33}
+
+event: response.output_text.done
+data: {"type":"response.output_text.done","content_index":0,"item_id":"id_3","output_index":1,"sequence_number":34,"text":"Tomorrow, **Sunday, December 20**, Lisbon is expected to be around **12–15°C (53–60°F)**. A little rain is possible early; expect mostly sunny to partly cloudy skies through the morning, with more clouds in the afternoon. \n\n**Coastal warning:** A red warning is in effect for very high waves, and strong winds are also forecast near the coast. Take care around the shoreline. "}
+
+event: response.content_part.done
+data: {"type":"response.content_part.done","content_index":0,"item_id":"id_3","output_index":1,"part":{"type":"output_text","annotations":[],"text":"Tomorrow, **Sunday, December 20**, Lisbon is expected to be around **12–15°C (53–60°F)**. A little rain is possible early; expect mostly sunny to partly cloudy skies through the morning, with more clouds in the afternoon. \n\n**Coastal warning:** A red warning is in effect for very high waves, and strong winds are also forecast near the coast. Take care around the shoreline. "},"sequence_number":35}
+
+event: response.output_item.done
+data: {"type":"response.output_item.done","item":{"id":"id_3","type":"message","status":"completed","content":[{"type":"output_text","annotations":[],"text":"Tomorrow, **Sunday, December 20**, Lisbon is expected to be around **12–15°C (53–60°F)**. A little rain is possible early; expect mostly sunny to partly cloudy skies through the morning, with more clouds in the afternoon. \n\n**Coastal warning:** A red warning is in effect for very high waves, and strong winds are also forecast near the coast. Take care around the shoreline. "}],"phase":"final_answer","role":"assistant"},"output_index":1,"sequence_number":36}
+
+event: response.completed
+data: {"type":"response.completed","response":{"id":"id_1","status":"completed","usage":{"input_tokens":5425,"output_tokens":158}},"sequence_number":37}

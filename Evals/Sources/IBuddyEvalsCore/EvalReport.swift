@@ -33,6 +33,10 @@ public struct EvalReport: Sendable {
             lines.append(
                 "- Tools called: \(outcome.toolsCalled.isEmpty ? "none" : outcome.toolsCalled.joined(separator: ", "))")
             lines.append("- Confirmations: \(outcome.confirmations)")
+            if outcome.searched || !outcome.sources.isEmpty {
+                lines.append("- Searched the web: \(outcome.searched ? "yes" : "no")")
+                for source in outcome.sources { lines.append("- Source: <\(source)>") }
+            }
             lines.append("- Time: \(String(format: "%.1f", outcome.seconds)) s")
             if let error = outcome.error { lines.append("- Could not run: \(error)") }
             for failure in outcome.failures { lines.append("- Failed: \(failure)") }

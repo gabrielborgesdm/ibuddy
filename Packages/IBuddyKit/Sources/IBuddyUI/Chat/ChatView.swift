@@ -126,6 +126,14 @@ public struct ChatView: View {
         ) {
             if let dictation { DictationLanguagePicker(model: dictation) }
         }
+        // By item, so the sheet keeps its list while it slides away after `shownSources` becomes `nil`.
+        .sheet(
+            item: Binding(
+                get: { model.shownSources.map(SourcesSheet.Shown.init) },
+                set: { if $0 == nil { model.dismissSources() } })
+        ) { shown in
+            SourcesSheet(sources: shown.items, onClose: model.dismissSources)
+        }
     }
 
     /// Whether the end of the conversation is in view above the composer, give or take a little.
@@ -198,16 +206,17 @@ public struct ChatView: View {
 
     private func answer(_ item: ChatItem, _ text: String) -> some View {
         let context = model.answers[item.id]
-        // Copy and Share take the whole turn, so they wait for it to end.
+        // Copy, Share and Sources take the whole turn, so they wait for it to end.
         let actions = context.flatMap { context in
             context.turnEnded
                 ? AnswerActionsContent(
                     modelLabel: context.modelLabel, shareText: context.turnText,
-                    onCopy: { model.copy(context.turnText) })
+                    onCopy: { model.copy(context.turnText) }, sourceCount: context.sources.count,
+                    onShowSources: { model.showSources(for: item.id) })
                 : nil
         }
         return AnswerLayout(
-            isStreaming: item.state == .streaming, actions: actions,
+            isStreaming: item.state == .streaming, showsStreamingMarker: model.toolActivity == nil, actions: actions,
             showsActionRow: (context?.isLastOfTurn ?? false) && (context?.turnEnded ?? false),
             onSelectText: { selectingText = SelectTextSheet.Content(text: ChatModel.plainText(of: text)) },
             content: {

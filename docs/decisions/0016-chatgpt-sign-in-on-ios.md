@@ -36,3 +36,24 @@ IBuddy wants to use GPT models through the user's ChatGPT plan, with no API key.
 - Free plans have much lower limits, so the "plan limit reached" stop will be common for them.
 - The recorded streams (ids and tokens stripped, plus the account-linked `safety_identifier` and `prompt_cache_key`) are the first provider fixtures, in `Packages/IBuddyKit/Sources/IBuddyTestSupport/Fixtures/chatgpt/`. The throwaway spike app was deleted after they were copied.
 - Some spike sessions were only deleted from the phone, not revoked, so their refresh tokens stay valid until they expire (30 days) or are disconnected in ChatGPT's settings. The spike's app registrations also remain on the account.
+
+## Addendum (2026-12-19): web search on plan usage
+
+Spike for `add-chatgpt-web-search`, run on the Mac with the evals' signed-in Plus session, model `gpt-6-luna`.
+
+**Verified:**
+- **Accepted.** `{"type": "web_search"}` in `tools` streamed normally, alone and next to two `function` tools. The add-chatgpt-sign-in design's "hosted tools aren't" supported is wrong for web search. A refused hosted tool (`image_generation`) came back as 400 `subscription_sharing_unsupported_capability` with `param: "tools"`. Its message says subscription sharing "currently supports only 'web_search', 'clock' …, 'tool_search', and developer-defined 'function' and 'custom' tools".
+- **Events.** `output_item.added` opens a `web_search_call` item with no `action`. Then come `response.web_search_call.in_progress`, `.searching` and `.completed`, and `output_item.done` carries `action` with `type: "search"`, `query` and `queries`.
+- **Citations.** The text carries inline markdown links like `([apple.com](https://…?utm_source=openai))`, and no other citation markers. `response.output_text.annotation.added` streams a `url_citation` (`url`, `title`, `start_index`, `end_index`) right after the link's text, and the message's `output_item.done` repeats the annotations.
+- **Search, then a function call** in one response: the search item comes first, then the `function_call`.
+- **No search** for "What is 2 + 2?".
+- **Uncited answers.** A weather question searched an internal source (`sources: [{"type": "api", "name": "oai-weather"}]`) and cited nothing.
+- **Forcing works.** `tool_choice: {"type": "web_search"}` searched even for "Hello!". It isn't used, because the person chose to let the model decide.
+- `include: ["web_search_call.action.sources"]` is accepted. It isn't used either.
+- **Cost.** The cited answer reported 8,669 input tokens, against a dozen without search.
+
+**Not verified:** a Free account (none was signed in to the evals), a workspace that turns search off, and several `web_search_call` items in one response. The web-search refusal fixture is hand-built from the real `image_generation` refusal body.
+
+**Decision:** proceed with `add-chatgpt-web-search`. The fixtures are `web-search-*.sse` and `unsupported-tool.400.json` in `Packages/IBuddyKit/Sources/IBuddyTestSupport/Fixtures/chatgpt/`, with ids replaced and the response objects trimmed to id, status and usage.
+
+**Accepted risk (2026-12-19).** Search is a hosted tool: OpenAI runs it, and IBuddy can't confirm or inspect a query before it is sent. Search stays offered in a turn that already holds untrusted content (an earlier search, an attachment, an untrusted tool result). Injected text could get the model to put data from read-only tools into a query, which goes to OpenAI's search, or into a URL for search to open, which reaches that URL's site. Turning search off once a turn is untrusted would close this, but a follow-up in any conversation that had searched could then never search again, which goes against the person's decision that search is always on. The person accepted the risk. What still holds: `cloudAllowed = false` content never reaches ChatGPT, every side-effecting tool after untrusted content confirms, and nothing IBuddy shows from a search is fetched. Revisit if OpenAI exposes the query before it runs, or offers search without `open_page`.
