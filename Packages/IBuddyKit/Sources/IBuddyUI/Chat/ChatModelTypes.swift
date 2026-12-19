@@ -1,4 +1,5 @@
 public import Foundation
+internal import IBuddyDesignSystem
 
 /// Puts an answer on the clipboard as markdown and as plain text.
 public protocol ClipboardWriting: Sendable {
@@ -16,6 +17,8 @@ public struct AnswerContext: Equatable, Sendable {
     public var modelLabel: String
     /// Whether the turn has finished, so the row can show.
     public var turnEnded: Bool
+    /// The web pages the turn cited, in the order first cited.
+    var sources: [SourceItem] = []
 }
 
 /// What a running tool is doing, for the line that replaces the thinking indicator.

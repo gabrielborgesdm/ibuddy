@@ -75,6 +75,10 @@ public struct ChatItem: Identifiable, Sendable {
     ///
     /// It can differ from the one in the title, for example after a stopped turn was answered with the offer.
     public var model: ModelChoice?
+    /// The web pages an assistant answer cited.
+    ///
+    /// The turn's Sources gathers them from all its answers.
+    var sources: [WebCitation] = []
 
     /// Creates an item.
     public init(id: UUID = UUID(), content: Content, state: State = .complete, model: ModelChoice? = nil) {
@@ -128,15 +132,15 @@ extension ChatItem {
                 if message.status == .failed { return [ChatItem(id: message.id, content: .error(message.content))] }
                 var items: [ChatItem] = []
                 if !message.content.isEmpty || message.stop == nil && message.status != .stopped {
-                    items.append(
-                        ChatItem(
-                            id: message.id, content: .assistant(message.content),
-                            state: message.status == .stopped || message.status == .needsHandoff ? .stopped : .complete,
-                            model: message.providerID.map {
-                                ModelChoice(
-                                    providerID: $0, modelID: message.modelID, displayName: message.modelDisplayName)
-                            })
-                    )
+                    var answer = ChatItem(
+                        id: message.id, content: .assistant(message.content),
+                        state: message.status == .stopped || message.status == .needsHandoff ? .stopped : .complete,
+                        model: message.providerID.map {
+                            ModelChoice(
+                                providerID: $0, modelID: message.modelID, displayName: message.modelDisplayName)
+                        })
+                    answer.sources = message.sources
+                    items.append(answer)
                 }
                 if let saved = message.providerStop {
                     items.append(ChatItem(content: .stop(StopCard(stop: saved.stop, isLive: saved.isLive))))

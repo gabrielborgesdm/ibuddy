@@ -152,12 +152,13 @@ public actor Orchestrator {
         while true {
             if control.isExpired { return .needsHandoff(TurnCheckpoint(messages: messages)) }
             let response: Response
-            switch try await askOrStop(
+            let asked = try await askFoldingSearch(
                 messages, available: available, request: request,
                 turn: Turn(
                     sink: sink, control: control, route: route, cloudAllowed: policy.cloudAllowed,
-                    tainted: policy.trust == .untrusted), policy: policy)
-            {
+                    tainted: policy.trust == .untrusted, policy: policy, searched: SearchMark()),
+                policy: &policy)
+            switch asked {
             case .answered(let answered): response = answered
             case .ended(let outcome): return outcome
             }
@@ -202,16 +203,28 @@ public actor Orchestrator {
         case ended(TurnOutcome)
     }
 
+    /// Asks the model, and folds a web search into `policy` when the model searched.
+    ///
+    /// The read already announced the change, so it is only folded in here.
+    private func askFoldingSearch(
+        _ messages: [ChatMessage], available: [CatalogTool], request: TurnRequest, turn: Turn,
+        policy: inout EffectivePolicy
+    ) async throws -> Asked {
+        let asked = try await askOrStop(messages, available: available, request: request, turn: turn)
+        if turn.searched.isSet { policy = policy.combining(.webSearch) }
+        return asked
+    }
+
     /// Asks the providers, and turns a stop into the outcome that ends the turn, keeping the text that streamed.
     private func askOrStop(
-        _ messages: [ChatMessage], available: [CatalogTool], request: TurnRequest, turn: Turn,
-        policy: EffectivePolicy
+        _ messages: [ChatMessage], available: [CatalogTool], request: TurnRequest, turn: Turn
     ) async throws -> Asked {
         do {
             return .answered(
                 try await ask(Prompt(messages: messages, available: available, request: request), turn: turn))
         } catch let stopped as TurnStopped {
             var kept = messages
+            let policy = turn.searched.isSet ? turn.policy.combining(.webSearch) : turn.policy
             if !stopped.partialText.isEmpty { kept.append(.assistant(stopped.partialText).labelled(by: policy)) }
             return .ended(.providerStopped(stopped.stop, TurnCheckpoint(messages: kept)))
         }

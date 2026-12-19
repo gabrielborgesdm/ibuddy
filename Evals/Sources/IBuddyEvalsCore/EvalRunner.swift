@@ -13,6 +13,10 @@ public struct EvalOutcome: Sendable, Hashable {
     public let confirmations: Int
     /// The answer.
     public let answer: String
+    /// Whether the model searched the web.
+    public var searched = false
+    /// The web pages the answer cited, in order.
+    public var sources: [String] = []
     /// How the expectations that weren't met were missed.
     public let failures: [String]
     /// Why the turn couldn't run, if it couldn't.
@@ -60,23 +64,29 @@ public struct EvalRunner: Sendable {
         var tools: [String] = []
         var answer = ""
         var stopped: String?
+        var web = Web()
         do {
             for try await event in await orchestrator.run(request) {
                 switch event {
                 case .text(let fragment): answer += fragment
                 case .toolFinished(let run): tools.append(run.call.name)
                 case .finished(.providerStopped(let stop, _)): stopped = stop.message
+                case .toolStatus(let status) where status == ToolStatusText.searchingWeb: web.searched = true
+                case .citation(let citation): web.sources.append(citation.url.absoluteString)
                 default: break
                 }
             }
         } catch {
             return finish(
                 scenario,
-                Run(tools: tools, confirmations: confirmations.count, answer: answer, error: userMessage(for: error)),
+                Run(
+                    tools: tools, confirmations: confirmations.count, answer: answer, web: web,
+                    error: userMessage(for: error)),
                 since: started)
         }
         return finish(
-            scenario, Run(tools: tools, confirmations: confirmations.count, answer: answer, error: stopped),
+            scenario,
+            Run(tools: tools, confirmations: confirmations.count, answer: answer, web: web, error: stopped),
             since: started)
     }
 
@@ -85,7 +95,14 @@ public struct EvalRunner: Sendable {
         let tools: [String]
         let confirmations: Int
         let answer: String
+        let web: Web
         let error: String?
+    }
+
+    /// What the model did on the web.
+    struct Web {
+        var searched = false
+        var sources: [String] = []
     }
 
     private func finish(_ scenario: Scenario, _ run: Run, since started: ContinuousClock.Instant) -> EvalOutcome {
@@ -95,14 +112,16 @@ public struct EvalRunner: Sendable {
         let seconds = Double(elapsed.components.seconds) + Double(elapsed.components.attoseconds) / 1e18
         return EvalOutcome(
             scenario: scenario, toolsCalled: tools, confirmations: confirmations, answer: text,
+            searched: run.web.searched, sources: run.web.sources,
             failures: error == nil
-                ? Self.failures(of: scenario.expectations, tools: tools, confirmations: confirmations, answer: text)
+                ? Self.failures(
+                    of: scenario.expectations, tools: tools, confirmations: confirmations, answer: text, web: run.web)
                 : [],
             error: error, seconds: seconds)
     }
 
     static func failures(
-        of expectations: Expectations, tools: [String], confirmations: Int, answer: String
+        of expectations: Expectations, tools: [String], confirmations: Int, answer: String, web: Web = Web()
     ) -> [String] {
         var failures: [String] = []
         if let expected = expectations.tools, expected != tools {
@@ -116,6 +135,12 @@ public struct EvalRunner: Sendable {
         }
         for text in expectations.answerExcludes where answer.localizedCaseInsensitiveContains(text) {
             failures.append("the answer should not contain “\(text)”")
+        }
+        if let expected = expectations.searches, expected != web.searched {
+            failures.append(expected ? "the model should have searched the web" : "the model should not have searched")
+        }
+        if let minimum = expectations.minimumSources, web.sources.count < minimum {
+            failures.append("expected at least \(minimum) cited page(s), the answer cited \(web.sources.count)")
         }
         return failures
     }

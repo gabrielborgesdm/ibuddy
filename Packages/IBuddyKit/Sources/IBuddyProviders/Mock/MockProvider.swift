@@ -17,6 +17,10 @@
             case fail(ProviderError)
             /// Holds the stream until the closure returns, so a test controls the timing without a real delay.
             case until(@Sendable () async -> Void)
+            /// A web search starting or finishing, as a provider that searches reports it.
+            case webSearch(WebSearchActivity)
+            /// A web page the answer cites.
+            case citation(WebCitation)
         }
 
         /// What the response does, in order.
@@ -55,6 +59,11 @@
             Self(steps: [.fail(error)])
         }
 
+        /// A web search for `query`, started and finished.
+        public static func search(_ query: String?) -> Self {
+            Self(steps: [.webSearch(.started), .webSearch(.finished(query: query))])
+        }
+
         /// This response followed by the steps of `other`.
         public func followed(by other: Self) -> Self {
             Self(steps: steps + other.steps, usage: other.usage ?? usage)
@@ -67,10 +76,12 @@
         /// The defaults describe a roomy cloud-like model.
         public static func mock(
             isOnDevice: Bool = true, contextWindowTokens: Int = 8_192, maxTools: Int = 32,
-            supportsToolCalling: Bool = true, supportsVision: Bool = false, tokensPerImage: Int = 1_000
+            supportsToolCalling: Bool = true, supportsVision: Bool = false, tokensPerImage: Int = 1_000,
+            supportsWebSearch: Bool = false
         ) -> Self {
             Self(
-                supportsToolCalling: supportsToolCalling, supportsVision: supportsVision, isOnDevice: isOnDevice,
+                supportsToolCalling: supportsToolCalling, supportsVision: supportsVision,
+                supportsWebSearch: supportsWebSearch, isOnDevice: isOnDevice,
                 contextWindowTokens: contextWindowTokens, maxTools: maxTools, tokensPerImage: tokensPerImage)
         }
     }
@@ -197,6 +208,8 @@
                     case .delay(let duration): try await Task.sleep(for: duration)
                     case .fail(let error): throw error
                     case .until(let released): await released()
+                    case .webSearch(let activity): continuation.yield(.webSearch(activity))
+                    case .citation(let citation): continuation.yield(.citation(citation))
                     }
                 }
                 continuation.yield(.finished(response.usage ?? Usage(inputTokens: estimatedTokens)))

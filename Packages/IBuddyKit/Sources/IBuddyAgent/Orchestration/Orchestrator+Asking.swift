@@ -20,6 +20,10 @@ extension Orchestrator {
         let cloudAllowed: Bool
         /// Whether untrusted content has entered the turn.
         let tainted: Bool
+        /// The turn's policy before this request.
+        let policy: EffectivePolicy
+        /// Set when the model searches the web during this request.
+        let searched: SearchMark
     }
 
     /// A turn that ends because its provider can't serve it, with the text it had streamed.
@@ -225,9 +229,8 @@ extension Orchestrator {
                 announceTruncation(resolved.truncated, provider: provider, turn: turn)
                 let chat = ChatRequest(
                     turnID: request.turnID, messages: resolved.messages, tools: definitions,
-                    modelID: request.modelIDs[provider.id])
-                let read = try await read(
-                    provider.stream(chat), sink: turn.sink, control: turn.control, progress: progress)
+                    modelID: request.modelIDs[provider.id], webSearch: capabilities.supportsWebSearch)
+                let read = try await read(provider.stream(chat), turn: turn, progress: progress)
                 return Response(text: read.text, calls: read.calls, offered: offered)
             } catch ProviderError.contextTooLong where margin < ContextBudget.retryMargin && !progress.started {
                 margin = ContextBudget.retryMargin
@@ -302,23 +305,45 @@ extension Orchestrator {
     /// Reads one model response.
     ///
     /// The deadline can cut it short without cancelling the turn.
+    ///
+    /// A web search makes the turn untrusted the moment it starts, before anything that follows it in the
+    /// response, so a turn stopped mid-search is saved as untrusted too. Searches in a row show one status.
     func read(
-        _ stream: AsyncThrowingStream<ChatEvent, any Error>, sink: TurnSink, control: TurnControl,
-        progress: Progress
+        _ stream: AsyncThrowingStream<ChatEvent, any Error>, turn: Turn, progress: Progress
     ) async throws -> (text: String, calls: [ToolCall]) {
-        let collected = Mutex<(text: String, calls: [ToolCall])>(("", []))
+        let (sink, control) = (turn.sink, turn.control)
+        let collected = Mutex(ReadState())
         let reading = Task {
             for try await event in stream {
                 switch event {
                 case .text(let fragment):
                     progress.markStarted()
                     progress.append(fragment)
-                    collected.withLock { $0.text += fragment }
+                    collected.withLock {
+                        $0.text += fragment
+                        $0.searching = false
+                    }
                     sink(.text(fragment))
                 case .toolCall(let call):
                     progress.markStarted()
-                    collected.withLock { $0.calls.append(call) }
-                case .finished: break
+                    collected.withLock {
+                        $0.calls.append(call)
+                        $0.searching = false
+                    }
+                case .webSearch(.started):
+                    progress.markStarted()
+                    Self.markSearch(in: turn)
+                    if collected.withLock({ $0.openSearch() }) { sink(.toolStatus(ToolStatusText.searchingWeb)) }
+                case .webSearch(.finished):
+                    // A search the stream reports only when it ends still makes the turn untrusted.
+                    progress.markStarted()
+                    Self.markSearch(in: turn)
+                case .citation(let citation):
+                    // A cited page is a web result, even with no search event before it.
+                    Self.markSearch(in: turn)
+                    sink(.citation(citation))
+                case .finished:
+                    if collected.withLock({ $0.searching }) { sink(.toolStatusEnded) }
                 }
             }
         }
@@ -329,7 +354,14 @@ extension Orchestrator {
         } onCancel: {
             reading.cancel()
         }
-        return collected.withLock { $0 }
+        return collected.withLock { ($0.text, $0.calls) }
+    }
+
+    /// Marks the turn as having searched, and on its first search announces the turn's untrusted policy.
+    private static func markSearch(in turn: Turn) {
+        guard turn.searched.mark() else { return }
+        let widened = turn.policy.combining(.webSearch)
+        if widened != turn.policy { turn.sink(.policyChanged(widened)) }
     }
 }
 

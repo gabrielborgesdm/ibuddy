@@ -12,7 +12,9 @@ extension View {
                 set: { if $0 == nil { presenter.answer(.dismissed) } })
         ) { pending in
             ConfirmationCard(
-                summary: pending.request.summary, allowsAlwaysAllow: pending.request.allowsAlwaysAllow,
+                summary: pending.request.summary,
+                asksBecauseOfUntrustedContent: pending.request.reason == .untrustedContent,
+                allowsAlwaysAllow: pending.request.allowsAlwaysAllow,
                 onApprove: { always in presenter.answer(.approve(alwaysAllow: always)) },
                 onDeny: { presenter.answer(.deny) }
             )

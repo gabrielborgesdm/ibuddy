@@ -38,6 +38,8 @@ final class AppEnvironment: Sendable {
         var mockProviderIsUnavailable = false
         /// With `usesMockProvider`, the mock model answers slowly and at length, for the scrolling tests.
         var mockProviderAnswersSlowly = false
+        /// With `usesMockProvider`, the mock model searches the web three times, then answers citing two pages.
+        var mockProviderSearches = false
         /// With `inMemory`, the store starts with the UI tests' saved conversations.
         var seedsConversations = false
 
@@ -55,6 +57,7 @@ final class AppEnvironment: Sendable {
                 configuration.mockChatGPTShowsWelcome = arguments.contains("--mock-chatgpt-welcome")
                 configuration.mockProviderIsUnavailable = arguments.contains("--mock-provider-unavailable")
                 configuration.mockProviderAnswersSlowly = arguments.contains("--mock-slow-answer")
+                configuration.mockProviderSearches = arguments.contains("--mock-web-search")
                 configuration.seedsConversations = arguments.contains("--seed-chat")
             #endif
             return configuration
@@ -281,10 +284,15 @@ extension AppEnvironment {
                 var providers: [any LLMProvider] = [
                     configuration.mockProviderIsUnavailable
                         ? MockProvider(id: .appleOnDevice, availability: .unavailable(.modelNotReady))
-                        : MockProvider(
-                            id: .appleOnDevice,
-                            responses: configuration.mockProviderAnswersSlowly
-                                ? Array(repeating: .slowText(fragments: 400, every: .milliseconds(40)), count: 4) : [])
+                        : configuration.mockProviderSearches
+                            ? MockProvider(
+                                id: .appleOnDevice, capabilities: .mock(supportsWebSearch: true),
+                                responses: [.threeSearches])
+                            : MockProvider(
+                                id: .appleOnDevice,
+                                responses: configuration.mockProviderAnswersSlowly
+                                    ? Array(repeating: .slowText(fragments: 400, every: .milliseconds(40)), count: 4)
+                                    : [])
                 ]
                 // With the scripted ChatGPT account, a cloud model that can see images answers for it.
                 if configuration.usesMockChatGPT {
@@ -312,7 +320,9 @@ extension AppEnvironment {
                     http: http, tokens: account,
                     model: { account.modelForTurns }, contextWindow: { account.contextWindow(for: $0) },
                     isOffered: { account.isOffered($0) },
-                    modelRejected: { slug in await account.refreshModels(rejecting: slug) }))
+                    modelRejected: { slug in await account.refreshModels(rejecting: slug) },
+                    allowsWebSearch: { account.allowsWebSearch($0) },
+                    webSearchRefused: { account.webSearchRefused($0) }))
         }
         return providers
     }

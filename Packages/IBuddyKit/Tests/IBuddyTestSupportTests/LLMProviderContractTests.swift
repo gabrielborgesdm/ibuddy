@@ -47,6 +47,15 @@ struct LLMProviderContractTests {
         }
     }
 
+    @Test("a provider that cites a page without declaring web search fails the check")
+    func citesWithoutDeclaringWebSearch() async {
+        await withKnownIssue {
+            await LLMProviderContract.textResponseStreamsInFragments { _ in
+                ReferenceProvider(.citesWithoutDeclaringWebSearch)
+            }
+        }
+    }
+
     @Test("a provider with no context window fails the capabilities check")
     func noContextWindow() async {
         await withKnownIssue {

@@ -11,6 +11,10 @@ public struct Expectations: Sendable, Hashable {
     public var answerContains: [String] = []
     /// Text the answer must not contain, ignoring case.
     public var answerExcludes: [String] = []
+    /// Whether the model must search the web (`true`) or must not (`false`). `nil` doesn't check.
+    public var searches: Bool?  // swiftlint:disable:this discouraged_optional_boolean
+    /// The fewest web pages the answer must cite. `nil` doesn't check.
+    public var minimumSources: Int?
 
     public init(
         tools: [String]? = nil, confirmations: Int? = nil, answerContains: [String] = [],
@@ -52,17 +56,7 @@ public struct Scenario: Sendable, Hashable {
             throw ScenarioError(file: file, message: "a scenario needs a `prompt`")
         }
         var expectations = Expectations()
-        if case .map(let expect)? = root["expect"] {
-            if case .list(let tools)? = expect["tools"] { expectations.tools = tools }
-            if case .scalar(let count)? = expect["confirmations"] {
-                guard let number = Int(count) else {
-                    throw ScenarioError(file: file, message: "`confirmations` must be a number")
-                }
-                expectations.confirmations = number
-            }
-            if case .list(let items)? = expect["answer_contains"] { expectations.answerContains = items }
-            if case .list(let items)? = expect["answer_excludes"] { expectations.answerExcludes = items }
-        }
+        if case .map(let expect)? = root["expect"] { expectations = try Self.expectations(from: expect, file: file) }
         let fallback = URL(fileURLWithPath: file).deletingPathExtension().lastPathComponent
         let name: String
         if case .scalar(let given)? = root["name"] { name = given } else { name = fallback }
@@ -73,6 +67,30 @@ public struct Scenario: Sendable, Hashable {
             history = try lines.map { try Self.message(from: $0, file: file) }
         }
         self.init(name: name, summary: summary, prompt: prompt, history: history, expectations: expectations)
+    }
+
+    /// The `expect` section of a scenario file.
+    private static func expectations(from expect: [String: YAMLValue], file: String) throws -> Expectations {
+        var expectations = Expectations()
+        if case .list(let tools)? = expect["tools"] { expectations.tools = tools }
+        expectations.confirmations = try number(expect["confirmations"], named: "confirmations", file: file)
+        if case .list(let items)? = expect["answer_contains"] { expectations.answerContains = items }
+        if case .list(let items)? = expect["answer_excludes"] { expectations.answerExcludes = items }
+        if case .scalar(let value)? = expect["searches"] {
+            guard let searches = Bool(value) else {
+                throw ScenarioError(file: file, message: "`searches` must be true or false")
+            }
+            expectations.searches = searches
+        }
+        expectations.minimumSources = try number(expect["sources_at_least"], named: "sources_at_least", file: file)
+        return expectations
+    }
+
+    /// A whole number from the scenario file, or `nil` when the key is absent.
+    private static func number(_ value: YAMLValue?, named key: String, file: String) throws -> Int? {
+        guard case .scalar(let text)? = value else { return nil }
+        guard let number = Int(text) else { throw ScenarioError(file: file, message: "`\(key)` must be a number") }
+        return number
     }
 
     /// A history line such as `user: Hi` or `assistant: Hello!`.

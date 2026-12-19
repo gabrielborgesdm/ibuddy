@@ -17,6 +17,10 @@ struct TurnRecorder {
     private var providerID: String?
     private var model: ModelChoice?
     private var policy = EffectivePolicy.initial
+    /// The web pages the turn cited, in the order first cited.
+    private var citations: [WebCitation] = []
+    /// The last answer of the turn that has text: the one that shows the action row, and keeps the sources.
+    private var lastTextMessage: UUID?
     /// The message holding the stop this turn continues, if it is a stopped turn being answered.
     private let resumedStop: UUID?
 
@@ -37,9 +41,10 @@ struct TurnRecorder {
         case .providerChanged(let id): providerID = id.rawValue
         case .answeringModel(let choice): model = choice
         case .conversationStaysOnDevice: try await store.markStaysOnDevice(conversationID)
-        case .policyChanged(let policy): self.policy = policy
+        case .policyChanged(let policy): try await change(to: policy)
+        case .citation(let citation): cite(citation)
         case .finished(let outcome): try await finish(outcome)
-        case .toolStatus, .attachmentsTruncated, .confirmationNeeded: break
+        case .toolStatus, .toolStatusEnded, .attachmentsTruncated, .confirmationNeeded: break
         }
     }
 
@@ -54,9 +59,51 @@ struct TurnRecorder {
             try await save(stop)
             return
         }
-        try await close(as: Self.status(for: outcome))
+        try await closeLast(as: Self.status(for: outcome))
         // A stopped turn that has been answered keeps its warning as a note.
         if let resumedStop, outcome.isAnswered { try await store.retireStop(on: resumedStop) }
+    }
+
+    /// Takes the turn's new policy.
+    ///
+    /// An answer being written when untrusted content arrived, such as a web
+    /// search after its first words, is marked untrusted too.
+    private mutating func change(to newPolicy: EffectivePolicy) async throws {
+        let becameUntrusted = policy.trust != .untrusted && newPolicy.trust == .untrusted
+        policy = newPolicy
+        if becameUntrusted, let openMessage {
+            try await store.update(openMessage, with: MessageUpdate(containsUntrusted: true))
+        }
+    }
+
+    /// Keeps a cited page, once.
+    private mutating func cite(_ citation: WebCitation) {
+        guard !citations.contains(where: { $0.pageKey == citation.pageKey }) else { return }
+        citations.append(citation)
+    }
+
+    /// The sources to save with the open message as the turn's last write, or `nil` when it has no text or
+    /// the turn cited nothing.
+    private var sourcesForOpenMessage: [WebCitation]? {
+        openMessage != nil && !text.isEmpty && !citations.isEmpty ? citations : nil
+    }
+
+    /// Closes the turn's last message, with the turn's sources in the same write.
+    ///
+    /// Nothing reads a finished answer without its sources. When the open message has no text, they go on the
+    /// last one that had.
+    private mutating func closeLast(as status: MessageStatus) async throws {
+        let sources = sourcesForOpenMessage
+        try await close(as: status, sources: sources)
+        if sources == nil { try await saveSources() }
+    }
+
+    /// Saves the turn's sources on its last answer that has text.
+    ///
+    /// Without one, they are dropped.
+    private func saveSources() async throws {
+        guard !citations.isEmpty, let lastTextMessage else { return }
+        try await store.update(lastTextMessage, with: MessageUpdate(sources: citations))
     }
 
     /// A turn that stops again replaces its warning, so there is one for the turn.
@@ -66,11 +113,16 @@ struct TurnRecorder {
         let saved = stop.stored()
         if let openMessage {
             if let resumedStop { try await store.update(resumedStop, with: MessageUpdate(clearStop: true)) }
-            try await store.update(openMessage, with: MessageUpdate(content: text, status: .stopped, stop: saved))
+            let sources = sourcesForOpenMessage
+            try await store.update(
+                openMessage, with: MessageUpdate(content: text, status: .stopped, stop: saved, sources: sources))
+            if !text.isEmpty { lastTextMessage = openMessage }
             self.openMessage = nil
             text = ""
             unsavedEvents = 0
+            if sources == nil { try await saveSources() }
         } else if let resumedStop {
+            try await saveSources()
             try await store.update(resumedStop, with: MessageUpdate(stop: saved))
         } else {
             _ = try await store.append(
@@ -80,12 +132,13 @@ struct TurnRecorder {
                     containsUntrusted: policy.trust == .untrusted, stop: saved, modelID: model?.modelID,
                     modelDisplayName: model?.displayName),
                 to: conversationID)
+            try await saveSources()
         }
     }
 
     /// The turn ended early because the caller went away.
     mutating func stop() async throws {
-        try await close(as: .stopped)
+        try await closeLast(as: .stopped)
     }
 
     /// The turn failed.
@@ -93,7 +146,7 @@ struct TurnRecorder {
     /// The partial answer, if any, is kept and marked failed.
     mutating func fail(_ error: any Error) async throws {
         if openMessage != nil {
-            try await close(as: .failed)
+            try await closeLast(as: .failed)
         } else {
             _ = try await store.append(
                 NewMessage(
@@ -128,9 +181,10 @@ struct TurnRecorder {
         }
     }
 
-    private mutating func close(as status: MessageStatus) async throws {
+    private mutating func close(as status: MessageStatus, sources: [WebCitation]? = nil) async throws {
         guard let openMessage else { return }
-        try await store.update(openMessage, with: MessageUpdate(content: text, status: status))
+        try await store.update(openMessage, with: MessageUpdate(content: text, status: status, sources: sources))
+        if !text.isEmpty { lastTextMessage = openMessage }
         self.openMessage = nil
         text = ""
         unsavedEvents = 0

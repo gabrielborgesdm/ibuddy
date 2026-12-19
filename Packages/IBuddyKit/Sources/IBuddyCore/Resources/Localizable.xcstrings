@@ -569,6 +569,28 @@
           }
         }
       }
+    },
+    "confirmation.reason.untrusted.spoken": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Asking because this conversation used results from the web or from an attachment."
+          }
+        }
+      }
+    },
+    "tool.progress.searchingWeb": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Searching the web…"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

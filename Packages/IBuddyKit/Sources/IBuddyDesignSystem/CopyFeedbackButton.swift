@@ -9,6 +9,7 @@ public struct CopyFeedbackButton: View {
     static let confirmation = Duration.milliseconds(1_500)
 
     private let compact: Bool
+    private let iconOnly: Bool
     private let action: () -> Void
     @State private var copied = false
     @State private var resetTask: Task<Void, Never>?
@@ -17,9 +18,11 @@ public struct CopyFeedbackButton: View {
     ///
     /// - Parameters:
     ///   - compact: Whether it is the small variant used in a code block's header.
+    ///   - iconOnly: Whether to show only the icon. The title stays for VoiceOver and Voice Control.
     ///   - action: Puts what the button copies on the clipboard.
-    public init(compact: Bool = false, action: @escaping () -> Void) {
+    public init(compact: Bool = false, iconOnly: Bool = false, action: @escaping () -> Void) {
         self.compact = compact
+        self.iconOnly = iconOnly
         self.action = action
     }
 
@@ -39,15 +42,19 @@ public struct CopyFeedbackButton: View {
                 DSString.resolve(copied ? "copy.copied" : "copy.copy"),
                 systemImage: copied ? "checkmark" : "doc.on.doc"
             )
+            .labelStyle(ActionLabelStyle(iconOnly: iconOnly))
             .font(compact ? .footnote : .footnote.weight(.medium))
             .contentTransition(.symbolEffect(.replace))
-            .frame(minHeight: 44)
+            .frame(minWidth: iconOnly ? 44 : nil, minHeight: 44)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .foregroundStyle(.secondary)
         .sensoryFeedback(.success, trigger: copied) { _, copied in copied }
         .onDisappear { resetTask?.cancel() }
+        // Named explicitly, so it keeps its name when only its icon shows.
+        .accessibilityLabel(DSString.resolve(copied ? "copy.copied" : "copy.copy"))
+        .accessibilityInputLabels([DSString.resolve("copy.copy")])
         .accessibilityIdentifier("copy.button")
     }
 }

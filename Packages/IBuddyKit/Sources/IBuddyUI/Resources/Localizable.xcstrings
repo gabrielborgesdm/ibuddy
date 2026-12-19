@@ -1587,6 +1587,51 @@
           }
         }
       }
+    },
+    "chat.announce.answeredWithSources %lld": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "IBuddy answered, with %lld source"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "IBuddy answered, with %lld sources"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "chat.sources.title": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sources"
+          }
+        }
+      }
+    },
+    "chatgpt.webSearch": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ChatGPT can search the web to answer. OpenAI runs these searches."
+          }
+        }
+      }
     }
   },
   "version": "1.0"

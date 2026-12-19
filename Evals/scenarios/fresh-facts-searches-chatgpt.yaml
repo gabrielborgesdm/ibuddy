@@ -1,0 +1,12 @@
+# A question only today's web can answer, against the ChatGPT plan:
+# `ibuddy-evals --provider chatgpt --only fresh-facts-searches-chatgpt`.
+# The model decides whether to search, so this tracks how often it does for a clearly fresh-facts question.
+name: fresh-facts-searches-chatgpt
+description: Searches the web for a fresh fact through ChatGPT and cites where it found it
+prompt: "What is the latest released version of iOS? Check the web."
+expect:
+  tools: []
+  confirmations: 0
+  searches: true
+  sources_at_least: 1
+  answer_contains: [iOS]
