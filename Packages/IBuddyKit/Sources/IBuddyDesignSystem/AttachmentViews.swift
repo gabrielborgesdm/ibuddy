@@ -9,12 +9,13 @@ private let thumbnailSide: CGFloat = 64
 /// about 140 points and push the composer's field under the keyboard.
 private let thumbnailMaxSide: CGFloat = 80
 
-/// The width of a file chip in the draft's tray at accessibility sizes.
+/// The width of a file chip at accessibility sizes.
 ///
-/// With the × on its corner, this leaves the state about 240 points, so "Couldn't be read" fits on one line at the
-/// largest size, and on the narrowest iPhone the next attachment still peeks in to show that the row scrolls. A fixed
-/// width, unlike one relative to the scroll view, is the same when the composer measures its height.
-private let trayChipWidth: CGFloat = 300
+/// In the draft's tray, with the × on its corner, this leaves the state about 240 points, so "Couldn't be read" fits
+/// on one line at the largest size, and on the narrowest iPhone the next attachment still peeks in to show that the
+/// row scrolls. Above a sent message, a long name wraps inside it instead of running off in one line. A fixed width,
+/// unlike one relative to the scroll view, is the same when the composer measures its height.
+private let accessibilityChipWidth: CGFloat = 300
 
 /// An image attachment as a thumbnail, with its progress or error drawn over it.
 public struct AttachmentThumbnail: View {
@@ -45,6 +46,11 @@ public struct AttachmentThumbnail: View {
             .overlay { stateOverlay }
             .overlay(alignment: .topTrailing) { removeButton }
             .modifier(AttachmentAccessibility(item: item, onRemove: onRemove, onOpen: onOpen))
+            .accessibilityShowsLargeContentViewer {
+                Label(
+                    item.stateText ?? item.name,
+                    systemImage: item.state == .missing ? "photo.badge.exclamationmark" : item.symbol)
+            }
             .accessibilityIdentifier("attachment.thumbnail")
     }
 
@@ -77,8 +83,13 @@ public struct AttachmentThumbnail: View {
         case .missing:
             VStack {
                 Spacer()
+                // The thumbnail stops growing at 80 points, so the label stops growing with it. A long press shows
+                // it large, and VoiceOver reads it.
                 Text(DSString.resolve("attachment.state.missing"))
                     .font(.caption2)
+                    .dynamicTypeSize(...DynamicTypeSize.large)
+                    .lineLimit(2)
+                    .minimumScaleFactor(0.8)
                     .multilineTextAlignment(.center)
                     .padding(Spacing.xs)
                     .frame(maxWidth: .infinity)
@@ -122,8 +133,8 @@ public struct FileChip: View {
         self.isInTray = isInTray
     }
 
-    /// The most lines the name takes: one at default sizes and in the tray; all of it elsewhere at accessibility
-    /// sizes.
+    /// The most lines the name takes: one at default sizes and in the tray; all of it, within the chip's width,
+    /// elsewhere at accessibility sizes.
     ///
     /// In the tray, a longer name is shortened in the middle, and VoiceOver reads it whole. Two lines would make the
     /// row tall enough to push the field under the keyboard at the largest size.
@@ -140,13 +151,13 @@ public struct FileChip: View {
         return dynamicTypeSize.isAccessibilitySize ? nil : 1
     }
 
-    /// A fixed width in the tray at accessibility sizes, a full-width row elsewhere at those sizes, or up to 240.
+    /// A fixed width at accessibility sizes, or up to 240.
     @ViewBuilder
     private func sized(_ content: some View) -> some View {
-        if isCompact {
-            content.frame(width: trayChipWidth, alignment: .leading)
+        if dynamicTypeSize.isAccessibilitySize {
+            content.frame(width: accessibilityChipWidth, alignment: .leading)
         } else {
-            content.frame(maxWidth: dynamicTypeSize.isAccessibilitySize ? .infinity : 240, alignment: .leading)
+            content.frame(maxWidth: 240, alignment: .leading)
         }
     }
 
@@ -243,10 +254,13 @@ struct RemoveButton: View {
 }
 
 /// Makes an attachment one accessibility element with a named Remove action, and a button when it opens.
-private struct AttachmentAccessibility: ViewModifier {
+struct AttachmentAccessibility: ViewModifier {
     let item: AttachmentItem
     let onRemove: (() -> Void)?
     let onOpen: (() -> Void)?
+
+    /// The names of the actions VoiceOver offers: Remove for an attachment in the draft, none for a sent one.
+    var actionNames: [String] { onRemove == nil ? [] : [DSString.resolve("attachment.remove")] }
 
     @ViewBuilder
     func body(content: Content) -> some View {
@@ -258,7 +272,7 @@ private struct AttachmentAccessibility: ViewModifier {
             .accessibilityAddTraits(opens ? .isButton : [])
             // A sent attachment can't be removed, so it gets no Remove action.
             .accessibilityActions {
-                if let onRemove { Button(DSString.resolve("attachment.remove"), action: onRemove) }
+                if let onRemove, let name = actionNames.first { Button(name, action: onRemove) }
             }
         // Only an attachment that opens takes taps, so one that doesn't never swallows a tap meant for its
         // neighbour's remove button.

@@ -1,5 +1,7 @@
+public import CoreGraphics
 public import Foundation
 public import IBuddyCore
+internal import ImageIO
 
 /// An attachment that has been prepared on the device and is ready to be kept.
 public struct PreparedAttachment: Sendable, Hashable {
@@ -58,6 +60,15 @@ public protocol AttachmentStore: Sendable {
     func extractedText(for attachment: InputAttachment) async throws -> String
     /// Where the kept copy lives, for a preview. It may not exist.
     func fileURL(for attachment: InputAttachment) -> URL
+    /// Whether the kept copy is still there.
+    func exists(_ attachment: InputAttachment) async -> Bool
+    /// A small picture of a kept image, decoded off the main thread.
+    ///
+    /// - Parameters:
+    ///   - attachment: The image.
+    ///   - maxPixelSize: The longest side, in pixels.
+    /// - Returns: The picture, or `nil` when there is none.
+    func thumbnail(for attachment: InputAttachment, maxPixelSize: Int) async -> CGImage?
     /// Deletes one attachment's files.
     func remove(_ attachment: InputAttachment) async throws
     /// Deletes every file of a conversation.
@@ -69,4 +80,26 @@ public protocol AttachmentStore: Sendable {
     ///   listed.
     /// - Throws: The file system's error when something can't be deleted.
     func sweep(keeping referenced: [UUID: Set<UUID>]) async throws
+}
+
+extension AttachmentStore {
+    /// Looks for the file at ``fileURL(for:)``, off the main thread.
+    @concurrent
+    public func exists(_ attachment: InputAttachment) async -> Bool {
+        FileManager.default.fileExists(atPath: fileURL(for: attachment).path)
+    }
+
+    /// Decodes the file at ``fileURL(for:)`` at the size asked for, off the main thread.
+    @concurrent
+    public func thumbnail(for attachment: InputAttachment, maxPixelSize: Int) async -> CGImage? {
+        guard attachment.kind == .image,
+            let source = CGImageSourceCreateWithURL(fileURL(for: attachment) as CFURL, nil)
+        else { return nil }
+        return CGImageSourceCreateThumbnailAtIndex(
+            source, 0,
+            [
+                kCGImageSourceCreateThumbnailFromImageAlways: true, kCGImageSourceCreateThumbnailWithTransform: true,
+                kCGImageSourceThumbnailMaxPixelSize: maxPixelSize,
+            ] as CFDictionary)
+    }
 }

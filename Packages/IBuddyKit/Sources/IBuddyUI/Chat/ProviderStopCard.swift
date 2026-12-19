@@ -107,7 +107,7 @@ struct ProviderStopCard: View {
             : String(localized: "stop.title \(stop.providerName)", bundle: .module)
     }
 
-    private enum CardButton: Hashable {
+    enum CardButton: Hashable {
         case offer
         case fix(StopFix)
         case retryAfterUsage
@@ -116,7 +116,7 @@ struct ProviderStopCard: View {
     /// The buttons, in the order shown.
     ///
     /// A usage limit puts Manage usage first, as OpenAI's guidelines ask.
-    private var buttons: [CardButton] {
+    var buttons: [CardButton] {
         if stop.noProviderCanServe { return buttonsWithNoProvider }
         var result: [CardButton] = []
         let fix = StopFix.of(stop.reason)

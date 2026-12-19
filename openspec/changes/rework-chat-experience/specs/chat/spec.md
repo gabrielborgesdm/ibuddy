@@ -90,11 +90,15 @@ A finished answer's action row SHALL name the model that wrote it, such as "On t
 - **THEN** reopening the conversation shows that model's name in the answer's action row
 
 ### Requirement: Messages have a context menu
-Touching and holding a user message SHALL offer Copy, and touching and holding an answer SHALL offer Copy and Share, without breaking text selection in answers.
+Touching and holding a user message SHALL offer Copy and Select Text, and touching and holding an answer SHALL offer Copy, Share and Select Text, without breaking text selection in answers. Copy and Share SHALL wait for the turn to end, since they take the whole turn. Select Text SHALL open the message's own text, as plain text, in a sheet where any part of it can be selected.
 
 #### Scenario: Copy your own message
 - **WHEN** the user touches and holds one of their sent messages and chooses Copy
 - **THEN** the message's text is on the clipboard
+
+#### Scenario: Select part of an answer
+- **WHEN** the user touches and holds an answer and chooses Select Text
+- **THEN** a sheet shows the answer's text without its markdown, the user can select and copy any part of it, and Done closes the sheet
 
 ### Requirement: IBuddy shows that it is working on an answer
 Whenever a turn is running and no text is arriving and no tool is running, the conversation SHALL show a thinking indicator where the answer continues. While text streams, a marker SHALL show under the text, in the place the action row will take, so finishing doesn't move the text. Both SHALL disappear when the turn finishes, stops or fails.

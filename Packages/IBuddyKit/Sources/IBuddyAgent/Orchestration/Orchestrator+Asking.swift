@@ -40,6 +40,8 @@ extension Orchestrator {
             ids.insert(ids.remove(at: position), at: 0)
         }
         let attempts = Array(ids.prefix(2))
+        await preloadAttachments(
+            prompt, candidates: attempts.compactMap { id in providers.first { $0.id == id } }, turn)
         for (index, id) in attempts.enumerated() {
             guard let provider = providers.first(where: { $0.id == id }) else { continue }
             if turn.route.serving != id {
@@ -58,6 +60,31 @@ extension Orchestrator {
             }
         }
         throw ProviderError.unknown
+    }
+
+    /// Reads, before the first request, the files of every message that any of `candidates` could keep.
+    ///
+    /// The conversation is fitted to the largest window among them, with no system prompt or tools, which keeps at
+    /// least as many messages as any real request will. Images are read when any of them reads images. Later
+    /// requests of the turn find the files already read, so none is opened after the device may have locked.
+    private func preloadAttachments(_ prompt: Prompt, candidates: [any LLMProvider], _ turn: Turn) async {
+        guard prompt.messages.contains(where: { !$0.attachments.isEmpty }) else { return }
+        let capabilities = candidates.map { ($0, $0.capabilities(forModel: prompt.request.modelIDs[$0.id])) }
+        guard let widest = capabilities.max(by: { $0.1.contextWindowTokens < $1.1.contextWindowTokens }) else {
+            return
+        }
+        let readsImages = capabilities.contains { $0.1.supportsVision }
+        let budget = ContextBudget(
+            estimator: widest.0.tokenEstimator,
+            tokensPerImage: capabilities.map(\.1.tokensPerImage).min() ?? widest.1.tokensPerImage,
+            readsImages: readsImages)
+        // When even the newest message doesn't fit, the request fails on its own; only its files are read.
+        let kept =
+            (try? budget.fit(
+                system: "", messages: prompt.messages, tools: [], window: widest.1.contextWindowTokens,
+                margin: ContextBudget.defaultMargin
+            ).messages) ?? prompt.messages.suffix(1)
+        await turn.route.attachments.preload(Array(kept), readsImages: readsImages)
     }
 
     /// The providers allowed to serve the request, in the order to try them.
@@ -219,10 +246,10 @@ extension Orchestrator {
                 system: system, messages: messages, tools: definitions, window: capabilities.contextWindowTokens,
                 margin: margin)
             do {
-                // The files are read here, once per turn, for the messages the budget kept.
+                // The files were read when the turn started; this only builds the parts of the messages kept.
                 let resolved = await turn.route.attachments.resolve(
                     fitted.messages, readsImages: capabilities.supportsVision, allowances: fitted.documentAllowances)
-                announceTruncation(resolved.truncated, provider: provider, turn: turn)
+                await announceTruncation(resolved.truncated, provider: provider, prompt: prompt, turn: turn)
                 let chat = ChatRequest(
                     turnID: request.turnID, messages: resolved.messages, tools: definitions,
                     modelID: request.modelIDs[provider.id])
@@ -261,23 +288,29 @@ extension Orchestrator {
 
     /// Tells the caller, once per turn, which documents were cut, and names a model with a larger window.
     private func announceTruncation(
-        _ files: [TruncationNotice.File], provider: any LLMProvider, turn: Turn
-    ) {
+        _ files: [TruncationNotice.File], provider: any LLMProvider, prompt: Prompt, turn: Turn
+    ) async {
         guard !files.isEmpty, turn.route.markAnnouncedTruncation() else { return }
-        turn.sink(
-            .attachmentsTruncated(TruncationNotice(files: files, largerModelName: largerModel(than: provider, turn))))
+        let larger = await largerModel(than: provider, prompt: prompt, turn)
+        turn.sink(.attachmentsTruncated(TruncationNotice(files: files, largerModelName: larger)))
     }
 
-    /// The first available, allowed model with a larger window than the provider's, if there is one.
-    private func largerModel(than provider: any LLMProvider, _ turn: Turn) -> String? {
-        let window = provider.capabilities.contextWindowTokens
+    /// The first available, allowed provider whose model for this conversation has a larger window than the one
+    /// that served, if there is one.
+    private func largerModel(than provider: any LLMProvider, prompt: Prompt, _ turn: Turn) async -> String? {
+        let models = prompt.request.modelIDs
+        let window = provider.capabilities(forModel: models[provider.id]).contextWindowTokens
         guard !turn.route.configuration.staysOnDevice, turn.route.configuration.effectiveMode != .onDeviceOnly else {
             return nil
         }
-        return providers.first { other in
-            other.id != provider.id && other.capabilities.contextWindowTokens > window
-                && (turn.cloudAllowed || other.capabilities.isOnDevice)
-        }?.displayName
+        for other in providers where other.id != provider.id {
+            let capabilities = other.capabilities(forModel: models[other.id])
+            guard capabilities.contextWindowTokens > window, turn.cloudAllowed || capabilities.isOnDevice else {
+                continue
+            }
+            if await other.availability().isAvailable { return other.displayName }
+        }
+        return nil
     }
 
     /// What the model said, and which tools it had been offered.

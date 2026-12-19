@@ -67,6 +67,28 @@
         }
       }
     },
+    "chat.selectText.title": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Select Text"
+          }
+        }
+      }
+    },
+    "chat.selectText.done": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Done"
+          }
+        }
+      }
+    },
     "history.untitled": {
       "extractionState": "manual",
       "localizations": {
@@ -1438,17 +1460,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Files can be at most 25 MB."
-          }
-        }
-      }
-    },
-    "notice.unreadable": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "This file couldn't be read."
           }
         }
       }

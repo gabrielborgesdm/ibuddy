@@ -2,6 +2,7 @@ import CoreGraphics
 import Foundation
 import IBuddyAgent
 import IBuddyCore
+import IBuddyPluginSDK
 import IBuddyServices
 import IBuddyTestSupport
 import ImageIO
@@ -31,7 +32,7 @@ struct ComposerAttachmentsModelTests {
     func rig(
         model: ModelChoice = Self.device,
         statuses: [ProviderStatus]? = nil, mode: RoutingMode = .userDefault, staysOnDevice: Bool = false,
-        preparer: FakePreparer = FakePreparer()
+        preparer: FakePreparer = FakePreparer(), camera: (any PermissionsBroker)? = nil
     ) async throws -> Rig {
         let directory = FileManager.default.temporaryDirectory.appending(path: "composer-\(UUID().uuidString)")
         let files = FileAttachmentStore(directory: directory)
@@ -49,7 +50,7 @@ struct ComposerAttachmentsModelTests {
             conversationID: conversation.id, routing: routing, store: stack.conversations)
         await picker.refresh()
         let composer = ComposerAttachmentsModel(
-            conversationID: conversation.id, store: files, preparer: preparer, picker: picker)
+            conversationID: conversation.id, store: files, preparer: preparer, picker: picker, camera: camera)
         return Rig(
             stack: stack, directory: directory, routing: routing, preparer: preparer, picker: picker,
             composer: composer, conversationID: conversation.id)
@@ -121,6 +122,13 @@ struct ComposerAttachmentsModelTests {
         #expect(rig.composer.drafts.map(\.name) == ["Photo 1", "Photo 2", "Camera photo", "Pasted image"])
         #expect(await settled(rig.composer))
         #expect(rig.composer.items().map(\.name) == ["Photo 1", "Photo 2", "Camera photo", "Pasted image"])
+        // VoiceOver reads each name, and offers Remove on each attachment in the draft but not on a sent one.
+        let item = try #require(rig.composer.items().first)
+        #expect(item.spokenDescription.contains("Photo 1"))
+        let tray = shown(rig.composer)
+        let inDraft = AttachmentAccessibility(item: item, onRemove: { tray.onRemove(item.id) }, onOpen: nil)
+        #expect(inDraft.actionNames == ["Remove"])
+        #expect(AttachmentAccessibility(item: item, onRemove: nil, onOpen: {}).actionNames.isEmpty)
     }
 
     @Test(.spec("chat-attachments/attach-a-file-from-files"))
@@ -180,6 +188,9 @@ struct ComposerAttachmentsModelTests {
         defer { try? FileManager.default.removeItem(at: rig.directory) }
         for number in 0..<8 { rig.composer.add(imageData: Data([UInt8(number)]), from: .library) }
         #expect(rig.composer.remaining == 2, "The picker is given room for two")
+        rig.composer.add(imageData: Data([8]), from: .library)
+        rig.composer.add(imageData: Data([9]), from: .library)
+        #expect(!rig.composer.canAddMore, "At ten, the + menu's rows are turned off")
     }
 
     @Test(.spec("chat-attachments/remove-an-attachment-before-sending"))
@@ -197,9 +208,8 @@ struct ComposerAttachmentsModelTests {
         #expect(rig.composer.drafts.count == 1)
         let sent = rig.composer.takeForSending()
         #expect(sent.count == 1 && sent[0].filename == "Photo 2", "Only the second is sent")
-        try await Task.sleep(for: .milliseconds(100))
         let url = FileAttachmentStore(directory: rig.directory).fileURL(for: firstFile)
-        #expect(!FileManager.default.fileExists(atPath: url.path), "The removed copy is deleted")
+        #expect(await eventually { !FileManager.default.fileExists(atPath: url.path) }, "The removed copy is deleted")
     }
 
     @Test(.spec("chat-attachments/send-waits-for-preparation"))
@@ -264,25 +274,61 @@ struct ComposerAttachmentsModelTests {
         #expect(FileManager.default.fileExists(atPath: url.path))
 
         rig.composer.discardAll()
-        try await Task.sleep(for: .milliseconds(100))
 
         #expect(rig.composer.drafts.isEmpty)
-        #expect(!FileManager.default.fileExists(atPath: url.path))
+        #expect(await eventually { !FileManager.default.fileExists(atPath: url.path) })
     }
 
     @Test(.spec("chat-attachments/camera-access-is-denied"))
     func cameraAccessIsDenied() async throws {
-        let rig = try await rig()
+        let rig = try await rig(camera: FakePermissions(statuses: [.camera: .denied]))
         defer { try? FileManager.default.removeItem(at: rig.directory) }
         var opened = 0
         rig.composer.openSettings = { opened += 1 }
 
-        rig.composer.cameraAccessIsOff()
+        #expect(await rig.composer.mayOpenCamera() == false, "The camera doesn't open")
 
         #expect(rig.composer.notice?.message == "Camera access is off for IBuddy.")
         #expect(rig.composer.notice?.actionTitle == "Open Settings")
         rig.composer.performNoticeAction()
         #expect(opened == 1)
         #expect(rig.composer.drafts.isEmpty, "Nothing is attached")
+    }
+}
+
+// MARK: Loading
+
+extension ComposerAttachmentsModelTests {
+    @Test(.spec("chat-attachments/a-photo-shows-while-it-loads"))
+    func aPhotoShowsWhileItLoads() async throws {
+        let rig = try await rig()
+        defer { try? FileManager.default.removeItem(at: rig.directory) }
+        let (gate, open) = AsyncStream<Void>.makeStream()
+        let loads = Mutex(0)
+        let slow: ComposerAttachmentsModel.PhotoLoader = {
+            loads.withLock { $0 += 1 }
+            for await _ in gate { break }
+            try Task.checkCancellation()
+            return AttachmentImages.png
+        }
+
+        rig.composer.add(photos: [slow, slow])
+
+        #expect(rig.composer.drafts.map(\.name) == ["Photo 1", "Photo 2"], "Each shows at once")
+        #expect(rig.composer.items().allSatisfy { if case .preparing = $0.state { true } else { false } })
+        #expect(!canSendWithoutText(rig.composer), "Send waits for them")
+        #expect(await eventually { loads.withLock { $0 } == 2 })
+
+        rig.composer.remove(try #require(rig.composer.drafts.first?.id))
+        open.yield()
+        open.yield()
+        open.finish()
+
+        #expect(await settled(rig.composer))
+        #expect(rig.composer.drafts.map(\.name) == ["Photo 2"], "The removed one is gone")
+        #expect(rig.composer.drafts.first?.attachment != nil && canSendWithoutText(rig.composer))
+        let kept = try FileManager.default.subpathsOfDirectory(atPath: rig.directory.path)
+            .filter { !$0.hasSuffix(rig.conversationID.uuidString) }
+        #expect(kept.count == 1, "Only the photo that loaded was saved: \(kept)")
     }
 }

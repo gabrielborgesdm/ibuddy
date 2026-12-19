@@ -298,3 +298,34 @@ struct ProviderStopModelTests {
         #expect(StopFix.of(.unavailable(.deviceNotEligible)) == nil)
     }
 }
+
+// MARK: Image stops
+
+extension ProviderStopModelTests {
+    @Test(
+        .spec("chat-attachments/images-sent-when-no-model-can-read-them"),
+        .spec("chat-attachments/a-stopped-image-turn-is-answered-by-a-new-message"))
+    func imageStopOffersNothingAndANewMessageRetiresIt() async throws {
+        for reason: StopReason in [.noModelCanReadImages, .cannotReadImages, .tooManyImages(limit: 2)] {
+            #expect(StopFix.of(reason) == nil, "An image stop has no fix: Retry would stop again")
+        }
+        let noModel = ProviderStop(
+            providerID: .appleOnDevice, providerName: "Apple Intelligence", reason: .noModelCanReadImages)
+        let runner = PreviewTurnRunner(scripts: [stopped(noModel), answered("Hi there.")])
+        let model = ChatModel(conversationID: conversationID, runner: runner)
+        await send(model, "what's in this photo?")
+
+        let card = try #require(cards(model).first)
+        #expect(card.isLive)
+        let shown = ProviderStopCard(
+            card: card,
+            actions: ProviderStopActions(
+                answerWithOffer: {}, retry: {}, manageUsage: {}, signIn: {}, openSettings: {}))
+        #expect(shown.buttons.isEmpty, "No offer and no Retry")
+
+        await send(model, "never mind, just say hi")
+
+        #expect(model.items.last?.assistantText == "Hi there.", "The new message is answered")
+        #expect(cards(model).map(\.isLive) == [false], "The earlier warning stays only as a note")
+    }
+}

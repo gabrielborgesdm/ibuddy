@@ -70,7 +70,7 @@ public actor ConversationStore {
             containsUntrusted: message.containsUntrusted)
         record.modelID = message.modelID
         record.modelDisplayName = message.modelDisplayName
-        record.inputAttachments = Self.encode(message.inputAttachments)
+        record.inputAttachments = try Self.encode(message.inputAttachments)
         Self.write(message.stop, to: record)
         modelContext.insert(record)
         try replaceAttachments(of: record, with: message.attachments)
@@ -204,6 +204,9 @@ public actor ConversationStore {
     /// For each conversation, the ids of the attachments its messages carry.
     ///
     /// The launch sweep keeps these and deletes every other attachment file.
+    ///
+    /// - Throws: When a message's attachments can't be read, so the sweep deletes nothing rather than files a
+    ///   message still needs.
     public func attachmentReferences() throws -> [UUID: Set<UUID>] {
         var references: [UUID: Set<UUID>] = [:]
         for conversation in try modelContext.fetch(FetchDescriptor<ConversationRecord>()) {
@@ -212,7 +215,10 @@ public actor ConversationStore {
         let withAttachments = FetchDescriptor<MessageRecord>(predicate: #Predicate { $0.inputAttachments != nil })
         for message in try modelContext.fetch(withAttachments) {
             guard let conversationID = message.conversation?.id else { continue }
-            references[conversationID, default: []].formUnion(Self.decode(message.inputAttachments).map(\.id))
+            let attachments = try message.inputAttachments.map {
+                try JSONDecoder().decode([InputAttachment].self, from: $0)
+            }
+            references[conversationID, default: []].formUnion((attachments ?? []).map(\.id))
         }
         return references
     }
@@ -274,8 +280,8 @@ public actor ConversationStore {
         record.chosenModelDisplayName = choice.displayName
     }
 
-    private static func encode(_ attachments: [InputAttachment]) -> Data? {
-        attachments.isEmpty ? nil : try? JSONEncoder().encode(attachments)
+    private static func encode(_ attachments: [InputAttachment]) throws -> Data? {
+        attachments.isEmpty ? nil : try JSONEncoder().encode(attachments)
     }
 
     private static func decode(_ data: Data?) -> [InputAttachment] {

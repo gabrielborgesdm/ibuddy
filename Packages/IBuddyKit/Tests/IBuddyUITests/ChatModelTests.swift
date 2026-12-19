@@ -76,6 +76,61 @@ struct ChatModelTests {
         #expect(await eventually { runner.cancelledCount == 1 }, "The turn is told to stop")
     }
 
+    @Test(.spec("context-budget/long-pdf-with-the-on-device-model"))
+    func conversationShowsHowMuchOfAFileWasRead() async throws {
+        let runner = PreviewTurnRunner()
+        let model = model(runner)
+        model.draft = "summarize this"
+        model.send()
+        let notice = TruncationNotice(
+            files: [.init(filename: "lease.pdf", includedCharacters: 9_000, totalCharacters: 30_000)],
+            largerModelName: "GPT-6 Luna")
+
+        runner.emit(.attachmentsTruncated(notice))
+        runner.emit(.text("It is a lease."))
+
+        #expect(await eventually { model.items.last?.assistantText == "It is a lease." })
+        let shown = model.items.compactMap { if case .truncation(let shown) = $0.content { shown } else { nil } }
+        #expect(shown == [notice], "The conversation shows the note before the answer")
+        #expect(
+            TruncationNote.lines(for: notice) == [
+                "Only part of lease.pdf was read: \(9_000.formatted()) of \(30_000.formatted()) characters.",
+                "GPT-6 Luna can read more.",
+            ], "It says how much was read and names the model with a larger window")
+    }
+
+    @Test("while an answer streams, earlier turns keep their actions and the streaming turn's wait for its end")
+    func actionsWhileAnAnswerStreams() async throws {
+        let runner = PreviewTurnRunner(scripts: [[.event(.text("One.")), .event(.finished(.completed))]])
+        let model = model(runner)
+        model.draft = "first"
+        model.send()
+        #expect(await eventually { !model.isStreaming })
+        let first = try #require(model.items.last?.id)
+
+        model.draft = "second"
+        model.send()
+        runner.emit(.text("Two "))
+        #expect(await eventually { model.items.last?.assistantText == "Two " })
+        runner.emit(.text("parts."))
+        #expect(await eventually { model.items.last?.assistantText == "Two parts." })
+        let second = try #require(model.items.last?.id)
+
+        #expect(model.answers[first]?.turnEnded == true && model.answers[first]?.turnText == "One.")
+        #expect(model.answers[second]?.turnEnded == false, "Copy and Share wait for the turn to end")
+
+        runner.emit(.finished(.completed))
+        runner.finish()
+        #expect(await eventually { !model.isStreaming })
+        #expect(model.answers[second]?.turnText == "Two parts." && model.answers[second]?.isLastOfTurn == true)
+        #expect(model.answers[first]?.turnText == "One.", "The earlier turn is unchanged")
+    }
+
+    @Test(.spec("chat/select-part-of-an-answer"))
+    func selectTextShowsTheAnswerWithoutItsMarkdown() {
+        #expect(ChatModel.plainText(of: "Rent is **due** on the *first*.") == "Rent is due on the first.")
+    }
+
     @Test("a conversation that stopped before its answer was finished offers to continue")
     func unfinishedConversationOffersContinue() {
         let runner = PreviewTurnRunner()

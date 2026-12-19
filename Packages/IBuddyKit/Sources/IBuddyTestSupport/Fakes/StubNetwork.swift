@@ -136,10 +136,14 @@ public enum StubNetwork {
     /// returns what was asked for.
     ///
     /// It sees the shared session and anything else that uses the registered protocol classes. It is for checking
-    /// that code with no session of its own makes no request at all.
+    /// that code with no session of its own makes no request at all: a session made with its own configuration
+    /// isn't seen. Requests to this machine's loopback address are left alone, since other suites running at the
+    /// same time use servers of their own there. One recording runs at a time.
     public static func recordingSharedRequests<T>(
         during body: () async throws -> T
     ) async rethrows -> (result: T, requests: [URLRequest]) {
+        await SharedRecordingProtocol.recording.lock()
+        defer { SharedRecordingProtocol.recording.unlock() }
         SharedRecordingProtocol.requests.withLock { $0 = [] }
         URLProtocol.registerClass(SharedRecordingProtocol.self)
         defer { URLProtocol.unregisterClass(SharedRecordingProtocol.self) }
@@ -244,8 +248,17 @@ private final class StubURLProtocol: URLProtocol, @unchecked Sendable {  // SAFE
 /// Records and fails every request that reaches the process's registered protocol classes.
 private final class SharedRecordingProtocol: URLProtocol, @unchecked Sendable {  // SAFETY: no instance state.
     static let requests = Mutex<[URLRequest]>([])
+    /// Makes one recording run at a time, since the protocol is registered for the whole process.
+    static let recording = AsyncMutex()
 
-    override static func canInit(with _: URLRequest) -> Bool { true }
+    /// Every request but one to this machine.
+    ///
+    /// Tests in other suites run at the same time and talk to servers of their own on the loopback address. Those
+    /// requests never leave the device, so they are left alone: neither recorded nor failed.
+    override static func canInit(with request: URLRequest) -> Bool {
+        guard let host = request.url?.host() else { return true }
+        return !["127.0.0.1", "localhost", "::1", "[::1]"].contains(host)
+    }
 
     override static func canonicalRequest(for request: URLRequest) -> URLRequest { request }
 
@@ -255,4 +268,39 @@ private final class SharedRecordingProtocol: URLProtocol, @unchecked Sendable { 
     }
 
     override func stopLoading() {}
+}
+
+/// A lock that waits without blocking a thread.
+final class AsyncMutex: Sendable {
+    private struct State {
+        var locked = false
+        var waiters: [CheckedContinuation<Void, Never>] = []
+    }
+
+    private let state = Mutex(State())
+
+    func lock() async {
+        await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
+            let acquired = state.withLock { (current: inout State) -> Bool in
+                if current.locked {
+                    current.waiters.append(continuation)
+                    return false
+                }
+                current.locked = true
+                return true
+            }
+            if acquired { continuation.resume() }
+        }
+    }
+
+    func unlock() {
+        let next = state.withLock { (current: inout State) -> CheckedContinuation<Void, Never>? in
+            if current.waiters.isEmpty {
+                current.locked = false
+                return nil
+            }
+            return current.waiters.removeFirst()
+        }
+        next?.resume()
+    }
 }

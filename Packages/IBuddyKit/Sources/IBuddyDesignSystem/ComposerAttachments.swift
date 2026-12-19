@@ -92,11 +92,44 @@ struct DroppedFile: Transferable {
 
     static var transferRepresentation: some TransferRepresentation {
         FileRepresentation(importedContentType: .item) { received in
-            let folder = FileManager.default.temporaryDirectory.appending(path: "drops-\(UUID().uuidString)")
+            let folder = DroppedFiles.root.appending(path: "\(DroppedFiles.prefix)\(UUID().uuidString)")
             try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
             let copy = folder.appending(path: received.file.lastPathComponent)
             try FileManager.default.copyItem(at: received.file, to: copy)
             return Self(url: copy)
+        }
+    }
+}
+
+/// The copies that dropping files on the composer makes, each in a folder of its own in the temporary folder.
+///
+/// A copy is deleted once it is read or turned down. Copies left by a drop that never finished, for example
+/// because the app quit, are deleted at the next launch.
+public enum DroppedFiles {
+    static let prefix = "drops-"
+    /// The temporary folder, where the drops' folders are made.
+    public static var root: URL { FileManager.default.temporaryDirectory }
+
+    /// Deletes the copy at `url` and its folder.
+    ///
+    /// A file that isn't a drop's copy is left alone.
+    public static func discard(_ url: URL) {
+        let folder = url.deletingLastPathComponent()
+        guard folder.lastPathComponent.hasPrefix(prefix),
+            folder.deletingLastPathComponent().standardizedFileURL.path == root.standardizedFileURL.path
+        else { return }
+        try? FileManager.default.removeItem(at: folder)
+    }
+
+    /// Deletes every copy left behind.
+    ///
+    /// Call it at launch, before anything can be dropped.
+    ///
+    /// - Parameter folder: Where the copies are: the temporary folder, unless a test gives one of its own.
+    public static func sweep(in folder: URL = root) {
+        let folders = (try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)) ?? []
+        for folder in folders where folder.lastPathComponent.hasPrefix(prefix) {
+            try? FileManager.default.removeItem(at: folder)
         }
     }
 }

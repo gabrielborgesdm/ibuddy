@@ -1,8 +1,9 @@
 internal import CoreGraphics
 public import Foundation
-public import IBuddyAgent
+internal import IBuddyAgent
 public import IBuddyCore
 public import IBuddyDesignSystem
+public import IBuddyPluginSDK
 public import IBuddyServices
 internal import ImageIO
 public import Observation
@@ -19,15 +20,16 @@ public final class ComposerAttachmentsModel {
     private let conversationID: UUID
     private let store: any AttachmentStore
     private let preparer: any AttachmentPreparing
-    private let picker: ModelPickerModel
+    let picker: ModelPickerModel
+    private let camera: (any PermissionsBroker)?
     private var tasks: [UUID: Task<Void, Never>] = [:]
     private var photoNumber = 1
 
     /// The attachments, in the order they were added.
     public private(set) var drafts: [Draft] = []
     /// A notice about something that just happened: a limit, an unsupported file, camera access.
-    public private(set) var eventNotice: ComposerNoticeContent?
-    private var dismissedStateKey: String?
+    public internal(set) var eventNotice: ComposerNoticeContent?
+    var dismissedStateKey: String?
     /// The model the user is being asked to switch to, or `nil`.
     public var pendingSwitch: SwitchProposal?
     /// Opens Settings, for a notice about camera access.
@@ -40,13 +42,16 @@ public final class ComposerAttachmentsModel {
     ///   - store: Keeps the prepared files.
     ///   - preparer: Prepares them on the device.
     ///   - picker: Knows the conversation's model and routing.
+    ///   - camera: Says whether the camera can be used, or `nil` to let the camera ask.
     public init(
-        conversationID: UUID, store: any AttachmentStore, preparer: any AttachmentPreparing, picker: ModelPickerModel
+        conversationID: UUID, store: any AttachmentStore, preparer: any AttachmentPreparing, picker: ModelPickerModel,
+        camera: (any PermissionsBroker)? = nil
     ) {
         self.conversationID = conversationID
         self.store = store
         self.preparer = preparer
         self.picker = picker
+        self.camera = camera
     }
 
     // MARK: Adding
@@ -54,50 +59,55 @@ public final class ComposerAttachmentsModel {
     /// How many more attachments a message can take.
     public var remaining: Int { max(0, AttachmentLimits.maxPerMessage - drafts.count) }
 
-    /// Adds a photo from the library, the camera, or the clipboard.
+    /// Whether another attachment can be added.
+    ///
+    /// At the limit, the **+** menu's rows are turned off.
+    public var canAddMore: Bool { remaining > 0 }
+
+    /// Adds a photo from the camera or the clipboard, or a picture that is already loaded.
     public func add(imageData: Data, from source: Source) {
-        let name: String
-        switch source {
-        case .library:
-            name = String(format: String(localized: "attachment.name.photo", bundle: .module), photoNumber)
-            photoNumber += 1
-        case .camera: name = String(localized: "attachment.name.camera", bundle: .module)
-        case .pasted: name = String(localized: "attachment.name.pasted", bundle: .module)
-        case .file(let fileName, _): name = fileName
-        }
+        guard hasRoom() else { return }
         var type = UTType.jpeg
         if case .file(_, let fileType) = source { type = fileType }
-        enqueue(data: imageData, name: name, type: type)
+        enqueue(name: name(for: source), type: type, byteCount: imageData.count) { imageData }
     }
 
-    /// Adds files from Files or a drop.
+    /// Loads a photo chosen in the library, or returns `nil` when it can't be loaded.
+    public typealias PhotoLoader = @Sendable () async throws -> Data?
+
+    /// Adds photos chosen in the library.
     ///
-    /// A file that can't be attached says why in a notice, and the others are still added.
-    public func add(files urls: [URL]) {
+    /// Each shows as preparing at once, while it loads. Removing it, or leaving the conversation, stops the load.
+    public func add(photos loaders: [PhotoLoader]) {
+        for load in loaders {
+            guard hasRoom() else { return }
+            enqueue(name: name(for: .library), type: .jpeg, byteCount: nil, load: load)
+        }
+    }
+
+    /// Adds files from Files.
+    ///
+    /// A file that can't be attached says why in a notice, and the others are still added. Files are read off
+    /// the main thread, while their chips show them preparing.
+    public func add(files urls: [URL]) { add(urls, dropped: false) }
+
+    /// Adds files dropped on the composer, and deletes the copies the drop made once they are read.
+    public func add(droppedFiles urls: [URL]) { add(urls, dropped: true) }
+
+    private func add(_ urls: [URL], dropped: Bool) {
         for url in urls {
-            let scoped = url.startAccessingSecurityScopedResource()
-            defer { if scoped { url.stopAccessingSecurityScopedResource() } }
-            guard drafts.count < AttachmentLimits.maxPerMessage else {
-                event(.limit)
+            guard hasRoom(), let (type, size) = check(url) else {
+                if dropped { Self.discardDrop(url) }
                 continue
             }
-            let type =
-                (try? url.resourceValues(forKeys: [.contentTypeKey]))?.contentType
-                ?? UTType(filenameExtension: url.pathExtension)
-            guard let type, AttachmentLimits.kind(of: type) != nil else {
+            guard AttachmentLimits.kind(of: type) != nil else {
+                if dropped { Self.discardDrop(url) }
                 event(.unsupported)
                 continue
             }
-            let size = (try? url.resourceValues(forKeys: [.fileSizeKey]))?.fileSize ?? 0
-            guard size <= AttachmentLimits.maxBytes else {
-                event(.tooLarge)
-                continue
+            enqueue(name: url.lastPathComponent, type: type, byteCount: size) {
+                try await Self.read(url, removingAfterRead: dropped)
             }
-            guard let data = try? Data(contentsOf: url, options: .mappedIfSafe) else {
-                event(.unreadable)
-                continue
-            }
-            enqueue(data: data, name: url.lastPathComponent, type: type)
         }
     }
 
@@ -123,31 +133,94 @@ public final class ComposerAttachmentsModel {
             sendHint: sendHint, addMenu: addMenu, onRemove: { [weak self] in self?.remove($0) },
             onNoticeAction: { [weak self] in self?.performNoticeAction() },
             onNoticeDismiss: { [weak self] in self?.dismissNotice() },
-            onPasteImages: { [weak self] in self?.addPasted($0) }, onDropFiles: { [weak self] in self?.add(files: $0) })
+            onPasteImages: { [weak self] in self?.addPasted($0) },
+            onDropFiles: { [weak self] in self?.add(droppedFiles: $0) })
     }
 
-    /// Reports that the camera can't be used because access is off.
-    public func cameraAccessIsOff() { event(.cameraOff) }
+    /// Whether the camera can be opened.
+    ///
+    /// When access is off, a notice says so, with an action that opens Settings. When it hasn't been asked for
+    /// yet, the camera asks.
+    public func mayOpenCamera() async -> Bool {
+        guard let camera else { return true }
+        switch await camera.status(of: .camera) {
+        case .denied, .restricted:
+            event(.cameraOff)
+            return false
+        case .granted, .notDetermined:
+            return true
+        }
+    }
 
-    private func enqueue(data: Data, name: String, type: UTType) {
-        guard drafts.count < AttachmentLimits.maxPerMessage else { return event(.limit) }
-        guard data.count <= AttachmentLimits.maxBytes else { return event(.tooLarge) }
+    /// Whether the draft has room for one more attachment.
+    ///
+    /// When it doesn't, a notice says so.
+    private func hasRoom() -> Bool {
+        guard drafts.count < AttachmentLimits.maxPerMessage else {
+            event(.limit)
+            return false
+        }
+        return true
+    }
+
+    /// The name an attachment from `source` is shown with.
+    private func name(for source: Source) -> String {
+        switch source {
+        case .library:
+            defer { photoNumber += 1 }
+            return String(format: String(localized: "attachment.name.photo", bundle: .module), photoNumber)
+        case .camera: return String(localized: "attachment.name.camera", bundle: .module)
+        case .pasted: return String(localized: "attachment.name.pasted", bundle: .module)
+        case .file(let fileName, _): return fileName
+        }
+    }
+
+    /// The type and size of the file at `url`, or `nil` after a notice when it is too large.
+    private func check(_ url: URL) -> (UTType, Int)? {
+        let scoped = url.startAccessingSecurityScopedResource()
+        defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+        let values = try? url.resourceValues(forKeys: [.contentTypeKey, .fileSizeKey])
+        guard let type = values?.contentType ?? UTType(filenameExtension: url.pathExtension) else {
+            event(.unsupported)
+            return nil
+        }
+        let size = values?.fileSize ?? 0
+        guard size <= AttachmentLimits.maxBytes else {
+            event(.tooLarge)
+            return nil
+        }
+        return (type, size)
+    }
+
+    private func enqueue(
+        name: String, type: UTType, byteCount: Int?, load: @escaping @Sendable () async throws -> Data?
+    ) {
+        if let byteCount, byteCount > AttachmentLimits.maxBytes { return event(.tooLarge) }
         guard let kind = AttachmentLimits.kind(of: type) else { return event(.unsupported) }
         eventNotice = nil
         let id = UUID()
         drafts.append(
             Draft(
-                id: id, name: name, kind: kind, byteCount: data.count, typeLabel: Self.label(for: type),
+                id: id, name: name, kind: kind, byteCount: byteCount ?? 0, typeLabel: Self.label(for: type),
                 thumbnail: nil, state: .preparing(progress: nil)))
         updatePicker()
         let (store, preparer, conversationID) = (store, preparer, conversationID)
         tasks[id] = Task { [weak self] in
             do {
+                guard let data = try await Self.load(load) else {
+                    self?.fail(id)
+                    return
+                }
+                guard data.count <= AttachmentLimits.maxBytes else {
+                    self?.reject(id, because: .tooLarge)
+                    return
+                }
+                self?.setByteCount(data.count, of: id)
                 let prepared = try await preparer.prepare(data, filename: name, type: type) { [weak self] fraction in
                     Task { @MainActor in self?.setProgress(fraction, of: id) }
                 }
                 try Task.checkCancellation()
-                let thumbnail = kind == .image ? Self.thumbnail(from: prepared.data) : nil
+                let thumbnail = kind == .image ? await Self.makeThumbnail(from: prepared.data) : nil
                 let saved = try await store.save(prepared, in: conversationID)
                 guard !Task.isCancelled else {
                     try? await store.remove(saved)
@@ -160,6 +233,43 @@ public final class ComposerAttachmentsModel {
                 self?.fail(id)
             }
         }
+    }
+
+    /// Runs `load` off the main thread.
+    @concurrent
+    private nonisolated static func load(_ load: @Sendable () async throws -> Data?) async throws -> Data? {
+        try await load()
+    }
+
+    /// Reads a file, then deletes the copy a drop made.
+    @concurrent
+    private nonisolated static func read(_ url: URL, removingAfterRead: Bool) async throws -> Data {
+        defer { if removingAfterRead { DroppedFiles.discard(url) } }
+        let scoped = url.startAccessingSecurityScopedResource()
+        defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+        return try Data(contentsOf: url, options: removingAfterRead ? [] : .mappedIfSafe)
+    }
+
+    /// Makes a thumbnail off the main thread.
+    @concurrent
+    private nonisolated static func makeThumbnail(from data: Data) async -> CGImage? { thumbnail(from: data) }
+
+    /// Deletes the copy a drop made, for a file that wasn't attached.
+    private nonisolated static func discardDrop(_ url: URL) {
+        Task.detached(priority: .utility) { DroppedFiles.discard(url) }
+    }
+
+    private func setByteCount(_ byteCount: Int, of id: UUID) {
+        guard let index = drafts.firstIndex(where: { $0.id == id }) else { return }
+        drafts[index].byteCount = byteCount
+    }
+
+    /// Takes an attachment back out of the draft, with a notice that says why.
+    private func reject(_ id: UUID, because reason: Event) {
+        tasks[id] = nil
+        drafts.removeAll { $0.id == id }
+        updatePicker()
+        event(reason)
     }
 
     private func setProgress(_ fraction: Double, of id: UUID) {
@@ -218,177 +328,4 @@ public final class ComposerAttachmentsModel {
     }
 
     private func updatePicker() { picker.draftImageCount = imageCount }
-}
-
-// MARK: What the routing says
-
-extension ComposerAttachmentsModel {
-
-    /// What sending the draft would do.
-    public var preview: RoutingPreview? {
-        picker.snapshot?.preview(imageCount: imageCount)
-    }
-
-    /// What the composer says about the images, from the routing preview, or `nil`.
-    private var stateNotice: (content: ComposerNoticeContent, proposal: ModelChoice?)? {
-        guard imageCount > 0, let preview, let snapshot = picker.snapshot else { return nil }
-        let name = picker.title
-        switch preview {
-        case .serves: return nil
-        case .moves(let provider):
-            let target = snapshot.settingsModels[provider.id]?.displayName ?? provider.displayName
-            return (
-                ComposerNoticeContent(
-                    message: String(format: String(localized: "notice.moves", bundle: .module), target),
-                    symbol: "arrow.triangle.swap",
-                    priority: .state, id: "state.moves"), nil
-            )
-        case .stops(let reason, let offer):
-            let target = offer.map { switchChoice(for: $0) }
-            let actionTitle = target.map {
-                String(format: String(localized: "notice.switch", bundle: .module), $0.displayName ?? name)
-            }
-            switch reason {
-            case .cannotReadImages:
-                return (
-                    ComposerNoticeContent(
-                        message: String(format: String(localized: "notice.cannotSee", bundle: .module), name),
-                        symbol: "photo", actionTitle: actionTitle, priority: .state, id: "state.cannotSee"), target
-                )
-            case .noModelCanReadImages:
-                return (
-                    ComposerNoticeContent(
-                        message: String(localized: "notice.noModelCanSee", bundle: .module), symbol: "photo",
-                        priority: .state, id: "state.noModel"), nil
-                )
-            case .tooManyImages(let limit):
-                let excess = imageCount - limit
-                let message: String
-                if limit == 0 {
-                    message = String(format: String(localized: "notice.noRoom", bundle: .module), name)
-                } else if let target {
-                    message = String(
-                        format: String(localized: "notice.tooMany.switch", bundle: .module), name, Self.images(limit),
-                        excess, target.displayName ?? name)
-                } else {
-                    message = String(
-                        format: String(localized: "notice.tooMany", bundle: .module), name, Self.images(limit), excess)
-                }
-                return (
-                    ComposerNoticeContent(
-                        message: message, symbol: "photo", actionTitle: actionTitle, priority: .state,
-                        id: "state.tooMany"), target
-                )
-            default: return nil
-            }
-        }
-    }
-
-    /// The model a notice's switch action moves the conversation to.
-    private func switchChoice(for offer: ProviderOffer) -> ModelChoice {
-        if offer.id == .chatGPT, let choice = picker.chatGPTChoice() { return choice }
-        if offer.isOnDevice {
-            return ModelChoice(
-                providerID: offer.id.rawValue, displayName: String(localized: "model.title.onDevice", bundle: .module))
-        }
-        return ModelChoice(providerID: offer.id.rawValue, displayName: offer.displayName)
-    }
-
-    /// A key that changes when the draft's images or the conversation's model do, so a dismissed notice comes back.
-    private var draftKey: String { "\(imageCount)|\(picker.current.providerID)|\(picker.current.modelID ?? "")" }
-
-    /// The notice to show: an event first, else a state notice the user hasn't dismissed.
-    public var notice: ComposerNoticeContent? {
-        if let eventNotice { return eventNotice }
-        guard let state = stateNotice, dismissedStateKey != "\(state.content.id)|\(draftKey)" else { return nil }
-        return state.content
-    }
-
-    /// Why Send is disabled, from the routing: no model can take the draft's images.
-    public var sendBlockedHint: String? {
-        guard imageCount > 0, case .stops(let reason, let offer)? = preview, offer == nil else { return nil }
-        switch reason {
-        case .cannotReadImages, .noModelCanReadImages:
-            return String(localized: "send.hint.removeImages", bundle: .module)
-        case .tooManyImages(let limit):
-            let excess = max(imageCount - limit, 1)
-            return String(localized: "send.hint.removeCount \(excess)", bundle: .module)
-        default: return nil
-        }
-    }
-
-    /// What Send's hint says while it is enabled: that sending will stop.
-    public var sendHint: String? {
-        guard imageCount > 0, case .stops(let reason, let offer)? = preview, offer != nil else { return nil }
-        let name = picker.title
-        switch reason {
-        case .cannotReadImages: return String(format: String(localized: "send.hint.cannotSee", bundle: .module), name)
-        case .tooManyImages: return String(format: String(localized: "send.hint.tooMany", bundle: .module), name)
-        default: return nil
-        }
-    }
-
-    // MARK: Notices
-
-    /// Dismisses the notice.
-    ///
-    /// A state notice stays away until the images or the model change.
-    public func dismissNotice() {
-        if eventNotice != nil {
-            eventNotice = nil
-        } else if let state = stateNotice {
-            dismissedStateKey = "\(state.content.id)|\(draftKey)"
-        }
-    }
-
-    /// The notice's action: open Settings, or switch the conversation's model.
-    public func performNoticeAction() {
-        if eventNotice?.id == "event.cameraOff" {
-            openSettings()
-            return
-        }
-        guard let choice = stateNotice?.proposal else { return }
-        proposeSwitch(to: choice)
-    }
-
-    /// Switches the conversation to `choice`, after the user confirms when it moves an on-device conversation to
-    /// OpenAI.
-    public func proposeSwitch(to choice: ModelChoice) {
-        let proposal = SwitchProposal(choice: choice, needsConfirmation: picker.movesToCloud(choice))
-        if proposal.needsConfirmation {
-            pendingSwitch = proposal
-        } else {
-            Task { await picker.select(choice) }
-        }
-    }
-
-    /// The user confirmed the pending switch.
-    public func confirmSwitch() {
-        guard let proposal = pendingSwitch else { return }
-        pendingSwitch = nil
-        Task { await picker.select(proposal.choice) }
-    }
-
-    // MARK: Event notices
-
-    private enum Event { case limit, unsupported, tooLarge, unreadable, cameraOff }
-
-    private func event(_ event: Event) {
-        let key: String
-        var action: String?
-        var symbol = "exclamationmark.circle"
-        switch event {
-        case .limit: key = "notice.limit"
-        case .unsupported: key = "notice.unsupported"
-        case .tooLarge: key = "notice.tooLarge"
-        case .unreadable: key = "notice.unreadable"
-        case .cameraOff:
-            key = "notice.cameraOff"
-            action = String(localized: "action.openSettings", bundle: .module)
-            symbol = "camera"
-        }
-        eventNotice = ComposerNoticeContent(
-            message: String(localized: String.LocalizationValue(key), bundle: .module), symbol: symbol,
-            actionTitle: action, priority: .event, id: "event.\(event)")
-    }
 }

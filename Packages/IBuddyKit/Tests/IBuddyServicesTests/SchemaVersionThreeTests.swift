@@ -227,4 +227,37 @@ struct SchemaVersionThreeTests {
         #expect(try await files.data(for: sent) == Data("px".utf8))
         await #expect(throws: AttachmentStoreError.missing) { try await files.data(for: draft) }
     }
+
+    @Test("the sweep deletes nothing when a message's attachments can't be read")
+    func sweepKeepsFilesWhenReferencesCantBeRead() async throws {
+        let url = FileManager.default.temporaryDirectory.appending(path: "bad-\(UUID().uuidString)/IBuddy.store")
+        let directory = attachmentsDirectory()
+        defer {
+            try? FileManager.default.removeItem(at: url.deletingLastPathComponent())
+            try? FileManager.default.removeItem(at: directory)
+        }
+        let files = FileAttachmentStore(directory: directory)
+        var stack: PersistenceStack? = try PersistenceStack(storeURL: url, attachments: files)
+        let store = try #require(stack?.conversations)
+        let conversation = try await store.createConversation()
+        let sent = try await files.save(image("sent.jpg"), in: conversation.id)
+        _ = try await store.append(NewMessage(role: .user, content: "x", inputAttachments: [sent]), to: conversation.id)
+        stack = nil
+        // The saved list of attachments is damaged.
+        do {
+            let schema = Schema(versionedSchema: IBuddySchemaV3.self)
+            let container = try ModelContainer(
+                for: schema, configurations: ModelConfiguration(schema: schema, url: url))
+            let context = ModelContext(container)
+            for record in try context.fetch(FetchDescriptor<MessageRecord>()) {
+                record.inputAttachments = Data("not json".utf8)
+            }
+            try context.save()
+        }
+
+        let relaunched = try PersistenceStack(storeURL: url, attachments: files)
+        await #expect(throws: (any Error).self) { try await relaunched.sweepAttachments() }
+
+        #expect(try await files.data(for: sent) == Data("px".utf8), "The file the message needs is kept")
+    }
 }

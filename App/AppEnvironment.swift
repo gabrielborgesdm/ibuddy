@@ -82,6 +82,10 @@ final class AppEnvironment: Sendable {
     let routing: StoredConversationRouting
     /// Prepares attachments on the device.
     let attachmentPreparer: any AttachmentPreparing
+    /// Says whether the camera can be used, for attaching a photo.
+    ///
+    /// Plugins never get it.
+    let cameraPermissions: any PermissionsBroker = SystemPermissionsBroker(adapter: CameraPermissionAdapter())
     /// The launch work on saved data: sweeping attachment files nothing references, and saving the default model into
     /// conversations from before.
     ///
@@ -185,13 +189,14 @@ extension AppEnvironment {
         }
     }
 
-    /// Deletes attachment files that no saved message references, and saves the default model into conversations
-    /// that have messages and no model, once.
+    /// Deletes attachment files that no saved message references and copies left by unfinished drops, and saves
+    /// the default model into conversations that have messages and no model, once.
     ///
     /// It runs before any draft exists, so it can't delete an attachment the user is about to send.
     private static func prepareStorage(
         stack: PersistenceStack, preferences: UserPreferences, models: PreferencesModelDirectory
     ) async {
+        DroppedFiles.sweep()
         try? await stack.sweepAttachments()
         guard !preferences.conversationModelsSaved else { return }
         let choice = await models.defaultChoice()

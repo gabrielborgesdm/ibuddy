@@ -147,14 +147,16 @@ public struct ContextBudget: Sendable {
         guard total > 0 else { return [:] }
         // Each cut document also gets a notice, so leave room for them.
         let keepTokens = max(0, Self.tokens(forCharacters: total) - saving - documents.count * Self.noticeTokens)
-        var remaining = keepTokens * 3
+        // The shares are split in whole tokens: each document's characters are counted, rounded up, on their own,
+        // so shares split in characters could add up to more tokens than are left.
+        var remaining = keepTokens
         var result: [UUID: Int] = [:]
         let shortestFirst = lengths.sorted { $0.1 < $1.1 }
         for (index, entry) in shortestFirst.enumerated() {
             let share = remaining / (shortestFirst.count - index)
-            let kept = min(entry.1, share)
+            let kept = min(entry.1, share * 3)
             result[entry.0] = kept
-            remaining -= kept
+            remaining -= Self.tokens(forCharacters: kept)
         }
         return result.filter { entry in lengths.first { $0.0 == entry.key }.map { entry.value < $0.1 } ?? false }
     }

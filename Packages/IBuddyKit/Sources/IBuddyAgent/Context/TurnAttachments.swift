@@ -36,8 +36,9 @@ public struct TruncationNotice: Sendable, Hashable {
 
 /// Reads the attachments of one turn once, and turns them into what a provider receives.
 ///
-/// Files are opened the first time a request needs them and never again in the same turn, so a turn that
-/// keeps running after the device locks (when the files can no longer be opened) still sends what it read.
+/// The orchestrator calls ``preload(_:readsImages:)`` when the turn starts, with every message any model that
+/// may serve the turn could keep. Each file is opened once, then and never again in the same turn, so a turn that
+/// keeps running after the device locks (when the files can no longer be opened) still has what it read.
 final class TurnAttachments: Sendable {
     /// What reading one attachment gave.
     private enum Loaded: Sendable {
@@ -51,6 +52,17 @@ final class TurnAttachments: Sendable {
 
     init(store: (any AttachmentStore)?) {
         self.store = store
+    }
+
+    /// Reads the files of every attachment in `messages`, leaving out images when no model reads them.
+    ///
+    /// A file read here isn't read again by ``resolve(_:readsImages:allowances:)``.
+    func preload(_ messages: [ChatMessage], readsImages: Bool) async {
+        for message in messages where message.role == .user {
+            for attachment in message.attachments where readsImages || attachment.kind == .document {
+                _ = await load(attachment)
+            }
+        }
     }
 
     /// `messages` with the parts of every message that has attachments.
@@ -113,9 +125,15 @@ final class TurnAttachments: Sendable {
     }
 
     private func imagePart(_ attachment: InputAttachment, readsImages: Bool) async -> MessagePart {
-        guard readsImages else { return .text("[image omitted: \(attachment.filename)]") }
+        // The file name came with the file, so the notes carry it as untrusted data, like a document's text.
+        let source = "attachment: \(attachment.filename)"
+        guard readsImages else {
+            return .text(UntrustedContentWrapper.wrap("[image omitted: \(attachment.filename)]", source: source))
+        }
         guard case .image(let image) = await load(attachment) else {
-            return .text("[attachment no longer available: \(attachment.filename)]")
+            return .text(
+                UntrustedContentWrapper.wrap("[attachment no longer available: \(attachment.filename)]", source: source)
+            )
         }
         return .image(image)
     }

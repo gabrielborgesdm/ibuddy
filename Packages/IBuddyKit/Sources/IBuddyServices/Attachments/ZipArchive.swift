@@ -23,6 +23,13 @@ struct ZipArchive {
 
     private let data: Data
     private let entries: [String: Entry]
+    /// Bytes inflated so far, across every read, so reading the same entry again and again still stops at
+    /// ``maxTotalUncompressed``.
+    private let inflated = InflatedTotal()
+
+    private final class InflatedTotal {
+        var bytes = 0
+    }
 
     /// Every entry name, for finding parts by prefix.
     var names: [String] { Array(entries.keys) }
@@ -74,8 +81,13 @@ struct ZipArchive {
     }
 
     /// The inflated bytes of `name`, or `nil` when the archive has no such entry.
+    ///
+    /// - Throws: ``DocumentExtractionError/tooLarge`` once all reads together would inflate more than
+    ///   ``maxTotalUncompressed``.
     func contents(of name: String) throws -> Data? {
         guard let entry = entries[name] else { return nil }
+        inflated.bytes += entry.uncompressedSize
+        if inflated.bytes > Self.maxTotalUncompressed { throw DocumentExtractionError.tooLarge }
         let header = entry.localHeaderOffset
         guard header + 30 <= data.count, data.u32(at: header) == 0x0403_4B50 else {
             throw DocumentExtractionError.unreadable

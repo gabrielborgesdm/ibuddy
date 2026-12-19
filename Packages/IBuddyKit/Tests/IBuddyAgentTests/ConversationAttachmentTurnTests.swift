@@ -34,7 +34,7 @@ extension ConversationModelTests {
     @Test("Retry and a stop's offer both send the attachments again")
     func retryAndOfferResendAttachments() async throws {
         let rig = try await rig(
-            cloud: [.failure(.network), .text("It is a cat.")], local: [.text("An image I can't see.")],
+            cloud: [.failure(.network), .text("It is a cat."), .text("It is a dog.")], local: [.text("never")],
             defaultChoice: ModelChoice(providerID: "cloud", modelID: "gpt-a"))
         let photo = rig.files.addImage("Photo 1")
 
@@ -46,9 +46,16 @@ extension ConversationModelTests {
             rig.cloud.requests.last?.messages.last { $0.role == .user }?.partsImages.count == 1, "Retry sends the image"
         )
 
-        // The conversation moves on and then a new stop is answered with the offer.
+        // The conversation moves to the on-device model, which can't see images, and a new photo stops with an offer.
+        try await rig.store.setModel(ModelChoice(providerID: "local"), for: rig.conversationID)
         let again = try await rig.send("and this?", attachments: [rig.files.addImage("Photo 2")])
-        #expect(again.outcome != nil)
+        let offer = try #require(again.outcome?.stop?.offer, "The stop offers the cloud model")
+        let answered = try await rig.resume(with: offer.id)
+
+        #expect(answered.text == "It is a dog.")
+        let sentAgain = try #require(rig.cloud.requests.last?.messages.last { $0.role == .user })
+        #expect(sentAgain.partsImages.count == 1 && sentAgain.partsText.contains("and this?"), "The offer sends it")
+        #expect(rig.local.requests.isEmpty, "Nothing was sent to the model that can't see images")
         let history = try await rig.store.messages(in: rig.conversationID).filter { $0.role == .user }
         #expect(history.map(\.inputAttachments.count) == [1, 1])
     }

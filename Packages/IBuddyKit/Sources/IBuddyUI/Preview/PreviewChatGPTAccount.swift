@@ -23,6 +23,9 @@
         public var chosen: String?
         /// A chosen model that is gone.
         public var removed: String?
+        /// Models OpenAI refused during a turn: they stay in the list and are no longer offered, as with the real
+        /// account.
+        public private(set) var rejected: Set<String> = []
         /// Whether Continue was tapped on the welcome sheet.
         public var welcome: Bool
         /// What finishing a sign-in does.
@@ -135,6 +138,7 @@
 
         public func refreshModels(rejecting rejected: String?) {
             refreshes.append(rejected)
+            if let rejected { self.rejected.insert(rejected) }
             if let rejected, chosen == rejected {
                 removed = models.first { $0.id == rejected }?.displayName ?? rejected
                 chosen = models.first { $0.id != rejected }?.id
@@ -149,7 +153,9 @@
 
         public func availableModels() -> [RemoteModel] { models }
         public func chosenModelID() -> String? { chosen }
-        public func isModelOffered(_ slug: String) -> Bool { models.contains { $0.id == slug } }
+        public func isModelOffered(_ slug: String) -> Bool {
+            !rejected.contains(slug) && models.contains { $0.id == slug }
+        }
         public func removedModelName() -> String? { removed }
 
         public func chooseModel(_ id: String) {

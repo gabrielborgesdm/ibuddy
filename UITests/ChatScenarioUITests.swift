@@ -5,7 +5,7 @@ import XCTest
 ///
 /// `--seed-chat` starts the in-memory store with four conversations: "Long conversation" (thirteen questions and
 /// answers), "Code sample" (an answer with a Swift code block), "Week plan" (an answer with a wide table) and "Lease"
-/// (a message with a photo and a PDF).
+/// (a message with a photo and a PDF), and "Ten photos" (a message with ten photos).
 /// `--mock-slow-answer` makes the mock model answer for about sixteen seconds, a fragment at a time.
 final class ChatScenarioUITests: XCTestCase {
     private static let latestAnswer = "This is the latest answer."
@@ -25,13 +25,20 @@ final class ChatScenarioUITests: XCTestCase {
 
     /// Scenario: .spec("chat/jump-to-latest-when-nothing-is-streaming").
     @MainActor
-    func testJumpToLatestWhenNothingIsStreaming() {
+    func testJumpToLatestWhenNothingIsStreaming() throws {
         let app = open("Long conversation")
         XCTAssertFalse(jumpButton(in: app).exists, "No button at the bottom")
 
         app.scrollViews["chat.messages"].swipeDown()
 
         XCTAssertTrue(jumpButton(in: app).waitForExistence(timeout: 5), "Scrolled up, the jump button appears")
+        // This audit is for the jump button: its hit region, label, traits and action. Scrolled halfway, text sits
+        // blurred under the navigation bar and the composer's glass, which the contrast, Dynamic Type and text
+        // detection checks misread. Those checks run on the same pieces in the chat audit and the largest-size
+        // snapshots.
+        try app.performAccessibilityAudit(for: .all.subtracting([.contrast, .dynamicType, .elementDetection])) {
+            AuditExemption.isTitleMenuButton($0)
+        }
     }
 
     /// Scenario: .spec("chat/jump-to-latest").
@@ -108,7 +115,7 @@ final class ChatScenarioUITests: XCTestCase {
         let app = open("Code sample")
         // swiftlint:disable:next no_print
         let code = "func greet() {\n    print(\"hi\")\n}"
-        XCTAssertTrue(app.staticTexts[code].exists, "The code is shown with its indentation")
+        XCTAssertTrue(app.staticTexts[code].waitForExistence(timeout: 5), "The code is shown with its indentation")
         let language = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "swift")).firstMatch
         XCTAssertTrue(language.exists, "The block is labelled swift")
 
@@ -129,8 +136,9 @@ final class ChatScenarioUITests: XCTestCase {
 
         let field = composerField(in: app)
         field.tap()
-        field.tap()
-        let paste = app.menuItems["Paste"].exists ? app.menuItems["Paste"] : app.buttons["Paste"]
+        field.press(forDuration: 1)
+        let menuPaste = app.menuItems["Paste"]
+        let paste = menuPaste.waitForExistence(timeout: 5) ? menuPaste : app.buttons["Paste"]
         XCTAssertTrue(paste.waitForExistence(timeout: 5), "The field offers Paste")
         paste.tap()
         XCTAssertEqual(field.value as? String, code, "Exactly the code was copied, without fences or label")
@@ -140,7 +148,7 @@ final class ChatScenarioUITests: XCTestCase {
     ///
     /// A table squeezed into the screen would be cut off the same way at rest, so this checks it scrolls.
     @MainActor
-    func testWideTableScrollsSideways() {
+    func testWideTableScrollsSideways() throws {
         let app = open("Week plan")
         let lastColumn = app.staticTexts["Sun"]
         XCTAssertTrue(lastColumn.waitForExistence(timeout: 5), "The table is shown")
@@ -153,6 +161,10 @@ final class ChatScenarioUITests: XCTestCase {
         table.swipeLeft()
 
         XCTAssertLessThan(lastColumn.frame.minX, before - 40, "Swiping the table moves the last column into view")
+        try app.performAccessibilityAudit {
+            AuditExemption.isTitleMenuButton($0)
+                || AuditExemption.isCheckedNearPass($0, labels: ["Plan my week", "Copy", "Share"])
+        }
     }
 
     // MARK: VoiceOver
@@ -173,6 +185,11 @@ final class ChatScenarioUITests: XCTestCase {
         let text = try XCTUnwrap(order.firstIndex(of: "What does the lease say?"))
         XCTAssertLessThan(photo, pdf, "Attachments in order")
         XCTAssertLessThan(pdf, text, "…then the text")
+        try app.performAccessibilityAudit {
+            AuditExemption.isTitleMenuButton($0)
+                || AuditExemption.isCheckedNearPass($0, labels: ["What does the lease say?", "Copy", "Share"])
+                || AuditExemption.isUnnamedNearPass($0)
+        }
     }
 
     /// Scenario: .spec("design-system/answer-read-with-its-model").
@@ -266,7 +283,9 @@ final class ChatScenarioUITests: XCTestCase {
         Thread.sleep(forTimeInterval: 1)  // The notice has finished fading in.
 
         try app.performAccessibilityAudit { issue in
-            AuditExemption.isTitleMenuButton(issue) || Self.isCheckedNearPass(issue)
+            AuditExemption.isTitleMenuButton(issue)
+                || AuditExemption.isCheckedNearPass(
+                    issue, labels: ["Show me a greeting in Swift", "Switch to GPT-6 Luna", "Copy", "Share", "swift"])
                 || Self.isTextInTheComposerGlass(issue)
                 || AuditExemption.isScalingMessageText(
                     issue, labels: ["Show me a greeting in Swift"], prefixes: ["func greet()"])
@@ -282,15 +301,6 @@ final class ChatScenarioUITests: XCTestCase {
 // MARK: Audit exemptions and helpers
 
 extension ChatScenarioUITests {
-    /// Contrast the audit says nearly passes, on colours checked by eye: the brand tint of the user's bubble, the
-    /// system tint of the notice's action, and the system secondary colour of Copy, Share and a code block's label.
-    @MainActor
-    private static func isCheckedNearPass(_ issue: XCUIAccessibilityAuditIssue) -> Bool {
-        guard issue.auditType == .contrast, issue.compactDescription == "Contrast nearly passed" else { return false }
-        let checked = ["Show me a greeting in Swift", "Switch to GPT-6 Luna", "Copy", "Share", "swift"]
-        return checked.contains(issue.element?.label ?? "")
-    }
-
     /// A contrast finding on the notice's message, which sits in the composer's glass.
     ///
     /// A screenshot of this screen shows black text on a near-white surface; the audit misreads the glass behind it.
@@ -305,7 +315,7 @@ extension ChatScenarioUITests {
 
     /// Launches with the seeded conversations and opens `title` from history.
     @MainActor
-    private func open(_ title: String, arguments: [String] = []) -> XCUIApplication {
+    func open(_ title: String, arguments: [String] = []) -> XCUIApplication {
         let app = XCUIApplication()
         app.launchArguments = ["--mock-provider", "--in-memory", "--seed-chat"] + arguments
         app.launch()
@@ -342,7 +352,7 @@ extension ChatScenarioUITests {
 
     /// Puts an image on the clipboard and attaches it with the add menu's Paste row.
     @MainActor
-    private func attachAPastedImage(in app: XCUIApplication) {
+    func attachAPastedImage(in app: XCUIApplication) {
         UIPasteboard.general.image = UIGraphicsImageRenderer(size: CGSize(width: 40, height: 40)).image { context in
             UIColor.systemTeal.setFill()
             context.fill(CGRect(x: 0, y: 0, width: 40, height: 40))

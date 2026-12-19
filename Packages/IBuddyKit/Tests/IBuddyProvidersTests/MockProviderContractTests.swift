@@ -22,6 +22,11 @@ struct MockProviderContractTests {
             break
         case .slowStream:
             provider.enqueue(.slowText(fragments: 200, every: .milliseconds(20)))
+        case .image:
+            let seeing = MockProvider(
+                capabilities: .mock(isOnDevice: true, contextWindowTokens: 1_000, maxTools: 6, supportsVision: true))
+            seeing.enqueue(.text("A cat", " on a sofa."))
+            return seeing
         }
         return provider
     }
@@ -54,5 +59,10 @@ struct MockProviderContractTests {
     @Test(.spec("providers/request-is-cancelled-mid-stream"))
     func requestIsCancelledMidStream() async {
         await LLMProviderContract.requestIsCancelledMidStream(Self.factory)
+    }
+
+    @Test("a provider that reads images answers an image that comes in the request alone")
+    func imageIsReadFromTheRequestAlone() async {
+        await LLMProviderContract.imageIsReadFromTheRequestAlone(Self.factory)
     }
 }

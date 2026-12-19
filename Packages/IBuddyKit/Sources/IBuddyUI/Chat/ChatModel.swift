@@ -43,6 +43,8 @@ public final class ChatModel {
     private let announce: @MainActor (String) -> Void
     private var currentModel: ModelChoice?
     private var turn: Task<Void, Never>?
+    /// Where the streaming turn starts, when the turns before it are already worked out in `answers`.
+    private var rebuiltTurnStart: Int?
     /// The card whose turn is being answered now.
     private var answeringStop: UUID?
     /// The card that signed in and is waiting for the welcome sheet's Continue.
@@ -236,21 +238,27 @@ public final class ChatModel {
     ///
     /// A turn is everything after a user message up to the next one, and its answers are all the answer text in
     /// it. The row goes under the last answer, once the turn has ended.
+    ///
+    /// While an answer streams in, only its own turn changes, so only that turn is worked out again on each
+    /// fragment, and its text isn't joined until the turn ends.
     private func rebuildAnswers() {
-        var result: [UUID: AnswerContext] = [:]
-        var index = 0
+        let lastStart = items.lastIndex(where: \.isUser) ?? 0
+        var result: [UUID: AnswerContext]
+        var index: Int
+        if isStreaming, rebuiltTurnStart == lastStart {
+            result = answers
+            for item in items[lastStart...] { result[item.id] = nil }
+            index = lastStart
+        } else {
+            result = [:]
+            index = 0
+        }
+        rebuiltTurnStart = isStreaming ? lastStart : nil
         while index < items.count {
             var end = index + 1
             while end < items.count, !items[end].isUser { end += 1 }
-            let turnItems = items[index..<end]
-            let answers = turnItems.filter { $0.assistantText != nil }
-            let isLastTurn = end == items.count
-            let ended = !(isStreaming && isLastTurn)
-            let text = answers.compactMap(\.assistantText).joined(separator: "\n\n")
-            let label = ModelLabel.text(for: answers.last?.model)
-            for answer in answers {
-                result[answer.id] = AnswerContext(
-                    isLastOfTurn: answer.id == answers.last?.id, turnText: text, modelLabel: label, turnEnded: ended)
+            for (id, context) in Self.contexts(of: items[index..<end], ended: !(isStreaming && end == items.count)) {
+                result[id] = context
             }
             index = end
         }
@@ -272,13 +280,6 @@ public final class ChatModel {
     /// Puts plain text on the clipboard, for code and a user's own message.
     public func copyPlain(_ text: String) {
         clipboard.write(markdown: text, plain: text)
-    }
-
-    /// `markdown` without its markup.
-    static func plainText(of markdown: String) -> String {
-        let options = AttributedString.MarkdownParsingOptions(interpretedSyntax: .inlineOnlyPreservingWhitespace)
-        guard let attributed = try? AttributedString(markdown: markdown, options: options) else { return markdown }
-        return String(attributed.characters)
     }
 }
 

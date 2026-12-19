@@ -35,6 +35,8 @@ struct AppleProviderContractTests {
                     context.say("word ")
                 }
             }
+        case .image:
+            script = { $0.say("A cat on a sofa.") }
         }
         return AppleFoundationModelProvider(
             factory: ScriptedSessionFactory(script: script), availabilitySource: FixedAvailability(value: .available))
@@ -97,5 +99,10 @@ struct AppleProviderContractTests {
         }
         #expect(calls.map(\.name) == ["get_weather"])
         #expect(calls.first?.arguments == .object(["city": .string("Lisbon")]))
+    }
+
+    @Test("if it reads images, it answers an image that comes in the request alone")
+    func imageIsReadFromTheRequestAlone() async {
+        await LLMProviderContract.imageIsReadFromTheRequestAlone(Self.factory)
     }
 }

@@ -17,6 +17,25 @@ enum AuditExemption {
         return element.elementType == .button && titleMenuLabels.contains(element.label)
     }
 
+    /// Contrast the audit says nearly passes, on colours checked by eye, for the elements labelled `labels`: the brand
+    /// tint of the user's bubble, the system tint of a notice's action, and the system secondary colour of Copy,
+    /// Share and a code block's label.
+    @MainActor
+    static func isCheckedNearPass(_ issue: XCUIAccessibilityAuditIssue, labels: Set<String>) -> Bool {
+        guard issue.auditType == .contrast, issue.compactDescription == "Contrast nearly passed" else { return false }
+        return labels.contains(issue.element?.label ?? "")
+    }
+
+    /// A contrast finding that nearly passes and names no element.
+    ///
+    /// The audit gives no element for text inside a control read as one element, such as a sent file chip's
+    /// "PDF · 8 bytes". Checked on the screenshot of the conversation it is used on: the only text there below the
+    /// threshold is in the system's secondary colour, like Copy and Share. A finding that fails outright still fails.
+    @MainActor
+    static func isUnnamedNearPass(_ issue: XCUIAccessibilityAuditIssue) -> Bool {
+        issue.auditType == .contrast && issue.compactDescription == "Contrast nearly passed" && issue.element == nil
+    }
+
     /// Message text that the audit says scales only partly: the user's bubble and a code block's text, by `labels`
     /// or, for a code block, by `prefixes`.
     ///

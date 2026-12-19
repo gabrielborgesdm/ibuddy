@@ -227,11 +227,61 @@ struct SentAttachmentScenarioTests {
         defer { rig.cleanUp() }
         let composer = rig.composer.composerContent(addMenu: AnyView(EmptyView()))
 
-        composer.onDropFiles?([try pdf(in: rig)])
+        // A drop hands over a copy in a folder of its own in the temporary folder.
+        let drop = try droppedCopy(of: try pdf(in: rig))
+        let turnedDown = try droppedCopy(named: "talk.key")
+
+        composer.onDropFiles?([drop, turnedDown])
 
         #expect(await settled(rig.composer))
         let chip = try #require(rig.composer.items().first)
         #expect(
             chip.name == "lease.pdf" && chip.kind == .document && chip.typeLabel == "PDF", "As if picked from Files")
+        #expect(rig.composer.items().count == 1)
+        #expect(
+            await eventually { !FileManager.default.fileExists(atPath: drop.deletingLastPathComponent().path) },
+            "The copy is deleted once it is read")
+        #expect(
+            await eventually { !FileManager.default.fileExists(atPath: turnedDown.deletingLastPathComponent().path) },
+            "…and so is one that is turned down")
+    }
+
+    @Test(.spec("chat-attachments/drop-a-file-on-the-composer"))
+    func copiesLeftByUnfinishedDropsAreSweptAtLaunch() throws {
+        let temporary = FileManager.default.temporaryDirectory.appending(path: "sweep-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: temporary) }
+        let left = temporary.appending(path: "drops-\(UUID().uuidString)")
+        let other = temporary.appending(path: "keep-me")
+        for folder in [left, other] {
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            try Data("x".utf8).write(to: folder.appending(path: "file.pdf"))
+        }
+
+        DroppedFiles.sweep(in: temporary)
+
+        #expect(!FileManager.default.fileExists(atPath: left.path), "A drop's leftover copy is deleted")
+        #expect(FileManager.default.fileExists(atPath: other.path), "Nothing else is touched")
+    }
+
+    @Test("deleting a dropped copy never touches a file that isn't one")
+    func discardLeavesOtherFilesAlone() throws {
+        let folder = FileManager.default.temporaryDirectory.appending(path: "not-a-drop-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: folder) }
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let file = folder.appending(path: "lease.pdf")
+        try Data("x".utf8).write(to: file)
+
+        DroppedFiles.discard(file)
+
+        #expect(FileManager.default.fileExists(atPath: file.path))
+    }
+
+    /// A copy of `file`, or an empty file named `name`, where a drop puts it.
+    private func droppedCopy(of file: URL? = nil, named name: String? = nil) throws -> URL {
+        let folder = DroppedFiles.root.appending(path: "drops-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let copy = folder.appending(path: name ?? file?.lastPathComponent ?? "file")
+        if let file { try FileManager.default.copyItem(at: file, to: copy) } else { try Data("x".utf8).write(to: copy) }
+        return copy
     }
 }

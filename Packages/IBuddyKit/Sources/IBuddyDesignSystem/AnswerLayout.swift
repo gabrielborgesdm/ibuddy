@@ -69,6 +69,7 @@ public struct AnswerLayout<Content: View>: View {
     private let isStreaming: Bool
     private let actions: AnswerActionsContent?
     private let showsActionRow: Bool
+    private let onSelectText: (() -> Void)?
     private let content: Content
 
     /// Creates an answer.
@@ -78,14 +79,17 @@ public struct AnswerLayout<Content: View>: View {
     ///   - actions: What Copy and Share take, for the whole turn. Used by the long-press menu even when the row
     ///     isn't shown.
     ///   - showsActionRow: Whether to show the row of actions. It is for the last answer of a turn that has ended.
+    ///   - onSelectText: Opens the answer's own text in a sheet where part of it can be selected, for the
+    ///     long-press menu.
     ///   - content: The answer's text.
     public init(
         isStreaming: Bool, actions: AnswerActionsContent? = nil, showsActionRow: Bool = false,
-        @ViewBuilder content: () -> Content
+        onSelectText: (() -> Void)? = nil, @ViewBuilder content: () -> Content
     ) {
         self.isStreaming = isStreaming
         self.actions = actions
         self.showsActionRow = showsActionRow
+        self.onSelectText = onSelectText
         self.content = content()
     }
 
@@ -101,11 +105,14 @@ public struct AnswerLayout<Content: View>: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .contextMenu {
-            if let actions, !isStreaming {
-                Button(DSString.resolve("copy.copy"), systemImage: "doc.on.doc", action: actions.onCopy)
-                ShareLink(item: actions.shareText) {
-                    Label(DSString.resolve("answer.share"), systemImage: "square.and.arrow.up")
+            if !isStreaming {
+                if let actions {
+                    Button(DSString.resolve("copy.copy"), systemImage: "doc.on.doc", action: actions.onCopy)
+                    ShareLink(item: actions.shareText) {
+                        Label(DSString.resolve("answer.share"), systemImage: "square.and.arrow.up")
+                    }
                 }
+                if let onSelectText { SelectTextButton(action: onSelectText) }
             }
         }
         .accessibilityElement(children: .contain)

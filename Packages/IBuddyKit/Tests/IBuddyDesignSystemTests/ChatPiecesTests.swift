@@ -23,6 +23,18 @@ func fittedHeight(_ view: some View, width: CGFloat = 390, textSize: DynamicType
     #endif
 }
 
+/// The width `view` takes when nothing limits it, as in a strip that scrolls sideways.
+@MainActor
+func idealWidth(_ view: some View, textSize: DynamicTypeSize = .large) -> CGFloat {
+    let sized = view.fixedSize(horizontal: true, vertical: false).dynamicTypeSize(textSize)
+    #if canImport(AppKit)
+        return NSHostingView(rootView: sized).fittingSize.width
+    #else
+        return UIHostingController(rootView: sized)
+            .sizeThatFits(in: CGSize(width: CGFloat.greatestFiniteMagnitude, height: .greatestFiniteMagnitude)).width
+    #endif
+}
+
 /// Pieces of the chat for tests: thumbnails, attachments and an answer's actions.
 @MainActor
 enum ChatSamples {
@@ -123,6 +135,21 @@ struct ChatPiecesTests {
                 onSend: {}, onStop: {}), textSize: .accessibility3)
         // An iPhone is about 844 points tall and the keyboard takes about 340 of them.
         #expect(composer < 500, "The field and Send stay on screen above the keyboard: \(composer)")
+    }
+
+    @Test(.spec("chat-attachments/long-file-name-at-the-largest-text-size"))
+    func longFileNameAtTheLargestTextSize() {
+        let sent = FileChip(ChatSamples.pdf, onOpen: {})
+        let width = idealWidth(sent, textSize: .accessibility3)
+        #expect(abs(width - 300) < 1, "The chip keeps a fixed width instead of one wide line: \(width)")
+        let oneLine = fittedHeight(FileChip(ChatSamples.preparingPDF, onOpen: {}), textSize: .accessibility3)
+        let wrapped = fittedHeight(sent, textSize: .accessibility3)
+        #expect(wrapped > oneLine, "…and the long name wraps onto more lines: \(wrapped) vs \(oneLine)")
+        #if os(iOS)
+            assertSnapshots(
+                of: UserMessage(text: "What does it say?", attachments: [ChatSamples.pdf] + ChatSamples.photos(1)),
+                named: "message-long-file-name-largest", in: [.lightLargest, .darkLargest])
+        #endif
     }
 
     /// A long line that wrapped would make the block taller than a one-line block.
