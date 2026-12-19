@@ -33,7 +33,7 @@ final class DictationUITests: XCTestCase {
         listening.name = "listening"
         listening.lifetime = .keepAlways
         add(listening)
-        try app.performAccessibilityAudit()
+        try app.performAccessibilityAudit { AuditExemption.isTitleMenuButton($0) }
 
         transcript.tap()
         let field = composerField(in: app)

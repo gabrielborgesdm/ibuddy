@@ -266,8 +266,10 @@ final class ChatScenarioUITests: XCTestCase {
         Thread.sleep(forTimeInterval: 1)  // The notice has finished fading in.
 
         try app.performAccessibilityAudit { issue in
-            Self.isTitleMenuButton(issue) || Self.isCheckedNearPass(issue)
-                || Self.isTextInTheComposerGlass(issue) || Self.isScalingMessageText(issue)
+            AuditExemption.isTitleMenuButton(issue) || Self.isCheckedNearPass(issue)
+                || Self.isTextInTheComposerGlass(issue)
+                || AuditExemption.isScalingMessageText(
+                    issue, labels: ["Show me a greeting in Swift"], prefixes: ["func greet()"])
         }
 
         // With the model picker open.
@@ -280,13 +282,6 @@ final class ChatScenarioUITests: XCTestCase {
 // MARK: Audit exemptions and helpers
 
 extension ChatScenarioUITests {
-    /// The navigation title's menu button, which the system draws (`toolbarTitleMenu`) at the title's height.
-    @MainActor
-    private static func isTitleMenuButton(_ issue: XCUIAccessibilityAuditIssue) -> Bool {
-        issue.auditType == .hitRegion && issue.element?.label == "Apple Intelligence"
-            && issue.element?.elementType == .button
-    }
-
     /// Contrast the audit says nearly passes, on colours checked by eye: the brand tint of the user's bubble, the
     /// system tint of the notice's action, and the system secondary colour of Copy, Share and a code block's label.
     @MainActor
@@ -304,16 +299,6 @@ extension ChatScenarioUITests {
     private static func isTextInTheComposerGlass(_ issue: XCUIAccessibilityAuditIssue) -> Bool {
         issue.auditType == .contrast && issue.element?.elementType == .staticText
             && issue.element?.label == "Apple Intelligence can't see images."
-    }
-
-    /// The user's bubble and a code block's text, which the audit says scale only partly.
-    ///
-    /// The snapshot at the largest accessibility size (`newChatPiecesAtTheLargestTextSize`, `questionAndAnswerLayout`)
-    /// shows both grow with the text size.
-    @MainActor
-    private static func isScalingMessageText(_ issue: XCUIAccessibilityAuditIssue) -> Bool {
-        guard issue.auditType == .dynamicType, let label = issue.element?.label else { return false }
-        return label == "Show me a greeting in Swift" || label.hasPrefix("func greet()")
     }
 
     // MARK: Helpers

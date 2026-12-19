@@ -6,7 +6,11 @@ import Testing
 
 @testable import IBuddyServices
 
-@Suite("Loopback callback receiver")
+// The raw test connections to the listener never complete in the Simulator, so each test runs out of time. The
+// receiver works on the iPhone (the M1 sign-in spike), and these tests run on the Mac.
+@Suite(
+    "Loopback callback receiver",
+    .disabled(if: isSimulator, "The Simulator's loopback doesn't answer the test's connections"))
 struct LoopbackCallbackReceiverTests {
     /// Sends one raw HTTP request to the receiver and returns the first line of its answer, or `nil` if
     /// the connection was refused.
