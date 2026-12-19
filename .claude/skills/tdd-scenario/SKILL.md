@@ -37,11 +37,8 @@ The one exception is behavior nobody can check by hand: security invariants (unt
 Run only targeted tests inside the loop. The full suite runs once, below.
 
 ## After all scenarios (one final pass)
-- `scripts/swift-test.sh` for each package, and `xcodebuild test` if UI or snapshots changed.
-- `swift scripts/check-spec-coverage.swift --change <id>`: every scenario of the change is covered.
-- `swift scripts/check-architecture.swift`, `swiftlint lint --strict`, `swift format lint --recursive --strict .`
-- `scripts/check-coverage.sh`: at least 80% on core modules.
-- Report which scenarios were covered and which commands you ran, with their results. If something fails, say so and show the output.
+- `scripts/gate.sh --change <id>`. It runs every Definition of Done gate: lint, format, architecture, plugin permissions, `openspec validate`, spec coverage for the change, the package tests with the 80% coverage gate, DocC, and the iOS Simulator snapshot and UI tests. It skips a gate whose inputs haven't changed since it last passed.
+- Report which scenarios were covered and the gate summary. If something fails, say so and show the output.
 
 ## Never
 - Write the scenario tests before the person has approved the behavior (except for the behavior nobody can check by hand, above).

@@ -25,6 +25,8 @@ explore → propose → review → build → try it on a device → lock in with
 
 ## Definition of Done
 
+Run `scripts/gate.sh --change <id>`. It runs every check below that can be automated, and skips any check whose inputs haven't changed since it last passed, so after a small fix only the affected checks run again. Add `--force` to run them all.
+
 - [ ] Spec deltas are written and `openspec validate --all --strict` passes
 - [ ] Every scenario has a tagged test, and `swift scripts/check-spec-coverage.swift --change <id>` passes
 - [ ] Tests pass and core-module coverage is at least 80%

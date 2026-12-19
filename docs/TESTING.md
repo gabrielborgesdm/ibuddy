@@ -75,12 +75,27 @@ scripts/swift-test.sh                                 # IBuddyKit (works with Xc
 scripts/swift-test.sh Packages/IBuddyPlugins          # plugins
 scripts/swift-test.sh Packages/IBuddyKit --filter Orchestrator
 xcodebuild -project IBuddy.xcodeproj -scheme IBuddy \
-  -destination 'platform=iOS Simulator,name=iPhone 17 Pro' \
+  -destination 'platform=iOS Simulator,name=iPhone 18 Pro,OS=27.3' \
   CODE_SIGN_IDENTITY=- CODE_SIGNING_ALLOWED=YES CODE_SIGN_STYLE=Manual DEVELOPMENT_TEAM= test
 ```
 
-> iOS snapshots are named with an `-ios` suffix, so they sit beside the macOS ones. Record them on the pinned simulator (iPhone 17 Pro) after reviewing the images.
+> iOS snapshots are named with an `-ios` suffix, so they sit beside the macOS ones. Record them on the pinned simulator (iPhone 18 Pro, iOS 27.3) after reviewing the images.
 
 > Sign ad hoc as above rather than turning signing off. The Keychain test needs the entitlements that only a signed build carries.
+
+## Running the gates before a change is done
+
+`scripts/gate.sh` runs every Definition of Done gate in one go and prints a summary:
+
+```bash
+scripts/gate.sh --change <id>      # all gates, spec coverage for one change
+scripts/gate.sh kit app            # only some gates (--list names them; `docc` means every module)
+scripts/gate.sh --dry-run          # what would run, and what would be skipped
+scripts/gate.sh --force            # ignore the cache, for example before a release
+```
+
+Each gate lists the files it depends on. For example, `docc:IBuddyUI` depends on the sources of IBuddyUI and the modules it uses, `app` on the app, its tests and the packages, and `lint` on every `.swift` file. The script hashes the contents of those files, including uncommitted edits, together with the Xcode and Swift version. When a gate passes, its hash is saved in `.build/gate/`. The next run skips the gate while the hash is unchanged, so a fix in `IBuddyUI` doesn't rerun DocC for `IBuddyCore`, and a docs-only edit runs no tests at all. A gate that fails, or whose inputs change while it runs, is not saved. Logs are in `.build/gate/logs/`, and `rm -rf .build/gate` clears the cache.
+
+The package suite runs once on the Mac, inside the coverage gate (`scripts/check-coverage.sh` runs the whole IBuddyKit suite). The Simulator gates default to iPhone 18 Pro on iOS 27.3. Set `IBUDDY_SIMULATOR` to use another destination.
 
 > `scripts/swift-test.sh` exists because `IBuddyTestSupport` is a library that imports Swift Testing. Xcode's toolchain supports this out of the box, but Command Line Tools need extra framework search paths. The script adds them when it detects Command Line Tools.
