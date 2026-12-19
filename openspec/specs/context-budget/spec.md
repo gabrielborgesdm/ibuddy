@@ -7,7 +7,7 @@ Keeps every request within the chosen model's context window, so long conversati
 ## Requirements
 
 ### Requirement: Requests fit the model's context window
-Before each model call, the agent SHALL make sure the whole request fits the provider's context window, counting the offered tool definitions as part of the request. It SHALL always keep the system context, the current user message, and the tool calls and results of the current turn. Older history is dropped first, oldest message first. When the turn moves to a different provider, the request SHALL be fitted again to the new provider's window before it is sent.
+Before each model call, the agent SHALL make sure the whole request, with its tool definitions and attachments, fits the window of the model serving the turn. It SHALL always keep the system context, the current message's typed text and images, and the current turn's tool calls and results; attached text MAY be truncated. Older history is dropped first, oldest message first. A turn that moves to another provider SHALL be fitted again to its window before sending.
 
 #### Scenario: Long history is trimmed oldest-first
 - **WHEN** a conversation's history exceeds the model's context window
@@ -44,3 +44,26 @@ When the protected content alone exceeds the window (system context, current mes
 - **WHEN** the provider rejects a fitted request with a "context too long" error
 - **THEN** the agent retries once with a tighter budget
 - **AND** if the provider rejects the retry too, the turn fails with the "context too long" message
+
+### Requirement: Attachments count toward the context window
+Images and extracted text SHALL count toward the request's size when it is fitted to the window of the model serving the turn. Attachments in older messages SHALL be dropped together with their message when older history is trimmed. The current message's images SHALL be kept like its text; when they can't fit, the turn stops before sending as the `chat-attachments` capability describes, instead of failing with "context too long".
+
+#### Scenario: Images count toward the budget
+- **WHEN** a conversation's text history fits the window, but the history plus the images in it does not
+- **THEN** older messages, with their images, are left out of the request until it fits
+
+#### Scenario: Current message's images are kept
+- **WHEN** the history has to be trimmed and the current message has three images that fit the window
+- **THEN** older messages are left out, and all three images of the current message are sent
+
+### Requirement: Attached text that doesn't fit is truncated with a notice
+When the text extracted from the current message's attachments doesn't fit the remaining window, the agent SHALL truncate it, tell the model that it was truncated, and show in the conversation how much of each file was read, rather than failing the turn.
+
+#### Scenario: Long PDF with the on-device model
+- **WHEN** the user attaches a 200-page PDF and the conversation's model is on-device
+- **THEN** the model receives the start of the PDF's text with a notice that the rest was left out
+- **AND** the conversation shows that only part of the PDF was read, and names a model with a larger window if one is available and allowed for this conversation
+
+#### Scenario: Several files share the budget
+- **WHEN** the user attaches two long text files that together don't fit
+- **THEN** each file is truncated to a share of the remaining window, and both are named in the notice
