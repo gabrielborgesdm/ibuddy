@@ -1,5 +1,5 @@
 public import SwiftUI
-public import UniformTypeIdentifiers
+internal import UniformTypeIdentifiers
 
 /// What the composer shows and does for attachments: the draft's items, a notice, and how to add more.
 ///

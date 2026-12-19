@@ -1,5 +1,5 @@
 internal import Foundation
-public import IBuddyCore
+internal import IBuddyCore
 
 /// How many images a message can have for a model to take them within its context window.
 enum ImageCapacity {

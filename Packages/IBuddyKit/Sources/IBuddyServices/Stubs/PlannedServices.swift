@@ -1,5 +1,5 @@
 public import Foundation
-public import IBuddyCore
+internal import IBuddyCore
 
 // Protocol skeletons for services later milestones implement. They exist now so the layers that will use
 // them don't change shape when the implementations arrive.

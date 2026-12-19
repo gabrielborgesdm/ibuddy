@@ -13,7 +13,7 @@ Chat attachments (images, PDFs, Office files, text) have to reach a model. Two t
 - **An in-house reader for Office files, no ZIP dependency.** `OOXMLReader` reads the ZIP central directory, inflates stored and deflated entries with Apple's `Compression` framework (raw deflate), and parses the XML parts it needs with `XMLParser`. It is about 250 lines with fixtures for each format, against a new third-party dependency (ZIPFoundation) that [ADR 0006](0006-dependency-policy.md) asks us to avoid when the need is small.
 - **Guards against hostile archives.** Names are only looked up, never written to disk, so a `../` name can't escape. The uncompressed total is capped at 50 MB and the ratio at 100:1, so a zip bomb is rejected before it is inflated. Encrypted entries and truncated archives fail with an error the composer shows.
 - **Extracted text is untrusted.** It goes to the model wrapped as untrusted data, and a turn with any attachment confirms every side-effecting tool, as the security model requires.
-- **Limits.** 25 MB per file, 10 per message, 300 PDF pages and 2 million characters of text.
+- **Limits.** 25 MB per file and 10 per message. A PDF stops after 300 pages, and a PDF or Office file after 2 million characters of text. A text or RTF file is bounded by the 25 MB limit, and the context budget decides how much of any text reaches the model.
 
 ## Consequences
 - Documents work offline and cost nothing per use. A scanned PDF is read by the device's recognizer, which is slower than a text layer.

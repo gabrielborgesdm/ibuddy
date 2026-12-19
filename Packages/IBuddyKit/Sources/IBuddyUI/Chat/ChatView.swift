@@ -93,9 +93,12 @@ public struct ChatView: View {
             .padding(.bottom, Spacing.s)
             .ibAnimation(.quick, value: isAtBottom)
         }
-        .environment(\.ibCopyText) { [model] text in
-            Task { @MainActor in model.copyPlain(text) }
-        }
+        .environment(
+            \.ibCopyText,
+            IBCopyTextAction { [model] text in
+                Task { @MainActor in model.copyPlain(text) }
+            }
+        )
         .quickLookPreview($preview)
         .task(id: model.items.count) { await sent.load(model.items.flatMap(\.sentAttachments)) }
         .onChange(of: model.items.count) { old, new in

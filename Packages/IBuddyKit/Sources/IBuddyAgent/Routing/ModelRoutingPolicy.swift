@@ -71,7 +71,7 @@ public struct RoutingConfiguration: Sendable, Hashable {
     public var defaultProviderID: ProviderID?
     /// Whether the conversation has data that can't leave the device and the user chose to keep it there.
     ///
-    /// Such a conversation is routed like ``RoutingMode/onDeviceOnly``, whatever the mode.
+    /// Such a conversation is routed like `RoutingMode.onDeviceOnly`, whatever the mode.
     public var staysOnDevice: Bool
 
     /// Creates a configuration.

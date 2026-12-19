@@ -1,4 +1,4 @@
-public import CoreGraphics
+internal import CoreGraphics
 public import Foundation
 public import IBuddyCore
 public import IBuddyDesignSystem

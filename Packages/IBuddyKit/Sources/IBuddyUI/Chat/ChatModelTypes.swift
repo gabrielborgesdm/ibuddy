@@ -1,4 +1,4 @@
-public import Foundation
+internal import Foundation
 
 /// Puts an answer on the clipboard as markdown and as plain text.
 public protocol ClipboardWriting: Sendable {

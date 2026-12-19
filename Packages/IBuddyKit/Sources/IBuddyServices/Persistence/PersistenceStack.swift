@@ -12,12 +12,19 @@ public struct PersistenceStack: Sendable {
     /// Keeps the files of attachments, or `nil` when the stack has none.
     public let attachments: (any AttachmentStore)?
 
-    /// Opens the store at `storeURL`, or an in-memory store when it's `nil`, and makes sure "General" exists.
+    /// Makes container creation one at a time.
     ///
     /// Core Data crashes (inside `_generateTriggerSQL`) when two containers for the same schema are created at
-    /// the same moment. It guards no data: it only makes container creation one at a time.
+    /// the same moment. It guards no data.
     private static let creation = Mutex<Void>(())
 
+    /// Opens the store at `storeURL`, or an in-memory store when it's `nil`, and makes sure "General" exists.
+    ///
+    /// - Parameters:
+    ///   - storeURL: Where the store lives, or `nil` for one in memory.
+    ///   - attachments: Keeps the files of attachments, so deleting a conversation also deletes its files. `nil`
+    ///     for a stack without attachments.
+    /// - Throws: An error when the store's folder can't be created or the store can't be opened or migrated.
     public init(storeURL: URL?, attachments: (any AttachmentStore)? = nil) throws {
         let schema = Schema(versionedSchema: IBuddySchemaV3.self)
         let configuration: ModelConfiguration

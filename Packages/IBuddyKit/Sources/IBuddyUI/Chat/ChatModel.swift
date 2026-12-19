@@ -8,7 +8,7 @@ internal import SwiftUI
 
 /// The state of one conversation on screen.
 ///
-/// It sends messages through a ``TurnRunner`` and turns the events that come back into items. The runner saves
+/// It sends messages through a `TurnRunner` and turns the events that come back into items. The runner saves
 /// everything, so the model never writes to a store.
 @Observable @MainActor
 public final class ChatModel {

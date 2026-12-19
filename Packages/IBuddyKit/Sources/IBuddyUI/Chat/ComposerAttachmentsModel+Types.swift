@@ -11,12 +11,17 @@ public import UniformTypeIdentifiers
 extension ComposerAttachmentsModel {
     /// One attachment in the draft.
     public struct Draft: Identifiable {
+        /// How the attachment is doing.
         public enum State {
+            /// Being read or downscaled, with a fraction from 0 to 1 when it's known.
             case preparing(progress: Double?)
+            /// Saved and ready to send.
             case ready(InputAttachment)
+            /// It couldn't be read.
             case failed
         }
 
+        /// Identifies the attachment in the draft.
         public let id: UUID
         /// The name shown.
         public var name: String
@@ -46,6 +51,7 @@ extension ComposerAttachmentsModel {
 
     /// A model the notice offers, waiting for the user to confirm.
     public struct SwitchProposal: Equatable {
+        /// The model to switch to.
         public let choice: ModelChoice
         /// Whether it moves an on-device conversation to OpenAI, so the user confirms first.
         public let needsConfirmation: Bool

@@ -1,4 +1,4 @@
-public import Foundation
+internal import Foundation
 
 #if canImport(UIKit)
     internal import UIKit

@@ -64,7 +64,7 @@ public struct ContextBudget: Sendable {
     ///   - window: The provider's context window in tokens. Zero or less means no limit.
     ///   - margin: The share of the window to keep free for the answer.
     /// - Returns: The messages to send, with what was dropped and shortened to make them fit.
-    /// - Throws: ``ProviderError/contextTooLong`` if what must be kept doesn't fit.
+    /// - Throws: `ProviderError.contextTooLong` if what must be kept doesn't fit.
     public func fit(
         system: String, messages: [ChatMessage], tools: [ToolDefinition], window: Int, margin: Double
     ) throws -> Fitted {

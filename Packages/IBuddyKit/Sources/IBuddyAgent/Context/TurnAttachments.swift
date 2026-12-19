@@ -1,4 +1,4 @@
-public import Foundation
+internal import Foundation
 public import IBuddyCore
 internal import IBuddyServices
 internal import Synchronization
