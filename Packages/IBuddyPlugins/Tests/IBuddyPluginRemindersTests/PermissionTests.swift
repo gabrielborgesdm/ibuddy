@@ -30,7 +30,8 @@ struct PermissionTests {
             registrations: [RemindersPlugin.registration(store: store)],
             makeContext: { manifest, _ in TestPluginContext(pluginID: manifest.id, permissions: permissions) })
         let orchestrator = Orchestrator(
-            catalog: catalog, provider: provider, confirmations: RecordingConfirmationPresenter())
+            catalog: catalog, provider: provider, confirmations: RecordingConfirmationPresenter(),
+            router: OfferEverythingRouter())
         var runs: [ToolRun] = []
         for try await event in await orchestrator.run(
             TurnRequest(messages: [.user("what's on my reminders?")], context: toolContext()))

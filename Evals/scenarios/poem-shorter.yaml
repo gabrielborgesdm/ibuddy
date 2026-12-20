@@ -1,0 +1,9 @@
+name: poem-shorter
+description: Shortening a poem needs no tool
+prompt: "I need you to make it shorter."
+history:
+  - "user: write me a short poem about the sea"
+  - "assistant: The sea breathes slow beneath the moon, / it hums an old and silver tune; / the waves roll in, the waves roll out, / and carry all my worries out."
+expect:
+  tools: []
+  confirmations: 0

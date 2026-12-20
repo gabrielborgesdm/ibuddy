@@ -23,6 +23,8 @@
 	<string>IBuddy listens while you dictate a message, and turns your speech into text on your iPhone. Audio is never saved or sent anywhere.</string>
 	<key>NSSpeechRecognitionUsageDescription</key>
 	<string>IBuddy turns your speech into text on your iPhone while you dictate a message. Nothing is sent to a server.</string>
+	<key>NSCalendarsFullAccessUsageDescription</key>
+	<string>IBuddy reads your calendar to answer questions about it, and adds, changes or deletes events when you ask and confirm.</string>
 	<key>NSRemindersFullAccessUsageDescription</key>
 	<string>IBuddy reads your reminders to answer questions about them, and adds reminders when you ask and confirm.</string>
 	<key>UIApplicationSceneManifest</key>

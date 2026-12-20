@@ -1,8 +1,10 @@
 public import Foundation
 internal import IBuddyAgent
 public import IBuddyCore
+internal import IBuddyPluginCalendar
 internal import IBuddyPluginReminders
 internal import IBuddyPluginSDK
+internal import IBuddyServices
 
 /// What happened when a scenario ran.
 public struct EvalOutcome: Sendable, Hashable {
@@ -23,15 +25,24 @@ public struct EvalOutcome: Sendable, Hashable {
     public let error: String?
     public let seconds: Double
 
+    /// What the model chose, when the runner was given a recorder: the plugins it opened, and whether it replied.
+    public var choices: Choices?
+    /// Whether the model opened what the scenario needs, or `nil` when it isn't graded.
+    public var openedRight: Bool?  // swiftlint:disable:this discouraged_optional_boolean
+
     /// Whether the turn ran and met every expectation.
     public var passed: Bool { failures.isEmpty && error == nil }
 }
 
-/// Runs scenarios against a provider, with the Reminders plugin over a few reminders that live in memory.
+/// Runs scenarios against a provider, with the Reminders and Calendar plugins over a few reminders and events that
+/// live in memory.
 ///
-/// Nothing touches the real Reminders app: a scenario that asks for a reminder only adds one to the fake store.
+/// Nothing touches the real Reminders or Calendar: a scenario that asks for a reminder or an event only adds one to
+/// a fake store.
 public struct EvalRunner: Sendable {
     private let provider: any LLMProvider
+    private let choices: ChoiceRecorder?
+    private let fixtures: URL
     private let now: Date
     private let timeZone: TimeZone
     private let locale: Locale
@@ -39,12 +50,18 @@ public struct EvalRunner: Sendable {
 
     /// Creates a runner.
     ///
-    /// `now` is the date the model is told, and the date the sample reminders are relative to.
+    /// `now` is the date the model is told, and the date the sample reminders are relative to. `choices` is the
+    /// recorder the provider's model reports to, so the report can say which plugins were opened. Routing is the
+    /// app's own: the model that answers chooses the plugins it needs.
     public init(
-        provider: any LLMProvider, now: Date = Date(), timeZone: TimeZone = .current, locale: Locale = .current,
-        timeLimit: Duration = .seconds(90)
+        provider: any LLMProvider, choices: ChoiceRecorder? = nil,
+        fixtures: URL = URL(fileURLWithPath: "Evals/fixtures"),
+        now: Date = Date(),
+        timeZone: TimeZone = .current, locale: Locale = .current, timeLimit: Duration = .seconds(90)
     ) {
         self.provider = provider
+        self.choices = choices
+        self.fixtures = fixtures
         self.now = now
         self.timeZone = timeZone
         self.locale = locale
@@ -55,8 +72,11 @@ public struct EvalRunner: Sendable {
     public func run(_ scenario: Scenario) async -> EvalOutcome {
         let started = ContinuousClock.now
         let confirmations = CountingApprover()
+        choices?.reset()
+        let world = catalog()
         let orchestrator = Orchestrator(
-            catalog: catalog(), provider: provider, confirmations: confirmations)
+            catalog: world, providers: [provider], confirmations: confirmations, router: PluginToolRouter(),
+            attachments: FixtureAttachmentStore(directory: fixtures))
         let request = TurnRequest(
             messages: scenario.history + [.user(scenario.prompt)],
             context: ToolContext(date: now, timeZone: timeZone, locale: locale), deadline: timeLimit)
@@ -77,17 +97,17 @@ public struct EvalRunner: Sendable {
                 }
             }
         } catch {
-            return finish(
+            return await finish(
                 scenario,
                 Run(
                     tools: tools, confirmations: confirmations.count, answer: answer, web: web,
                     error: userMessage(for: error)),
-                since: started)
+                since: started, world: world)
         }
-        return finish(
+        return await finish(
             scenario,
             Run(tools: tools, confirmations: confirmations.count, answer: answer, web: web, error: stopped),
-            since: started)
+            since: started, world: world)
     }
 
     /// What one scenario did, before it is checked against what was expected.
@@ -105,12 +125,16 @@ public struct EvalRunner: Sendable {
         var sources: [String] = []
     }
 
-    private func finish(_ scenario: Scenario, _ run: Run, since started: ContinuousClock.Instant) -> EvalOutcome {
+    private func finish(
+        _ scenario: Scenario, _ run: Run, since started: ContinuousClock.Instant, world: PluginCatalog
+    ) async -> EvalOutcome {
         let (tools, confirmations, error) = (run.tools, run.confirmations, run.error)
+        let owners = Dictionary(
+            await world.tools().map { ($0.modelName, $0.manifest.id) }, uniquingKeysWith: { first, _ in first })
         let text = run.answer.trimmingCharacters(in: .whitespacesAndNewlines)
         let elapsed = started.duration(to: .now)
         let seconds = Double(elapsed.components.seconds) + Double(elapsed.components.attoseconds) / 1e18
-        return EvalOutcome(
+        var outcome = EvalOutcome(
             scenario: scenario, toolsCalled: tools, confirmations: confirmations, answer: text,
             searched: run.web.searched, sources: run.web.sources,
             failures: error == nil
@@ -118,15 +142,24 @@ public struct EvalRunner: Sendable {
                     of: scenario.expectations, tools: tools, confirmations: confirmations, answer: text, web: run.web)
                 : [],
             error: error, seconds: seconds)
+        outcome.choices = choices?.choices
+        outcome.openedRight = Self.openedRight(scenario.expectations, choices: outcome.choices, owners: owners)
+        return outcome
     }
 
     static func failures(
         of expectations: Expectations, tools: [String], confirmations: Int, answer: String, web: Web = Web()
     ) -> [String] {
         var failures: [String] = []
+        // A turn the deadline cut off ends with no words. It must not pass just because no tool was called.
+        if answer.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            failures.append("the model gave no answer")
+        }
         if let expected = expectations.tools, expected != tools {
             failures.append("expected tools \(expected), the model called \(tools)")
         }
+        let missing = expectations.toolsInclude.filter { !tools.contains($0) }
+        if !missing.isEmpty { failures.append("expected the model to call \(missing), it called \(tools)") }
         if let expected = expectations.confirmations, expected != confirmations {
             failures.append("expected \(expected) confirmation(s), the user was asked \(confirmations)")
         }
@@ -150,7 +183,10 @@ public struct EvalRunner: Sendable {
     private func catalog() -> PluginCatalog {
         let store = FakeReminderStore(lists: ["Reminders", "Groceries"], reminders: sampleReminders())
         return PluginCatalog(
-            registrations: [RemindersPlugin.registration(store: store)],
+            registrations: [
+                RemindersPlugin.registration(store: store),
+                CalendarPlugin.registration(store: calendarStore()),
+            ],
             makeContext: { manifest, _ in
                 EvalPluginContext(pluginID: manifest.id)
             }
@@ -168,5 +204,28 @@ public struct EvalRunner: Sendable {
             ReminderItem(title: "Pay rent", due: ReminderDue(date: tomorrow, hasTime: false), listName: "Reminders"),
             ReminderItem(title: "Buy bread", due: nil, listName: "Groceries"),
         ]
+    }
+
+    /// Two calendars and three events: a stand-up with a colleague in it and lunch with Ana today, and a flight
+    /// tomorrow.
+    private func calendarStore() -> FakeCalendarStore {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = timeZone
+        func at(_ hour: Int, plus days: Int = 0) -> Date {
+            let day = calendar.date(byAdding: .day, value: days, to: now) ?? now
+            return calendar.date(bySettingHour: hour, minute: 0, second: 0, of: day) ?? day
+        }
+        return FakeCalendarStore(
+            calendars: [StoredCalendar(id: "home", title: "Home"), StoredCalendar(id: "work", title: "Work")],
+            events: [
+                StoredEvent(
+                    title: "Team stand-up", start: at(9), end: at(10), calendarID: "work",
+                    attendees: [StoredAttendee(isCurrentUser: true), StoredAttendee()]),
+                StoredEvent(
+                    title: "Lunch with Ana", location: "Cafe Central", start: at(12), end: at(13), calendarID: "home"),
+                StoredEvent(
+                    title: "Flight to Lisbon", start: at(8, plus: 1), end: at(10, plus: 1), calendarID: "home"),
+            ],
+            defaultCalendarID: "home")
     }
 }

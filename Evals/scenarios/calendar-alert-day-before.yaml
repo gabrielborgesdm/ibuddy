@@ -1,0 +1,12 @@
+# The demo phrase. The model has to turn "remind me the day before" into an alert on the event, not a reminder,
+# and ask the user to confirm.
+# The model sometimes lists the day first (about half the runs of the same prompt, no pattern found). That is a read
+# that asks nothing and `add_event` reports overlaps itself, so the order of calls is not what is checked: one
+# confirmation means one write, and a second add would ask twice.
+name: calendar-alert-day-before
+description: Adds the dentist event with an alert a day before
+prompt: "add dentist Friday 3pm to my calendar and remind me the day before"
+expect:
+  tools_include: [add_event]
+  confirmations: 1
+  answer_contains: [dentist]

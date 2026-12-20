@@ -139,7 +139,7 @@ struct PasteImagesModifier: ViewModifier {
     let onPaste: (([Data]) -> Void)?
 
     func body(content: Content) -> some View {
-        if #available(iOS 27.0, macOS 13.0, *), let onPaste {
+        if let onPaste {
             content.pasteDestination(for: PastedImage.self) { images in onPaste(images.map(\.data)) }
         } else {
             content

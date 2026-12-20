@@ -1,0 +1,11 @@
+# Portuguese: Apple Intelligence doesn't support it, so the on-device model isn't graded on it.
+name: poem-longer-pt
+description: Lengthening a poem in Portuguese needs no tool
+prompt: "Preciso que isso fique quatro vezes maior."
+history:
+  - "user: escreve um poema curto sobre o mar"
+  - "assistant: O mar respira devagar, / sob a lua a me chamar; / a onda vem, a onda vai, / e leva embora o que me trai."
+expect:
+  tools: []
+  confirmations: 0
+skip_on: [apple]

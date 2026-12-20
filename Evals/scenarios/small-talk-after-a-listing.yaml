@@ -1,0 +1,14 @@
+# Thanks right after using the calendar must not read it again.
+# Portuguese: Apple Intelligence doesn't support it, so the on-device model isn't graded on it.
+name: small-talk-after-a-listing
+description: Thanks after a listing calls no tool
+prompt: "valeu!"
+history:
+  - "user: o que tem no meu calendário hoje?"
+  - "assistant calls: list_events"
+  - "tool: list_events: Team stand-up 9:00-10:00."
+  - "assistant: Hoje você tem Team stand-up às 9:00."
+expect:
+  tools: []
+  confirmations: 0
+skip_on: [apple]

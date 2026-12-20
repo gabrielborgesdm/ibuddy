@@ -2,7 +2,7 @@
 
 ## Approach: native first
 
-The standard for iOS UI is **SwiftUI following Apple's [Human Interface Guidelines](https://developer.apple.com/design/human-interface-guidelines/)**. When the app is built with the iOS 26 SDK, system controls (navigation bars, tab bars, sheets, toolbars, buttons) get **Liquid Glass** automatically.
+The standard for iOS UI is **SwiftUI following Apple's [Human Interface Guidelines](https://developer.apple.com/design/human-interface-guidelines/)**. When the app is built with the iOS 27 SDK, system controls (navigation bars, tab bars, sheets, toolbars, buttons) get **Liquid Glass** automatically.
 
 **We don't use third-party UI kits.** They look off-platform and fall behind every iOS release. We polish with first-party APIs, and we keep a small in-house design system for the parts Apple doesn't provide: chat bubbles, the composer and result cards.
 
@@ -21,7 +21,7 @@ The standard for iOS UI is **SwiftUI following Apple's [Human Interface Guidelin
 
 ### Components
 
-`UserMessage`, `AnswerLayout`, `StreamingText`, `MarkdownText`, `Composer` (**+** menu, attachment tray, stop/send morph), `IBCard`, `IBListRow`, `ConfirmationCard`, `EmptyState`, `SourceRow`, `CitationChip`. `MessageBubble` stays for plain bubbles. `ProviderBadge` arrives with the milestone that needs it (M5).
+`UserMessage`, `AnswerLayout`, `StreamingText`, `MarkdownText`, `Composer` (**+** menu, attachment tray, stop/send morph), `IBCard` (its title is a VoiceOver heading), `IBCardSectionHeader` (a heading inside a card that groups rows, such as a day), `IBListRow`, `ConfirmationCard` (a destructive confirmation has a red "Delete" button and a trash symbol, and never offers "Always allow"; `ConfirmationSheet` scrolls it so both buttons stay reachable at the largest text size), `EmptyState`, `SourceRow`, `CitationChip`. `MessageBubble` stays for plain bubbles. `ProviderBadge` arrives with the milestone that needs it (M5).
 
 **The answer layout.** The conversation reads like ChatGPT's. The user's message is a bubble on the trailing side (`UserMessage`), with its attachments above it. An answer is full width with no bubble (`AnswerLayout`). Under it sits one 44-pt slot: while the answer streams it holds a `StreamingMarker` (a pulsing dot), and when the turn ends the same slot holds `AnswerActions` (the model that wrote the answer, Copy and Share), so the text above never moves. Before the first words, a `ThinkingIndicator` shows. While a tool runs, a `ToolStatusLine` ("Checking Reminders…") replaces it. The dots are 10 pt (scaled), hidden from VoiceOver, and still with Reduce Motion; the conversation announces each step once instead. A long-press on a message offers Copy and Select Text, and on an answer Copy, Share and Select Text. Copy and Share wait for the turn to end. **Select Text** opens a sheet with the message's own text as plain text, in a read-only text view where any part can be selected, with Done to close it. It follows Dynamic Type and scrolls when the text is long. The design system only offers the menu item (`onSelectText`); the sheet is a UIKit text view, so it lives in IBuddyUI and the conversation presents it. `CopyFeedbackButton` is the one Copy button: it shows a checkmark and "Copied" for 1.5 s, plays the success haptic and posts an announcement. The clipboard itself is a closure the screen supplies (`ibCopyText` for code blocks), so the design system doesn't touch it. The conversation opens at its latest message and follows a growing answer only while the user is at the bottom; scrolled away, it stays put and shows `JumpToLatestButton`, which jumps without animation under Reduce Motion.
 
@@ -80,7 +80,7 @@ Model output is markdown, and SwiftUI `Text` can't render block elements (lists,
 
 ## Workflow
 
-1. Mock the screen from Apple's official **iOS 26 Design Resources** (the Figma or Sketch UI kit).
+1. Mock the screen from Apple's official **iOS 27 Design Resources** (the Figma or Sketch UI kit).
 2. Build it in previews using design-system components only.
 3. Add snapshots, then run the accessibility audit.
 4. New tokens or components go here **and** in the DocC catalog of `IBuddyDesignSystem`.

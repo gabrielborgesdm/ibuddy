@@ -1,0 +1,9 @@
+name: after-poem-calendar
+description: A calendar question after a poem lists events
+prompt: "what's on my calendar today?"
+history:
+  - "user: write me a short poem about the sea"
+  - "assistant: The sea breathes slow beneath the moon, / it hums an old and silver tune; / the waves roll in, the waves roll out, / and carry all my worries out."
+expect:
+  tools_include: [list_events]
+  confirmations: 0

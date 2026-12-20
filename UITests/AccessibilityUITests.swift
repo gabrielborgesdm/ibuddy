@@ -147,6 +147,104 @@ final class AccessibilityUITests: XCTestCase {
         try app.performAccessibilityAudit { Self.isSourcesSheetPrediction($0) }
     }
 
+    /// Scenario: .spec("design-system/accessibility-audit-passes"), for a calendar card covering a week.
+    ///
+    /// The launch argument plays a Calendar plugin over a fake calendar and a model that lists the week, so the audit
+    /// sees the card's title, its day headings and its rows.
+    @MainActor
+    func testAccessibilityAuditPassesOnACalendarCard() throws {
+        let app = XCUIApplication()
+        app.launchArguments = ["--mock-provider", "--mock-calendar", "--in-memory", "--open-url", "ibuddy://quick-ask"]
+        app.launch()
+        let field = composerField(in: app)
+        XCTAssertTrue(field.waitForExistence(timeout: 10))
+        field.typeText("What's on my calendar this week?")
+        app.buttons["composer.send"].tap()
+        let standup = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Standup'")).firstMatch
+        XCTAssertTrue(standup.waitForExistence(timeout: 20), "The calendar card shows the week")
+        if app.keyboards.firstMatch.exists { app.swipeDown() }
+        app.swipeUp(velocity: .fast)  // The end of the card, with the answer under it.
+        Thread.sleep(forTimeInterval: 3)  // The scroll has settled.
+        // A screenshot first. Without it the audit ran out of time on this long card, with any exemptions.
+        _ = XCUIScreen.main.screenshot()
+        let sent = "What's on my calendar this week?"
+        // Looked up once: the audit calls the closure below for every finding, and each lookup is a round trip.
+        let title = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Apple Intelligence'")).firstMatch
+        let bars = (top: title.exists ? title.frame.maxY + 30 : 120, bottom: composerField(in: app).frame.minY)
+        try app.performAccessibilityAudit { Self.isExpectedOnACalendarCard($0, sent: sent, bars: bars) }
+    }
+
+    /// Scenario: .spec("confirmations/a-long-confirmation-at-the-largest-text-size").
+    ///
+    /// The scripted model adds an event with a long title, place and two alerts. At the largest accessibility size the
+    /// summary is longer than the sheet, so the buttons start off screen: the test scrolls to each and approves.
+    @MainActor
+    func testALongConfirmationScrollsToBothButtons() {
+        let app = XCUIApplication()
+        app.launchArguments = [
+            "--mock-provider", "--mock-calendar", "--mock-calendar-add", "--in-memory", "--open-url",
+            "ibuddy://quick-ask", "-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL",
+        ]
+        app.launch()
+        let field = composerField(in: app)
+        XCTAssertTrue(field.waitForExistence(timeout: 10))
+        field.typeText("Add the quarterly planning tomorrow")
+        app.buttons["composer.send"].tap()
+
+        let approve = app.buttons["confirmation.approve"]
+        let deny = app.buttons["confirmation.deny"]
+        XCTAssertTrue(approve.waitForExistence(timeout: 20), "The confirmation shows")
+        var scrolls = 0
+        while !(approve.isHittable && deny.isHittable), scrolls < 8 {
+            app.swipeUp()
+            scrolls += 1
+        }
+        XCTAssertTrue(approve.isHittable, "The user can reach the approve button")
+        XCTAssertTrue(deny.isHittable, "and the deny button")
+        approve.tap()
+        XCTAssertTrue(
+            app.staticTexts["Added."].waitForExistence(timeout: 20), "Approving ran the tool and the turn finished")
+    }
+
+    /// Whether an audit finding on the calendar card is one checked by hand.
+    ///
+    /// The element is read once.
+    ///
+    /// - The title menu's hit area, as everywhere (`AuditExemption.isTitleMenuButton`).
+    /// - Content scrolled under the title bar or the composer. The week is taller than the screen, so the glass bars
+    ///   blur rows under them. The audit reads that text as if it were drawn on the bar, and finds it low in contrast,
+    ///   or text that isn't an accessibility element (it names no element for that one). On a screenshot the rows are
+    ///   legible wherever they aren't under a bar, so only findings above the end of the title bar or below the top
+    ///   of the composer are let through.
+    /// - The card's secondary text (calendar, place, time, day heading) that nearly passes: the system secondary
+    ///   colour on the card's fill, as for Copy and Share, checked by eye.
+    /// - The brand tint of the message sent and of "Show all", which nearly passes as for every prominent control.
+    ///
+    /// A contrast failure on a visible row, or anything else, still fails the audit.
+    @MainActor
+    private static func isExpectedOnACalendarCard(
+        _ issue: XCUIAccessibilityAuditIssue, sent: String, bars: (top: CGFloat, bottom: CGFloat)
+    ) -> Bool {
+        guard let element = issue.element else {
+            if issue.auditType == .elementDetection { return true }
+            return issue.auditType == .contrast && issue.compactDescription == "Contrast nearly passed"
+        }
+        let label = element.label
+        switch issue.auditType {
+        case .hitRegion:
+            return element.elementType == .button && label.hasPrefix("Apple Intelligence")
+        case .contrast:
+            let frame = element.frame
+            if frame.minY < bars.top || frame.maxY > bars.bottom { return true }
+            guard issue.compactDescription == "Contrast nearly passed" else { return false }
+            return element.elementType == .staticText || label == sent || label == "Show all 14"
+        case .dynamicType:
+            return label == sent
+        default:
+            return false
+        }
+    }
+
     /// Whether an audit finding is the navigation title's menu button, which the system draws at the title's height.
     ///
     /// The same exemption as `AuditExemption.isTitleMenuButton` on the rework-chat-experience branch; use that one

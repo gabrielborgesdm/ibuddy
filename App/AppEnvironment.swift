@@ -1,6 +1,7 @@
 import Foundation
 import IBuddyAgent
 import IBuddyCore
+import IBuddyPluginCalendar
 import IBuddyPluginReminders
 import IBuddyPluginSDK
 import IBuddyProviders
@@ -42,6 +43,10 @@ final class AppEnvironment: Sendable {
         var mockProviderSearches = false
         /// With `inMemory`, the store starts with the UI tests' saved conversations.
         var seedsConversations = false
+        /// With `usesMockProvider`, Calendar runs over a fake calendar, and the mock model lists its week.
+        var usesMockCalendar = false
+        /// With ``usesMockCalendar``, the scripted model adds an event with a long title, so the confirmation is long.
+        var mockCalendarAddsAnEvent = false
 
         /// The configuration for this launch.
         static func current(
@@ -59,6 +64,8 @@ final class AppEnvironment: Sendable {
                 configuration.mockProviderAnswersSlowly = arguments.contains("--mock-slow-answer")
                 configuration.mockProviderSearches = arguments.contains("--mock-web-search")
                 configuration.seedsConversations = arguments.contains("--seed-chat")
+                configuration.usesMockCalendar = arguments.contains("--mock-calendar")
+                configuration.mockCalendarAddsAnEvent = arguments.contains("--mock-calendar-add")
             #endif
             return configuration
         }
@@ -114,8 +121,7 @@ final class AppEnvironment: Sendable {
         let memory = UserMemory(defaults: defaults)
         let permissions = SystemPermissionsBroker(adapter: EventKitPermissionAdapter())
         let catalog = Self.makeCatalog(
-            permissions: permissions, preferences: preferences, appGroupID: configuration.appGroupID,
-            inMemory: configuration.inMemory)
+            configuration, permissions: permissions, preferences: preferences)
         let sheet = ConfirmationSheetPresenter()
         let confirmations = SurfaceConfirmationPresenter(sheet)
         let (chatGPT, liveChatGPT) = Self.makeChatGPT(configuration, preferences: preferences)
@@ -127,7 +133,7 @@ final class AppEnvironment: Sendable {
             alwaysAllow: preferences,
             routing: routing,
             context: ContextAssembler(catalog: catalog, memory: memory, preferences: preferences),
-            attachments: stack.attachments)
+            router: Self.makeToolRouter(), attachments: stack.attachments)
         let models = PreferencesModelDirectory(preferences: preferences, chatGPT: chatGPT)
         let turns = ConversationTurnRunner(store: stack.conversations, orchestrator: orchestrator, models: models)
         let router = AppRouter()
@@ -280,6 +286,13 @@ extension AppEnvironment {
         return (account, account)
     }
 
+    /// Chooses the tools offered for each turn.
+    ///
+    /// The model chooses the plugins it needs, so one router serves every provider, the mock model included.
+    private static func makeToolRouter() -> any ToolRouter {
+        PluginToolRouter(log: SystemLogSink(category: "routing"))
+    }
+
     private static func makeProviders(
         _ configuration: Configuration, chatGPT account: ChatGPTAccount?
     ) -> [any LLMProvider] {
@@ -295,9 +308,13 @@ extension AppEnvironment {
                                 responses: [.threeSearches])
                             : MockProvider(
                                 id: .appleOnDevice,
-                                responses: configuration.mockProviderAnswersSlowly
-                                    ? Array(repeating: .slowText(fragments: 400, every: .milliseconds(40)), count: 4)
-                                    : [])
+                                responses: configuration.usesMockCalendar
+                                    ? (configuration.mockCalendarAddsAnEvent
+                                        ? CalendarFixture.addResponses() : CalendarFixture.responses())
+                                    : configuration.mockProviderAnswersSlowly
+                                        ? Array(
+                                            repeating: .slowText(fragments: 400, every: .milliseconds(40)), count: 4)
+                                        : [])
                 ]
                 // With the scripted ChatGPT account, a cloud model that can see images answers for it.
                 if configuration.usesMockChatGPT {
@@ -313,7 +330,8 @@ extension AppEnvironment {
         #if canImport(FoundationModels)
             providers.append(
                 AppleFoundationModelProvider(
-                    factory: SystemLanguageModelFactory(), availabilitySource: SystemLanguageModelAvailability()))
+                    factory: SystemLanguageModelFactory(log: SystemLogSink(category: "routing")),
+                    availabilitySource: SystemLanguageModelAvailability()))
         #endif
         // ChatGPT comes after the on-device model. Nothing is sent to it before the user has accepted the
         // welcome sheet, so it has no model until then.
@@ -339,14 +357,30 @@ extension AppEnvironment {
     }
 
     private static func makeCatalog(
-        permissions: SystemPermissionsBroker, preferences: UserPreferences, appGroupID: String?, inMemory: Bool
+        _ configuration: Configuration, permissions systemPermissions: SystemPermissionsBroker,
+        preferences: UserPreferences
     ) -> PluginCatalog {
+        let (appGroupID, inMemory) = (configuration.appGroupID, configuration.inMemory)
+        var pluginPermissions = systemPermissions
+        var registrations = [PluginRegistration(RemindersPlugin.self), PluginRegistration(CalendarPlugin.self)]
+        #if DEBUG
+            if configuration.usesMockCalendar {
+                // The UI tests' calendar is fake and already allowed, so no system prompt gets in the way.
+                pluginPermissions = SystemPermissionsBroker(adapter: CalendarFixture.GrantedAdapter())
+                registrations = [
+                    PluginRegistration(RemindersPlugin.self),
+                    CalendarPlugin.registration(store: CalendarFixture.store()),
+                ]
+            }
+        #endif
         let http = URLSessionHTTPClient(
             session: URLSession(configuration: .ephemeral), logSink: SystemLogSink(category: "http"))
         let base = pluginStorageDirectory(appGroupID: appGroupID, inMemory: inMemory)
         let keychain = SystemKeychain()
+        let permissions = pluginPermissions
         return PluginCatalog(
-            registrations: [PluginRegistration(RemindersPlugin.self)], isEnabled: { preferences.isPluginEnabled($0) },
+            registrations: registrations, isEnabled: { preferences.isPluginEnabled($0) },
+            log: SystemLogSink(category: "plugins"),
             makeContext: { manifest, services in
                 LivePluginContext(
                     pluginID: manifest.id, storage: AppGroupPluginStorage(directory: base, pluginID: manifest.id),

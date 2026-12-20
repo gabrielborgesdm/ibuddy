@@ -17,7 +17,7 @@ Read `docs/WRITING_A_PLUGIN.md` and the Reminders reference plugin (`Packages/IB
 1. **The OpenSpec change comes first.** If there is no change for this plugin, run `/openspec-propose add-<id>-plugin` with a `<id>` spec: one requirement per tool, and scenarios for the success path, the permission being denied, and confirmation (for tools with an effect other than `.read`).
 2. In `Packages/IBuddyPlugins/Package.swift`, add the `IBuddyPlugin<Name>` target (depending only on `IBuddyPluginSDK`) and its test target (depending also on `IBuddyTestSupport`).
 3. Create:
-   - `<Name>Plugin.swift` with the manifest: `routingHints`, `permissions`, `provides`/`requires`, `dataPolicy`, `sdkVersion`;
+   - `<Name>Plugin.swift` with the manifest: `summary` (one line, at most 200 characters, saying what the plugin's data or actions are; it becomes the description of the plugin's opener, so it is what gets the plugin opened; the name is at most 40 characters; the tool names `reply` and `open_…` are reserved), `permissions`, `provides`/`requires`, `dataPolicy`, `sdkVersion`;
    - one file per tool under `Tools/`;
    - a protocol over every system API (`<Thing>Store`), with the live implementation in the plugin and a fake in its tests;
    - `<Name>Card.swift`, built only from `IBuddyDesignSystem` components.

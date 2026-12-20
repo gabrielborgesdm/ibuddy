@@ -82,12 +82,12 @@ There are three kinds, all behind one interface:
 - The **Shortcuts bridge** (later) runs the user's Shortcuts.
 
 ```swift
-// SDK 0.3.0. `backgroundWork()` is not part of 0.3.0: it arrives with Knowledge indexing (M5),
+// SDK 0.5.0. `backgroundWork()` is not part of 0.5.0: it arrives with Knowledge indexing (M5),
 // as an additive method with a default implementation.
 protocol IBuddyPlugin: Sendable {
-    static var manifest: PluginManifest { get } // id, name, version, sdkVersion, summary, category,
-                                                // routingHints, permissions, provides, requires,
-                                                // dataPolicy (cloudAllowed)
+    static var manifest: PluginManifest { get } // id, name, version, sdkVersion, summary (one line, at most
+                                                // 200 characters; it is what routes the plugin), category,
+                                                // permissions, provides, requires, dataPolicy (cloudAllowed)
     init(context: any PluginContext)
     func tools() async -> [any AssistantTool]
     func contextProviders() -> [any ContextProvider]   // default: none
@@ -130,7 +130,7 @@ protocol PluginContext: Sendable {
 
 **Ports live below their implementers.** The SDK declares `PluginStorage` and `PermissionsBroker`, and Core declares `SecretStore`, `HTTPClient`, `AccessTokenSource` and `ConfirmationPresenter`, so the Agent, providers and plugins depend on protocols only. Services and the App implement them. `IBuddyPluginSDK` re-exports Core, so a plugin still sees `SecretStore` and `HTTPClient` through `import IBuddyPluginSDK`. `HTTPClient.lines(for:)` streams a response line by line, and its default implementation buffers through `send`.
 
-**Versioning.** `SemanticVersion.sdk` is `0.3.0`. A plugin loads only when it targets the same major version, and while the major version is 0 the same minor version too.
+**Versioning.** `SemanticVersion.sdk` is `0.5.0`. A plugin loads only when it targets the same major version, and while the major version is 0 the same minor version too.
 
 ### 3.3 Capabilities with backends the user can swap
 
@@ -199,7 +199,14 @@ Large files are cut to fit the model's window, with a notice. Indexing them for 
 `IBuddyAgent.Orchestrator` is **one code path** for the app, Siri, the Action Button and Shortcuts:
 
 1. **Assemble context:** context providers plus the project's instructions.
-2. **Route tools:** choose plugins by their `routingHints`, and include only their tools plus a few core tools. `search_knowledge` is included whenever the current scope has sources.
+2. **Route tools** (`ToolRouter`, `PluginToolRouter`). The model that answers chooses the plugins it needs, never a word list and never a second model call, so it works in any language ([ADR 0020](decisions/0020-plugins-as-skills.md)):
+   - **a cloud model gets every enabled plugin's tools** while they fit within its `maxTools`. When they don't, plugins used in the last three turns come first, then registration order, whole plugins only, and the log records it;
+   - **the on-device model gets plugins as skills.** Each enabled plugin is a `ToolGroup`, offered as an **opener**, a tool with no arguments named `open_<plugin>` and described by the plugin's manifest `summary`, next to a **`reply`** tool for answering without any app. Every plugin starts the turn closed, except one whose tool was already called after the user's latest message (a resumed turn). The provider carries the steps out inside one response with a Dynamic Profile: (1) while nothing has been called, the model must call a tool (`.chooseFirst`, `.required`) and can pick an opener, an open plugin's tool or `reply`; (2) after an opener, that plugin's tools join; (3) after a plugin's tool, every open tool and the remaining openers are `.allowed`, so the model answers or calls again; (4) after `reply`, no tools, so the model writes its answer. The model sees the whole conversation, so "make this longer" is about the poem and "and tomorrow?" is about the calendar. Openers and `reply` are the provider's own: they never reach the agent, need no confirmation and are not saved;
+   - only the tools of an open plugin can run, within `maxTools`, and a plugin whose tools don't fit gets no opener;
+   - the tool names `reply` and any starting with `open_` are reserved; the catalog leaves such a tool out and logs a developer error once;
+   - a turn limited with `allowedTools` (the calendar Siri intent) gets exactly those tools and no openers or `reply`, and its first request must call one (`.required(toolNames:)`);
+   - the context budget counts the tools in no group, the largest `maxTools` grouped definitions and the provider's own overhead;
+   - `search_knowledge` is included whenever the current scope has sources.
 3. **Route the model** (`ModelRoutingPolicy`):
    - the modes are `userDefault` (the initial one: only the preferred model), `fallbackChain` (preferred, then on-device, then others), `onDeviceOnly` and `cloudOnly`; `auto` is M3;
    - **`cloudAllowed` is enforced at every level, and the strictest setting wins**;

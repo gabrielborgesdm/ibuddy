@@ -7,7 +7,7 @@ import Testing
 @testable import IBuddyProviders
 
 @Suite("AppleFoundationModelProvider")
-struct AppleProviderTests {
+struct AppleProviderTests {  // swiftlint:disable:this type_body_length
     private let weather = LLMProviderContract.weatherTool
 
     private func provider(
@@ -283,6 +283,41 @@ struct AppleProviderTests {
             try await collect(provider, ChatRequest(turnID: UUID(), messages: [.user("hi")]))
         }
     }
+
+    @Test(.spec("providers/the-reported-context-size-is-used"))
+    func reportedContextSizeIsUsed() {
+        let reported = AppleFoundationModelProvider(
+            factory: ScriptedSessionFactory(contextSize: 8_192) { _ in },
+            availabilitySource: FixedAvailability(value: .available))
+        #expect(reported.capabilities.contextWindowTokens == 8_192)
+
+        let smaller = AppleFoundationModelProvider(
+            factory: ScriptedSessionFactory(contextSize: 2_000) { _ in },
+            availabilitySource: FixedAvailability(value: .available))
+        #expect(smaller.capabilities.contextWindowTokens == 4_096, "Never less than 4,096 tokens")
+
+        let explicit = AppleFoundationModelProvider(
+            factory: ScriptedSessionFactory(contextSize: 4_096) { _ in },
+            availabilitySource: FixedAvailability(value: .available), contextWindowTokens: 10_000)
+        #expect(explicit.capabilities.contextWindowTokens == 10_000, "A size given at creation still counts")
+    }
+
+    @Test(.spec("providers/the-on-device-model-makes-one-required-call"))
+    func requiredCallReachesTheSession() async throws {
+        let (provider, factory) = provider()
+        #expect(provider.capabilities.supportsForcedToolCalls)
+
+        _ = try await collect(
+            provider,
+            ChatRequest(
+                turnID: UUID(), messages: [.user("what's on my calendar?")], tools: [weather],
+                toolUse: .required(toolNames: [weather.name])))
+        _ = try await collect(
+            provider, ChatRequest(turnID: UUID(), messages: [.user("thanks!")], tools: [weather]))
+
+        #expect(factory.made.map(\.toolUse) == [.required(toolNames: [weather.name]), .auto])
+    }
+
 }
 
 @Suite("AppleFoundationModelProvider images")

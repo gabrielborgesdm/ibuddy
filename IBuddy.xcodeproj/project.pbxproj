@@ -13,6 +13,7 @@
 		2F38D3172DA504817165952D /* IBuddyDesignSystem in Frameworks */ = {isa = PBXBuildFile; productRef = 7200F84888AD5AE036930A11 /* IBuddyDesignSystem */; };
 		35F4177B464EF36F65787C73 /* IBuddyPluginSDK in Frameworks */ = {isa = PBXBuildFile; productRef = DF6CE9348510EEF9BFE6CBD6 /* IBuddyPluginSDK */; };
 		458AE9F45F28F722BB0F8460 /* IBuddyPluginReminders in Frameworks */ = {isa = PBXBuildFile; productRef = B2E2C70329627DDCAC50376A /* IBuddyPluginReminders */; };
+		7A3C9E1B5D2F48A6B0C1D2E3 /* IBuddyPluginCalendar in Frameworks */ = {isa = PBXBuildFile; productRef = 7A3C9E1B5D2F48A6B0C1D2E4 /* IBuddyPluginCalendar */; };
 		5A335B1D68829909AC872A90 /* IBuddyPluginSDK in Frameworks */ = {isa = PBXBuildFile; productRef = 1F0B4757E057E9AC48B742F5 /* IBuddyPluginSDK */; };
 		5F6EA1A089DBE8129B90B7DD /* IBuddyServices in Frameworks */ = {isa = PBXBuildFile; productRef = C6D499AFAA848D0C66F829D5 /* IBuddyServices */; };
 		789B1D519F8D5D14B7BF1574 /* IBuddyAgent in Frameworks */ = {isa = PBXBuildFile; productRef = 7BD955917C45A7F6F7CDE6DC /* IBuddyAgent */; };
@@ -158,6 +159,7 @@
 				789B1D519F8D5D14B7BF1574 /* IBuddyAgent in Frameworks */,
 				2101740A04C5CBFD8A80F1FC /* IBuddyUI in Frameworks */,
 				458AE9F45F28F722BB0F8460 /* IBuddyPluginReminders in Frameworks */,
+				7A3C9E1B5D2F48A6B0C1D2E3 /* IBuddyPluginCalendar in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -312,6 +314,7 @@
 				7BD955917C45A7F6F7CDE6DC /* IBuddyAgent */,
 				FA798DE9CD29D366C462219D /* IBuddyUI */,
 				B2E2C70329627DDCAC50376A /* IBuddyPluginReminders */,
+				7A3C9E1B5D2F48A6B0C1D2E4 /* IBuddyPluginCalendar */,
 			);
 			productName = IBuddy;
 			productReference = 0E5222A93FBD36BB124273F4 /* IBuddy.app */;
@@ -801,6 +804,10 @@
 		B2E2C70329627DDCAC50376A /* IBuddyPluginReminders */ = {
 			isa = XCSwiftPackageProductDependency;
 			productName = IBuddyPluginReminders;
+		};
+		7A3C9E1B5D2F48A6B0C1D2E4 /* IBuddyPluginCalendar */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = IBuddyPluginCalendar;
 		};
 		C6D499AFAA848D0C66F829D5 /* IBuddyServices */ = {
 			isa = XCSwiftPackageProductDependency;

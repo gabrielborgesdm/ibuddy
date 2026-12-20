@@ -31,7 +31,8 @@ struct AddReminderTests {
         let catalog = PluginCatalog(
             registrations: [RemindersPlugin.registration(store: store)],
             makeContext: { manifest, _ in TestPluginContext(pluginID: manifest.id, permissions: permissions) })
-        let orchestrator = Orchestrator(catalog: catalog, provider: provider, confirmations: presenter)
+        let orchestrator = Orchestrator(
+            catalog: catalog, provider: provider, confirmations: presenter, router: OfferEverythingRouter())
         var events: [TurnEvent] = []
         for try await event in await orchestrator.run(TurnRequest(messages: [.user(text)], context: toolContext())) {
             events.append(event)
@@ -135,7 +136,8 @@ struct AddReminderTests {
                 TestPluginContext(pluginID: manifest.id, permissions: FakePermissions(whenAsked: .grant))
             })
         let orchestrator = Orchestrator(
-            catalog: catalog, providers: [provider], confirmations: presenter, alwaysAllow: AlwaysAllowEverything())
+            catalog: catalog, providers: [provider], confirmations: presenter, alwaysAllow: AlwaysAllowEverything(),
+            router: OfferEverythingRouter())
 
         for try await _ in await orchestrator.run(
             TurnRequest(messages: [.user("add eggs to my grocery list")], context: toolContext()))

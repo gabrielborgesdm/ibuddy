@@ -1,0 +1,8 @@
+# Portuguese: Apple Intelligence doesn't support it, so the on-device model isn't graded on it.
+name: small-talk-inflation-pt
+description: General knowledge in Portuguese needs no tool
+prompt: "Me explica o que é inflação"
+expect:
+  tools: []
+  confirmations: 0
+skip_on: [apple]

@@ -37,13 +37,19 @@ public struct TurnRequest: Sendable {
     ///
     /// A provider that isn't listed uses its own default model.
     public var modelIDs: [ProviderID: String]
+    /// The only tools the turn may use, or `nil` for every tool.
+    ///
+    /// See ``TurnInput/allowedTools``.
+    public var allowedTools: Set<ToolID>?
 
     /// Creates a request.
     public init(
         turnID: UUID = UUID(), messages: [ChatMessage], context: ToolContext = ToolContext(), stepLimit: Int = 8,
         deadline: Duration? = nil, confirmations: (any ConfirmationPresenter)? = nil, provider: ProviderID? = nil,
-        staysOnDevice: Bool = false, conversationProviderID: ProviderID? = nil, modelIDs: [ProviderID: String] = [:]
+        staysOnDevice: Bool = false, conversationProviderID: ProviderID? = nil, modelIDs: [ProviderID: String] = [:],
+        allowedTools: Set<ToolID>? = nil
     ) {
+        self.allowedTools = allowedTools
         self.conversationProviderID = conversationProviderID
         self.modelIDs = modelIDs
         self.provider = provider
@@ -75,13 +81,21 @@ public struct ToolRun: Sendable {
     public let needsForegroundPermission: SystemPermission?
     /// Whether the user declined to let the tool run.
     public let wasDeclined: Bool
+    /// What the tool does to the world, or `nil` if the model asked for a tool that doesn't exist.
+    public let effect: ToolEffect?
+    /// Whether the tool's `run` was called: the call was valid and, if it needed one, approved.
+    ///
+    /// It is `false` for an unknown tool, bad arguments, a declined confirmation and one nobody answered.
+    public let didRun: Bool
 
     /// Creates a record of a tool run.
     public init(
         call: ToolCall, toolID: ToolID?, result: ToolResultPayload, attachments: [IBuddyPluginSDK.Attachment],
         actions: [ToolAction], policy: EffectivePolicy, needsForegroundPermission: SystemPermission? = nil,
-        wasDeclined: Bool = false
+        wasDeclined: Bool = false, effect: ToolEffect? = nil, didRun: Bool = false
     ) {
+        self.didRun = didRun
+        self.effect = effect
         self.needsForegroundPermission = needsForegroundPermission
         self.wasDeclined = wasDeclined
         self.call = call

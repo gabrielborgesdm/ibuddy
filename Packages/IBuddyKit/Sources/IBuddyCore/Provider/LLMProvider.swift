@@ -94,6 +94,22 @@ public struct ProviderCapabilities: Sendable, Hashable {
     ///
     /// Only meaningful when ``supportsVision`` is `true`.
     public var tokensPerImage: Int
+    /// Whether a request can require the model's first response to be a call to one of its tools.
+    ///
+    /// The agent sets ``ChatRequest/toolUse`` to ``ToolUse/required(toolNames:)`` only for a provider that
+    /// declares this. `false` by default.
+    public var supportsForcedToolCalls: Bool
+    /// Whether the provider keeps a request's ``ChatRequest/toolGroups`` closed until the model opens them,
+    /// and honours ``ToolUse/chooseFirst``.
+    ///
+    /// A provider that doesn't declare it is offered every tool at once. `false` by default.
+    public var supportsToolGroups: Bool
+    /// How many characters the provider adds to the context for tool groups, besides the tools themselves:
+    /// its reply call and its instruction line. 0 by default.
+    public var toolGroupOverheadCharacters: Int
+    /// How many characters the provider adds to the context for each group's opener, besides the group's name
+    /// and description. 0 by default.
+    public var openerOverheadCharacters: Int
 
     /// Creates a capability description.
     public init(
@@ -105,9 +121,17 @@ public struct ProviderCapabilities: Sendable, Hashable {
         contextWindowTokens: Int,
         knowledgeCutoff: Date? = nil,
         maxTools: Int,
-        tokensPerImage: Int = 1_000
+        tokensPerImage: Int = 1_000,
+        supportsForcedToolCalls: Bool = false,
+        supportsToolGroups: Bool = false,
+        toolGroupOverheadCharacters: Int = 0,
+        openerOverheadCharacters: Int = 0
     ) {
+        self.supportsToolGroups = supportsToolGroups
+        self.toolGroupOverheadCharacters = toolGroupOverheadCharacters
+        self.openerOverheadCharacters = openerOverheadCharacters
         self.tokensPerImage = tokensPerImage
+        self.supportsForcedToolCalls = supportsForcedToolCalls
         self.supportsStreaming = supportsStreaming
         self.supportsToolCalling = supportsToolCalling
         self.supportsVision = supportsVision

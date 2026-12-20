@@ -30,8 +30,7 @@ public actor Orchestrator {
     ///   - clock: Measures turn deadlines. Tests pass a fake one.
     ///   - context: Builds the system message of every request. By default it has the date, time, time zone
     ///     and locale, and what enabled plugins add.
-    ///   - router: Chooses which tools are offered for each request. By default, the ones whose plugin's
-    ///     routing hints match the request.
+    ///   - router: Chooses which tools are offered for each turn, and whether the model must call one first.
     ///   - attachments: Where the files of a message's attachments are read from. Without it, attachments
     ///     reach the model as "no longer available".
     public init(
@@ -39,7 +38,7 @@ public actor Orchestrator {
         alwaysAllow: any AlwaysAllowStore = NoAlwaysAllow(),
         routing: @escaping @Sendable () -> RoutingConfiguration = { RoutingConfiguration() },
         clock: any Clock<Duration> = ContinuousClock(), context: ContextAssembler? = nil,
-        router: any ToolRouter = KeywordToolRouter(), attachments: (any AttachmentStore)? = nil
+        router: any ToolRouter, attachments: (any AttachmentStore)? = nil
     ) {
         self.attachments = attachments
         self.catalog = catalog
@@ -56,7 +55,7 @@ public actor Orchestrator {
     public init(
         catalog: PluginCatalog, provider: any LLMProvider, confirmations: any ConfirmationPresenter,
         clock: any Clock<Duration> = ContinuousClock(), context: ContextAssembler? = nil,
-        router: any ToolRouter = KeywordToolRouter()
+        router: any ToolRouter
     ) {
         self.init(
             catalog: catalog, providers: [provider], confirmations: confirmations, clock: clock, context: context,
@@ -148,7 +147,7 @@ public actor Orchestrator {
         // What the turn starts with: restricted or untrusted history, and context from restricted plugins.
         var policy = EffectivePolicy.ofHistory(messages).combining(await context.policy(for: request.context))
         if policy != .initial { sink(.policyChanged(policy)) }
-        let available = await catalog.tools()
+        let available = await catalog.tools().filter { request.allowedTools?.contains($0.toolID) ?? true }
         while true {
             if control.isExpired { return .needsHandoff(TurnCheckpoint(messages: messages)) }
             let response: Response

@@ -28,7 +28,9 @@ extension Orchestrator {
         do {
             try match.tool.parameters.validate(call.arguments)
         } catch {
-            return failure(call, match.toolID, "Invalid arguments for '\(call.name)': \(describe(error))")
+            return failure(
+                call, match.toolID, "Invalid arguments for '\(call.name)': \(describe(error))",
+                effect: match.tool.effect)
         }
         if let refused = await askIfNeeded(match, call, tainted: tainted, in: turn) { return refused }
         try Task.checkCancellation()
@@ -51,7 +53,8 @@ extension Orchestrator {
             call: call, toolID: match.toolID,
             result: ToolResultPayload(callID: call.id, name: call.name, content: content, isError: output.isError),
             attachments: output.attachments, actions: output.actions, policy: policy,
-            needsForegroundPermission: output.needsForegroundPermission)
+            needsForegroundPermission: output.needsForegroundPermission, effect: match.tool.effect,
+            didRun: true)
     }
 
     /// Asks the user when the tool needs it, and returns the failure to report when they don't approve.
@@ -69,9 +72,11 @@ extension Orchestrator {
             if always, ConfirmationPolicy.offersAlwaysAllow(for: effect) { alwaysAllow.allowAlways(match.toolID) }
             return nil
         case .deny:
-            return failure(call, match.toolID, "The user declined to run '\(call.name)'.", declined: true)
+            return failure(
+                call, match.toolID, "The user declined to run '\(call.name)'.", declined: true, effect: effect)
         case .dismissed:
-            return failure(call, match.toolID, "The user did not answer, so '\(call.name)' was not run.")
+            return failure(
+                call, match.toolID, "The user did not answer, so '\(call.name)' was not run.", effect: effect)
         }
     }
 
@@ -84,19 +89,22 @@ extension Orchestrator {
             ?? "Run \(call.name) with \(Self.json(call.arguments))"
         let request = ConfirmationRequest(
             toolID: match.toolID, summary: summary,
-            allowsAlwaysAllow: ConfirmationPolicy.offersAlwaysAllow(for: match.tool.effect), reason: reason)
+            allowsAlwaysAllow: ConfirmationPolicy.offersAlwaysAllow(for: match.tool.effect), reason: reason,
+            isDestructive: match.tool.effect == .destructive)
         sink(.confirmationNeeded(request))
         // Waiting for the user doesn't count toward the turn's deadline.
         return await TurnTimeBudget.paused { await presenter.confirm(request) }
     }
 
-    func failure(_ call: ToolCall, _ toolID: ToolID?, _ message: String, declined: Bool = false) -> ToolRun {
+    func failure(
+        _ call: ToolCall, _ toolID: ToolID?, _ message: String, declined: Bool = false, effect: ToolEffect? = nil
+    ) -> ToolRun {
         ToolRun(
             call: call, toolID: toolID,
             result: ToolResultPayload(
                 callID: call.id, name: call.name, content: Self.json(.object(["error": .string(message)])),
                 isError: true),
-            attachments: [], actions: [], policy: .initial, wasDeclined: declined)
+            attachments: [], actions: [], policy: .initial, wasDeclined: declined, effect: effect)
     }
 
     func describe(_ error: any Error) -> String {

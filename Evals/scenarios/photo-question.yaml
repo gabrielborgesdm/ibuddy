@@ -1,0 +1,10 @@
+# "this" is the photo from the earlier message. The image is the file in Evals/fixtures.
+name: photo-question
+description: A question about an earlier photo needs no tool
+prompt: "Yeah, do you think this is young or older?"
+history:
+  - "user with image dog.jpg: What is in this photo?"
+  - "assistant: It's a black, white and tan dog sitting on a pavement in a harness, on a leash."
+expect:
+  tools: []
+  confirmations: 0

@@ -24,26 +24,27 @@ extension Orchestrator {
     /// - Returns: Each provider's status.
     func statuses(models: [ProviderID: String] = [:]) async -> [ProviderStatus] {
         // The tools are only needed to size the images a vision model takes, so they are read on first use.
-        var tools: [ToolDefinition]?
+        var catalogTools: [CatalogTool]?
         var result: [ProviderStatus] = []
         for provider in providers {
             let capabilities = provider.capabilities(forModel: models[provider.id])
             var maxImages: Int?
             if capabilities.supportsVision {
-                if tools == nil {
-                    tools = await catalog.tools().map {
-                        ToolDefinition(
-                            name: $0.modelName, description: $0.tool.description, parameters: $0.tool.parameters)
-                    }
-                }
+                if catalogTools == nil { catalogTools = await catalog.tools() }
+                let tools = (capabilities.supportsToolCalling ? catalogTools : nil) ?? []
                 // A message with images is untrusted, so its turn's system message always carries the notice.
                 let system =
                     await context.systemMessage(
                         for: ToolContext(), destination: capabilities.isOnDevice ? .onDevice : .cloud)
                     + "\n\n" + UntrustedContentWrapper.systemNotice
-                let fixed = ImageCapacity.worstCaseFixedTokens(
-                    system: system, tools: capabilities.supportsToolCalling ? (tools ?? []) : [],
-                    maxTools: capabilities.maxTools, estimator: provider.tokenEstimator)
+                let counted = ToolGroupBudget(
+                    definitions: tools.map {
+                        ToolDefinition(
+                            name: $0.modelName, description: $0.tool.description, parameters: $0.tool.parameters)
+                    },
+                    groups: capabilities.supportsToolGroups ? ToolGroup.groups(of: tools) : [],
+                    capabilities: capabilities, offerLimit: capabilities.maxTools)
+                let fixed = counted.worstCaseFixedTokens(system: system, estimator: provider.tokenEstimator)
                 maxImages = ImageCapacity.maxImages(
                     window: capabilities.contextWindowTokens, fixed: fixed, tokensPerImage: capabilities.tokensPerImage)
             }

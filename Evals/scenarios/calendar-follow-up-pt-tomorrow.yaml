@@ -1,0 +1,13 @@
+# Portuguese: Apple Intelligence doesn't support it, so the on-device model isn't graded on it.
+name: calendar-follow-up-pt-tomorrow
+description: "e amanhã?" after a listing reads the calendar again
+prompt: "e amanhã?"
+history:
+  - "user: o que tem no meu calendário hoje?"
+  - "assistant calls: list_events"
+  - "tool: list_events: Team stand-up 9:00-10:00, Lunch with Ana 12:00-13:00."
+  - "assistant: Hoje você tem Team stand-up às 9:00 e almoço com a Ana às 12:00."
+expect:
+  tools_include: [list_events]
+  confirmations: 0
+skip_on: [apple]

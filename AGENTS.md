@@ -4,7 +4,7 @@ This is the single source of truth for working in this repo. `CLAUDE.md` points 
 
 ## What this is
 
-IBuddy is an iOS 26+ AI assistant written in Swift 6 and SwiftUI. It works with several model providers, has plugins, and can be invoked from the Action Button, Siri and Shortcuts. The architecture is in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) and the plan is in [docs/ROADMAP.md](docs/ROADMAP.md).
+IBuddy is an iOS 27+ AI assistant written in Swift 6 and SwiftUI. It works with several model providers, has plugins, and can be invoked from the Action Button, Siri and Shortcuts. The architecture is in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) and the plan is in [docs/ROADMAP.md](docs/ROADMAP.md).
 
 ## Commands
 

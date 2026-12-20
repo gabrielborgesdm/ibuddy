@@ -29,7 +29,7 @@ public final class ConversationTurnRunner: TurnRunner {
                 conversationID: input.conversationID,
                 newMessage: NewUserMessage(text: input.text, attachments: input.attachments), surface: input.surface,
                 deadline: input.deadline, stepLimit: input.stepLimit,
-                confirmations: input.confirmations, provider: nil))
+                confirmations: input.confirmations, provider: nil, allowedTools: input.allowedTools))
     }
 
     public func resume(
@@ -39,7 +39,7 @@ public final class ConversationTurnRunner: TurnRunner {
         start(
             Job(
                 conversationID: conversationID, newMessage: nil, surface: surface, deadline: deadline, stepLimit: 8,
-                confirmations: confirmations, provider: provider))
+                confirmations: confirmations, provider: provider, allowedTools: nil))
     }
 
     /// Everything one turn needs to run.
@@ -53,6 +53,8 @@ public final class ConversationTurnRunner: TurnRunner {
         let confirmations: (any ConfirmationPresenter)?
         /// The provider a stopped turn is answered with, when resuming one.
         let provider: ProviderID?
+        /// The only tools the turn may use, or `nil` for every tool.
+        let allowedTools: Set<ToolID>?
     }
 
     // MARK: Starting
@@ -94,10 +96,16 @@ public final class ConversationTurnRunner: TurnRunner {
         let resume = try await resume(job, model: model)
         let staysOnDevice = (conversation?.staysOnDevice ?? false) || resume.staysOnDevice
         if job.newMessage != nil { try await store.retireStops(in: conversationID) }
-        var messages = ConversationHistory.messages(
-            from: try await store.messages(in: conversationID).replacingHandoffPartials(using: store))
+        let saved = try await store.messages(in: conversationID).replacingHandoffPartials(using: store)
+        var messages = ConversationHistory.messages(from: saved)
+        // A turn that continues keeps the limit its user message started with.
+        var allowedTools = job.allowedTools
         if let newMessage = job.newMessage {
-            messages.append(try await append(newMessage, to: conversationID))
+            messages.append(try await append(newMessage, allowedTools: job.allowedTools, to: conversationID))
+        } else if allowedTools == nil {
+            allowedTools = saved.last { $0.role == .user }?.allowedTools.map {
+                Set($0.compactMap(ToolID.init(rawValue:)))
+            }
         }
 
         var recorder = TurnRecorder(store: store, conversationID: conversationID, resumedStop: resume.stopMessage)
@@ -106,7 +114,8 @@ public final class ConversationTurnRunner: TurnRunner {
             stepLimit: job.stepLimit, deadline: job.deadline, confirmations: job.confirmations,
             provider: resume.provider, staysOnDevice: staysOnDevice,
             conversationProviderID: model.map { ProviderID($0.providerID) },
-            modelIDs: model.flatMap { choice in choice.modelID.map { [ProviderID(choice.providerID): $0] } } ?? [:])
+            modelIDs: model.flatMap { choice in choice.modelID.map { [ProviderID(choice.providerID): $0] } } ?? [:],
+            allowedTools: allowedTools)
         do {
             try await stream(request, model: model, recorder: &recorder, continuation: continuation)
         } catch {
@@ -157,12 +166,17 @@ public final class ConversationTurnRunner: TurnRunner {
     }
 
     /// Saves the user's new message, titles the conversation from it, and returns it as the model sees it.
-    private func append(_ newMessage: NewUserMessage, to conversationID: UUID) async throws -> ChatMessage {
+    ///
+    /// A turn limited to some tools saves them with the message, so the turn is limited the same way when it
+    /// continues.
+    private func append(
+        _ newMessage: NewUserMessage, allowedTools: Set<ToolID>?, to conversationID: UUID
+    ) async throws -> ChatMessage {
         let hasAttachments = !newMessage.attachments.isEmpty
         _ = try await store.append(
             NewMessage(
                 role: .user, content: newMessage.text, containsUntrusted: hasAttachments,
-                inputAttachments: newMessage.attachments),
+                inputAttachments: newMessage.attachments, allowedTools: allowedTools?.map(\.description).sorted()),
             to: conversationID)
         if let title = ConversationTitle.make(from: newMessage.text)
             ?? ConversationTitle.make(fromAttachments: newMessage.attachments)

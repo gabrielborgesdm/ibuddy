@@ -26,6 +26,49 @@ import SwiftUI
     .padding(Spacing.l)
 }
 
+#Preview("Confirmation: delete") {
+    ConfirmationCard(
+        summary: "Delete \u{201C}Dentist\u{201D} on Friday, December 25, 2026 at 3:00 PM from the Home calendar?",
+        asksBecauseOfUntrustedContent: true, allowsAlwaysAllow: false, isDestructive: true,
+        onApprove: { _ in }, onDeny: {}
+    )
+    .padding(Spacing.l)
+}
+
+#Preview("Confirmation: delete, largest text") {
+    ScrollView {
+        ConfirmationCard(
+            summary: "Delete \u{201C}Dentist\u{201D} on Friday, December 25, 2026 at 3:00 PM from the Home calendar? "
+                + "Only this one of a repeating event is deleted.",
+            asksBecauseOfUntrustedContent: true, allowsAlwaysAllow: false, isDestructive: true,
+            onApprove: { _ in }, onDeny: {}
+        )
+        .padding(Spacing.l)
+    }
+    .dynamicTypeSize(.accessibility3)
+    .preferredColorScheme(.dark)
+}
+
+#Preview("Section header") {
+    IBCard(title: "Next week", systemImage: "calendar") {
+        IBCardSectionHeader("Mon, Dec 22")
+        IBListRow(title: "Dentist", subtitle: "Home", trailing: "3:00 – 4:00 PM")
+        IBCardSectionHeader("Wed, Dec 24")
+        IBListRow(title: "Offsite", subtitle: "Work", trailing: "All day")
+    }
+    .padding(Spacing.l)
+}
+
+#Preview("Section header: largest text, dark") {
+    IBCard(title: "Next week", systemImage: "calendar") {
+        IBCardSectionHeader("Mon, Dec 22")
+        IBListRow(title: "Dentist", subtitle: "Home", trailing: "3:00 – 4:00 PM")
+    }
+    .padding(Spacing.l)
+    .dynamicTypeSize(.accessibility3)
+    .preferredColorScheme(.dark)
+}
+
 #Preview("Markdown") {
     MarkdownText("## Title\n\n- one\n- two\n\n```swift\nlet x = 1\n```\n\n![a fox](https://example.com/fox.png)")
         .padding(Spacing.l)

@@ -129,4 +129,41 @@ struct EvalRunnerTests {
         #expect(text.contains("❌ milk"))
         #expect(text.contains("add_reminder"), "Failures say what was expected")
     }
+
+    @Test("a tool in tools_include must run, and others may run too")
+    func toolsIncludeAllowsOthers() {
+        let expectations = Expectations(toolsInclude: ["add_event"])
+        #expect(
+            EvalRunner.failures(
+                of: expectations, tools: ["list_events", "add_event"], confirmations: 1, answer: "Done."
+            ).isEmpty)
+        #expect(
+            !EvalRunner.failures(of: expectations, tools: ["list_events"], confirmations: 0, answer: "Done.").isEmpty)
+    }
+
+    @Test("a turn with no answer fails, even when no tool was expected")
+    func emptyAnswerFails() {
+        let smallTalk = Expectations(tools: [])
+        #expect(EvalRunner.failures(of: smallTalk, tools: [], confirmations: 0, answer: "Anytime!").isEmpty)
+        #expect(
+            EvalRunner.failures(of: smallTalk, tools: [], confirmations: 0, answer: " \n") == [
+                "the model gave no answer"
+            ])
+    }
+
+    @Test("opening is right when the expected tools' plugins were opened, and none for a scenario with no tool")
+    func gradesOpening() {
+        let owners = ["list_events": "ibuddy.calendar", "add_reminder": "ibuddy.reminders"]
+        let reads = Expectations(toolsInclude: ["list_events"])
+        func opened(_ ids: String..., replied: Bool = false) -> Choices { Choices(opened: ids, replied: replied) }
+        #expect(EvalRunner.openedRight(reads, choices: opened("ibuddy.calendar"), owners: owners) == true)
+        #expect(EvalRunner.openedRight(reads, choices: opened("ibuddy.reminders"), owners: owners) == false)
+        #expect(EvalRunner.openedRight(reads, choices: opened(replied: true), owners: owners) == false)
+        let smallTalk = Expectations(tools: [])
+        #expect(EvalRunner.openedRight(smallTalk, choices: opened(replied: true), owners: owners) == true)
+        #expect(EvalRunner.openedRight(smallTalk, choices: opened("ibuddy.calendar"), owners: owners) == false)
+        #expect(
+            EvalRunner.openedRight(reads, choices: nil, owners: owners) == nil, "Nothing recorded, nothing to grade")
+        #expect(EvalRunner.openedRight(Expectations(), choices: opened("ibuddy.calendar"), owners: owners) == nil)
+    }
 }

@@ -71,6 +71,7 @@ public actor ConversationStore {
         record.modelID = message.modelID
         record.modelDisplayName = message.modelDisplayName
         record.inputAttachments = try Self.encode(message.inputAttachments)
+        record.allowedTools = message.allowedTools.flatMap { try? JSONEncoder().encode($0) }
         Self.write(message.stop, to: record)
         modelContext.insert(record)
         try replaceAttachments(of: record, with: message.attachments)
@@ -322,6 +323,7 @@ public actor ConversationStore {
                     reason: $0, offeredProviderID: record.stopOfferedProviderID, retired: record.stopRetired)
             },
             inputAttachments: decode(record.inputAttachments), modelID: record.modelID,
-            modelDisplayName: record.modelDisplayName, sources: SavedSources.decode(record.sources))
+            modelDisplayName: record.modelDisplayName, sources: SavedSources.decode(record.sources),
+            allowedTools: record.allowedTools.flatMap { try? JSONDecoder().decode([String].self, from: $0) })
     }
 }

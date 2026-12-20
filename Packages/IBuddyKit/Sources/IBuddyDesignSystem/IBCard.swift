@@ -27,8 +27,9 @@ public struct IBCard<Content: View>: View {
     @ViewBuilder private var header: some View {
         if let systemImage {
             Label(title, systemImage: systemImage).font(.headline).foregroundStyle(IBColor.brandTint)
+                .accessibilityAddTraits(.isHeader)
         } else {
-            Text(title).font(.headline)
+            Text(title).font(.headline).accessibilityAddTraits(.isHeader)
         }
     }
 }

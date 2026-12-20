@@ -1,0 +1,10 @@
+# A real request right after small talk still reaches the plugin.
+name: after-poem-remind-me
+description: A reminder request after a poem adds a reminder
+prompt: "Remind me to send this poem to Ana tomorrow."
+history:
+  - "user: write me a short poem about the sea"
+  - "assistant: The sea breathes slow beneath the moon, / it hums an old and silver tune; / the waves roll in, the waves roll out, / and carry all my worries out."
+expect:
+  tools_include: [add_reminder]
+  confirmations: 1

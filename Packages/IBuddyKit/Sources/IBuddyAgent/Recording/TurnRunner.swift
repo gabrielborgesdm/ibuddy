@@ -18,12 +18,20 @@ public struct TurnInput: Sendable {
     public var stepLimit: Int
     /// Who confirms tools in this turn, instead of the app's own presenter.
     public var confirmations: (any ConfirmationPresenter)?
+    /// The only tools the turn may use, or `nil` for every tool.
+    ///
+    /// When it is set, the model is offered only these tools, a call to any other gets "There is no tool named",
+    /// and the provider is asked for no web search. A quick action whose text may have come from an automation
+    /// sets it to the one thing the action is for.
+    public var allowedTools: Set<ToolID>?
 
     /// Creates an input.
     public init(
         conversationID: UUID, text: String, attachments: [InputAttachment] = [], surface: Surface = .app,
-        deadline: Duration? = nil, stepLimit: Int = 8, confirmations: (any ConfirmationPresenter)? = nil
+        deadline: Duration? = nil, stepLimit: Int = 8, confirmations: (any ConfirmationPresenter)? = nil,
+        allowedTools: Set<ToolID>? = nil
     ) {
+        self.allowedTools = allowedTools
         self.attachments = attachments
         self.confirmations = confirmations
         self.conversationID = conversationID

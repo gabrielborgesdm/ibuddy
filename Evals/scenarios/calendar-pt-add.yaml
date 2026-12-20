@@ -1,0 +1,8 @@
+# Portuguese: Apple Intelligence doesn't support it, so the on-device model isn't graded on it.
+name: calendar-pt-add
+description: A Portuguese request adds an event after asking, reading first is allowed
+prompt: "Marca dentista sexta às 15h"
+expect:
+  tools_include: [add_event]
+  confirmations: 1
+skip_on: [apple]

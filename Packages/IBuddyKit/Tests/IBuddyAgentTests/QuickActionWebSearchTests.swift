@@ -94,7 +94,8 @@ struct QuickActionWebSearchTests {
         let question = try #require(requests.first?.spokenQuestion)
         #expect(question.hasPrefix("Add “Watch the eclipse”"), "Siri says what it will do")
         #expect(
-            question.contains("Asking because this conversation used results from the web"), "…and why it asks")
+            question.contains("Asking because this conversation used content that someone else may have written"),
+            "…and why it asks")
         #expect(add.calls.count == 1, "…then adds it once confirmed")
     }
 
