@@ -24,4 +24,4 @@ We record significant decisions as [MADR](https://adr.github.io/madr/) files: `N
 | [0018](0018-on-device-attachment-extraction.md) | Attachments are read on the device, with an in-house OOXML reader | Accepted |
 | [0019](0019-ios-27-minimum.md) | iOS 27 and macOS 27 are the minimum | Accepted |
 | [0020](0020-plugins-as-skills.md) | The model that answers chooses the plugins it needs | Accepted |
-| [0021](0021-lighter-lock-in.md) | Lock in with fewer scenarios, the cheapest test, and full audits before a release | Accepted |
+| [0021](0021-lighter-lock-in.md) | Lock in with fewer scenarios, the cheapest test, and the Simulator before a release | Accepted |
