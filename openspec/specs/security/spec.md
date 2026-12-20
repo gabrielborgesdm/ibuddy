@@ -18,7 +18,7 @@ After untrusted content has entered a turn, every tool with effect `write`, `ext
 
 #### Scenario: Untrusted content forces confirmation
 - **WHEN** an untrusted tool result entered the turn and the model then calls a write tool the user always-allowed
-- **THEN** the confirmation is shown anyway
+- **THEN** the confirmation is shown anyway, and says it is asking because this conversation used content that someone else may have written
 
 #### Scenario: Trusted-only turn respects always-allow
 - **WHEN** no untrusted content entered the turn and the model calls a write tool the user always-allowed
@@ -191,7 +191,7 @@ A turn in which the model searched the web SHALL count as having received untrus
 
 #### Scenario: Search forces confirmation
 - **WHEN** ChatGPT searches the web and then, in the same response, calls a write tool the user always-allowed
-- **THEN** the confirmation is shown anyway, and says it is asking because this conversation used results from the web (the same line covers an attachment, which is untrusted too)
+- **THEN** the confirmation is shown anyway, and says it is asking because this conversation used content that someone else may have written (the same line covers attachments and any other untrusted result)
 
 #### Scenario: Confirmation denied after a search
 - **WHEN** ChatGPT searches the web, calls a write tool, and the user denies the confirmation
