@@ -252,7 +252,13 @@ private actor DictationSession {
             let tap = TapProcessor(from: inputFormat, to: analyzerFormat, input: input, events: events)
         else { throw DictationError.failed }
         node.removeTap(onBus: 0)
-        node.installTap(onBus: 0, bufferSize: 4096, format: inputFormat) { buffer, _ in tap.process(buffer) }
+        // The throwing tap of iOS and macOS 27. The SDK has no Swift refinement for it yet, so it is imported under
+        // its `__` name, with the error parameter replaced by `()`.
+        do {
+            try node.__installTap(onBus: 0, bufferSize: 4096, format: inputFormat, error: ()) { buffer, _ in
+                tap.process(buffer)
+            }
+        } catch { throw DictationError.failed }
         engine.prepare()
         do { try engine.start() } catch { throw DictationError.failed }
     }
@@ -266,12 +272,11 @@ private actor DictationSession {
             for await _ in configurations { await self?.restartCapture() }
         }
         #if os(iOS)
+            // A call or Siri taking the microphone deactivates the session (iOS 27 replaces the interruption
+            // notification's "began" with this one).
             let interruptions = notifications.notifications(
-                named: AVAudioSession.interruptionNotification, object: AVAudioSession.sharedInstance()
-            ).filter { notification in
-                let raw = notification.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt
-                return raw.flatMap(AVAudioSession.InterruptionType.init(rawValue:)) == .began
-            }
+                named: AVAudioSession.didBecomeInactiveNotification, object: AVAudioSession.sharedInstance()
+            ).map { _ in () }
             interruptionTask = Task { [weak self] in
                 for await _ in interruptions { await self?.interrupt() }
             }
