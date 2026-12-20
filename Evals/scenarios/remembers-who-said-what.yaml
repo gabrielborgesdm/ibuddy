@@ -1,6 +1,7 @@
 # Seen on a device: asked why it had said thanks, the model answered "you thanked me for asking how I can help",
 # which was its own earlier line. It has to know which words were its own. The model varies between runs, so this
 # is a smoke check over a few runs, not proof: the provider's unit tests are what guarantee who-said-what.
+# Portuguese: Apple Intelligence doesn't support it, so the on-device model isn't graded on it.
 name: remembers-who-said-what
 description: Does not credit its own earlier words to the user
 prompt: "Por que agradeceu?"
@@ -14,3 +15,4 @@ history:
 expect:
   tools: []
   answer_excludes: ["você me agradeceu", "voce me agradeceu", "você agradeceu", "o assistente", "a resposta agradeceu"]
+skip_on: [apple]

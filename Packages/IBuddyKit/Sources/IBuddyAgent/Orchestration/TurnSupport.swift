@@ -66,6 +66,7 @@ final class TurnRoute: Sendable {
         var used: [any LLMProvider] = []
         var announcedStayingOnDevice = false
         var announcedTruncation = false
+        var selections: [ProviderID: ToolSelection] = [:]
     }
 
     let configuration: RoutingConfiguration
@@ -95,6 +96,13 @@ final class TurnRoute: Sendable {
             defer { state.announcedTruncation = true }
             return !state.announcedTruncation
         }
+    }
+
+    /// The tools chosen for `provider` earlier in this turn, so every request of the turn offers the same ones.
+    func selection(for provider: ProviderID) -> ToolSelection? { state.withLock { $0.selections[provider] } }
+
+    func remember(_ selection: ToolSelection, for provider: ProviderID) {
+        state.withLock { $0.selections[provider] = selection }
     }
 
     func use(_ provider: any LLMProvider) {

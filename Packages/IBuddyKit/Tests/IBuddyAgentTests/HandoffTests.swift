@@ -43,6 +43,23 @@ struct HandoffTests {
         #expect(saved.last?.status != .failed)
     }
 
+    @Test("the line about carrying on in the app has none of the model's words")
+    func continuationLineIsIBuddys() async throws {
+        let rig = try QuickActionTests.rig(responses: [Self.slowStart, .text("Here is the rest.")])
+
+        let result = await askUntilHandoff(rig)
+
+        #expect(result.message.contains("Looking into it."), "The answer is kept for the app and Shortcuts")
+        let line = try #require(result.continuationLine)
+        #expect(!line.contains("Looking into it."), "\(line)")
+        #expect(result.spokenContinuation == line)
+        #expect(result.message.hasSuffix(line), "It is the line the message ends with")
+
+        let finished = try QuickActionTests.rig(responses: [.text("All done.")])
+        let done = await finished.quickAction.ask("go", confirmations: RecordingConfirmationPresenter())
+        #expect(done.continuationLine == nil && done.spokenContinuation == nil, "A turn that finishes has none")
+    }
+
     @Test(.spec("quick-actions/continue-in-ibuddy"))
     func continueInIBuddy() async throws {
         let rig = try QuickActionTests.rig(responses: [Self.slowStart, .text("Here is the rest.")], appIsActive: true)

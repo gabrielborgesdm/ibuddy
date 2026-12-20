@@ -20,7 +20,9 @@ for scheme in "${SCHEMES[@]}"; do
   if ! grep -q 'BUILD DOCUMENTATION SUCCEEDED' "$LOG"; then
     echo "✘ docc: $scheme failed to build"; tail -20 "$LOG"; STATUS=1; continue
   fi
-  PROBLEMS="$(grep -E "^$ROOT/Packages/[^ ]*/Sources/[^ ]*: (warning|error):" "$LOG" | sort -u || true)"
+  # Compiler deprecations aren't documentation problems: the lint and build own those, so they don't fail DocC.
+  PROBLEMS="$(grep -E "^$ROOT/Packages/[^ ]*/Sources/[^ ]*: (warning|error):" "$LOG" | grep -v ": warning: .*deprecated" \
+    | sort -u || true)"
   if [[ -n "$PROBLEMS" ]]; then
     echo "✘ docc: $scheme has documentation warnings"; echo "$PROBLEMS"; STATUS=1
   else

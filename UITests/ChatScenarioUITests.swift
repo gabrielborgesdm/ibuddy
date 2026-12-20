@@ -36,7 +36,7 @@ final class ChatScenarioUITests: XCTestCase {
         // blurred under the navigation bar and the composer's glass, which the contrast, Dynamic Type and text
         // detection checks misread. Those checks run on the same pieces in the chat audit and the largest-size
         // snapshots.
-        try app.performAccessibilityAudit(for: .all.subtracting([.contrast, .dynamicType, .elementDetection])) {
+        try app.auditWhenEnabled(for: .all.subtracting([.contrast, .dynamicType, .elementDetection])) {
             AuditExemption.isTitleMenuButton($0)
         }
     }
@@ -161,7 +161,7 @@ final class ChatScenarioUITests: XCTestCase {
         table.swipeLeft()
 
         XCTAssertLessThan(lastColumn.frame.minX, before - 40, "Swiping the table moves the last column into view")
-        try app.performAccessibilityAudit {
+        try app.auditWhenEnabled {
             AuditExemption.isTitleMenuButton($0)
                 || AuditExemption.isCheckedNearPass($0, labels: ["Plan my week", "Copy", "Share"])
         }
@@ -185,7 +185,7 @@ final class ChatScenarioUITests: XCTestCase {
         let text = try XCTUnwrap(order.firstIndex(of: "What does the lease say?"))
         XCTAssertLessThan(photo, pdf, "Attachments in order")
         XCTAssertLessThan(pdf, text, "…then the text")
-        try app.performAccessibilityAudit {
+        try app.auditWhenEnabled {
             AuditExemption.isTitleMenuButton($0)
                 || AuditExemption.isCheckedNearPass($0, labels: ["What does the lease say?", "Copy", "Share"])
                 || AuditExemption.isUnnamedNearPass($0)
@@ -282,7 +282,7 @@ final class ChatScenarioUITests: XCTestCase {
         if app.keyboards.firstMatch.exists { app.swipeDown() }
         Thread.sleep(forTimeInterval: 1)  // The notice has finished fading in.
 
-        try app.performAccessibilityAudit { issue in
+        try app.auditWhenEnabled { issue in
             AuditExemption.isTitleMenuButton(issue)
                 || AuditExemption.isCheckedNearPass(
                     issue, labels: ["Show me a greeting in Swift", "Switch to GPT-6 Luna", "Copy", "Share", "swift"])
@@ -294,7 +294,7 @@ final class ChatScenarioUITests: XCTestCase {
         // With the model picker open.
         app.navigationBars.buttons["Apple Intelligence"].tap()
         XCTAssertTrue(app.collectionViews.buttons["GPT-6 Luna"].waitForExistence(timeout: 5), "The picker is open")
-        try app.performAccessibilityAudit()
+        try app.auditWhenEnabled()
     }
 }
 

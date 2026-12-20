@@ -42,7 +42,7 @@ Packages/IBuddyPlugins/
 
 1. **Import only `IBuddyPluginSDK`** (plus Apple frameworks). CI fails otherwise.
 2. **Declare everything in the manifest:**
-   - `routingHints`, so the agent can find your plugin;
+   - `summary`, one line of at most 200 characters, with no line breaks, that says what the plugin's data or actions are. The on-device model opens your plugin by reading it (it becomes the description of the plugin's opener), in any language, so write what the plugin does ("Read your calendar, and add, change and delete events."), not keywords. The SDK refuses a longer or multi-line summary, a name over 40 characters, and control or zero-width characters in either. The tool names `reply` and `open_…` are reserved: the catalog leaves such a tool out;
    - `permissions`, which must have usage strings in `App/Info.plist` (`swift scripts/check-plugin-permissions.swift` checks);
    - `provides` and `requires` for services;
    - `dataPolicy.cloudAllowed`.

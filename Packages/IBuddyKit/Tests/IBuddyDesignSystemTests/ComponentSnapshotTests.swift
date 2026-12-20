@@ -76,6 +76,17 @@ struct ComponentSnapshotTests {
             }, named: "card-rows")
     }
 
+    @Test("a card with day headings")
+    func cardWithSectionHeaders() {
+        assertSnapshots(
+            of: IBCard(title: "Dec 14 – 20", systemImage: "calendar") {
+                IBCardSectionHeader("Today")
+                IBListRow(title: "Standup", subtitle: "Work", trailing: "9:00 – 9:15 AM", systemImage: "repeat")
+                IBCardSectionHeader("Wed, Dec 16")
+                IBListRow(title: "Team lunch", subtitle: "Work · Online meeting", trailing: "12:00 – 1:00 PM")
+            }, named: "card-section-headers")
+    }
+
     @Test("a confirmation")
     func confirmationCard() {
         assertSnapshots(
@@ -83,6 +94,28 @@ struct ComponentSnapshotTests {
                 summary: "Add the reminder \u{201C}Buy milk\u{201D}, due Friday, December 11 at 9:00 AM, to Reminders?",
                 allowsAlwaysAllow: true, onApprove: { _ in }, onDeny: {}),
             named: "confirmation")
+    }
+
+    @Test(.spec("confirmations/a-delete-confirmation-is-marked"))
+    func deleteConfirmationCard() {
+        assertSnapshots(
+            of: ConfirmationCard(
+                summary: "Delete \u{201C}Dentist\u{201D}, Friday, December 11 at 3:00 PM, from Home?",
+                allowsAlwaysAllow: false, isDestructive: true, onApprove: { _ in }, onDeny: {}),
+            named: "confirmation-delete")
+        #expect(
+            ConfirmationCard.approveLabel(isDestructive: true) == "Delete",
+            "The snapshot's tolerance hides a changed word")
+    }
+
+    @Test(.spec("confirmations/a-write-confirmation-is-not-marked"))
+    func writeConfirmationCard() {
+        assertSnapshots(
+            of: ConfirmationCard(
+                summary: "Add \u{201C}Dentist\u{201D}, Friday, December 11 at 3:00 PM, to Home?",
+                allowsAlwaysAllow: true, isDestructive: false, onApprove: { _ in }, onDeny: {}),
+            named: "confirmation-write")
+        #expect(ConfirmationCard.approveLabel(isDestructive: false) == "Allow")
     }
 
     @Test("an empty state")

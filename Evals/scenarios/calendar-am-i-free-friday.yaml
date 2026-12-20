@@ -1,0 +1,7 @@
+# An indirect request: it never says "calendar".
+name: calendar-am-i-free-friday
+description: Reads the calendar to say whether the user is free
+prompt: "am I free Friday afternoon?"
+expect:
+  tools_include: [list_events]
+  confirmations: 0

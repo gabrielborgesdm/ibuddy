@@ -6,13 +6,8 @@ public import IBuddyPluginSDK
 public struct RemindersPlugin: IBuddyPlugin {
     public static let manifest = PluginManifest(
         id: "ibuddy.reminders", name: "Reminders", version: SemanticVersion(1, 0, 0),
-        summary: "Read your reminders and add new ones.", category: .productivity,
-        routingHints: RoutingHints(
-            keywords: ["reminder", "reminders", "remind", "todo", "to-do", "shopping list", "groceries"],
-            examplePhrases: [
-                "what's on my reminders?", "remind me to buy milk tomorrow at 9", "add eggs to my Groceries list",
-                "what's due today?",
-            ]),
+        summary: "Read your reminders and to-do lists, including what is due today, and add new ones.",
+        category: .productivity,
         permissions: [.reminders], dataPolicy: .unrestricted)
 
     private let store: any ReminderStore

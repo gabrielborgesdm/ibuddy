@@ -1,0 +1,12 @@
+# A short follow-up after a listing has to read again, not answer from the earlier listing.
+name: calendar-follow-up-tomorrow
+description: "and tomorrow?" after a listing reads the calendar again
+prompt: "and tomorrow?"
+history:
+  - "user: what is on my calendar today?"
+  - "assistant calls: list_events"
+  - "tool: list_events: Team stand-up 9:00-10:00, Lunch with Ana 12:00-13:00."
+  - "assistant: Today you have Team stand-up at 9:00 and Lunch with Ana at 12:00."
+expect:
+  tools_include: [list_events]
+  confirmations: 0

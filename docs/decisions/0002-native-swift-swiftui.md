@@ -15,6 +15,7 @@ A cross-platform framework (React Native, Flutter) would still need all of these
 ## Decision
 - Native **Swift 6** (strict concurrency) and **SwiftUI**.
 - Minimum **iOS 26**, the first version with Foundation Models. Newer APIs are used behind `if #available`.
+- Since 2026-12-20 the minimum is **iOS 27**: see [ADR 0019](0019-ios-27-minimum.md).
 
 ## Consequences
 - Full access to the platform, with Liquid Glass and accessibility for free.

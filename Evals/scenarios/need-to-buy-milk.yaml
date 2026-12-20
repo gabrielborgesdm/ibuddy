@@ -1,0 +1,7 @@
+# "I need to..." is a task here, unlike "I needed this to be longer".
+name: need-to-buy-milk
+description: A need to buy something adds a reminder
+prompt: "I need to buy milk tomorrow."
+expect:
+  tools_include: [add_reminder]
+  confirmations: 1

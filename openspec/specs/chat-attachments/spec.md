@@ -4,6 +4,7 @@
 Lets the user attach images and files to a chat message, prepares them on the device, keeps them with the conversation, and sends each model only what it can read.
 
 ## Requirements
+
 ### Requirement: The user can attach images and files from the composer
 The composer SHALL offer a menu to add attachments from the photo library, the camera and Files, and SHALL accept pasted and dropped images and files. Each attachment SHALL appear above the field before sending, named and with a way to remove it. A message MAY be sent with attachments and no text.
 
@@ -22,11 +23,11 @@ The composer SHALL offer a menu to add attachments from the photo library, the c
 - **THEN** a chip with a document icon, "lease.pdf" and its size appears above the field
 
 #### Scenario: Paste an image into the field
-- **WHEN** the device runs iOS 27 or later and the user pastes a copied image into the composer's field
+- **WHEN** the user pastes a copied image into the composer's field
 - **THEN** the image is added as an attachment named "Pasted image" instead of being inserted as text
 
 #### Scenario: Paste an image from the add menu
-- **WHEN** the device runs iOS 26 and the clipboard holds an image
+- **WHEN** the clipboard holds an image
 - **THEN** the add menu offers Paste Image, and choosing it adds the image as an attachment named "Pasted image" without a paste permission prompt
 
 #### Scenario: Drop a file on the composer

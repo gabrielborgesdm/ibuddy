@@ -15,6 +15,25 @@ public struct EvalReport: Sendable {
     /// How many scenarios passed.
     public var passedCount: Int { outcomes.filter(\.passed).count }
 
+    /// How often the model opened the right plugins, over the scenarios that grade it, and how often it replied
+    /// without one.
+    var choosingSummary: String? {
+        let recorded = outcomes.compactMap(\.choices)
+        guard !recorded.isEmpty else { return nil }
+        let graded = outcomes.compactMap(\.openedRight)
+        var parts = ["\(graded.filter { $0 }.count) of \(graded.count) right"]
+        parts.append("replied without a plugin \(recorded.filter(\.replied).count) time(s)")
+        return parts.joined(separator: "; ")
+    }
+
+    /// The seconds a scenario took: the average and the slowest, over those that ran.
+    var timeSummary: String? {
+        let times = outcomes.filter { $0.error == nil }.map(\.seconds)
+        guard let slowest = times.max() else { return nil }
+        let average = times.reduce(0, +) / Double(times.count)
+        return "\(String(format: "%.1f", average)) s on average, \(String(format: "%.1f", slowest)) s at most"
+    }
+
     /// The report text.
     public var markdown: String {
         var lines = [
@@ -23,8 +42,10 @@ public struct EvalReport: Sendable {
             "- Provider: \(provider)",
             "- Date: \(date.formatted(.iso8601))",
             "- Result: \(passedCount) of \(outcomes.count) scenarios passed",
-            "",
         ]
+        if let choosing = choosingSummary { lines.append("- Opening plugins: \(choosing)") }
+        if let time = timeSummary { lines.append("- Time per scenario: \(time)") }
+        lines.append("")
         for outcome in outcomes {
             lines.append("## \(outcome.passed ? "✅" : "❌") \(outcome.scenario.name)")
             lines.append("")
@@ -33,6 +54,12 @@ public struct EvalReport: Sendable {
             lines.append(
                 "- Tools called: \(outcome.toolsCalled.isEmpty ? "none" : outcome.toolsCalled.joined(separator: ", "))")
             lines.append("- Confirmations: \(outcome.confirmations)")
+            if let choices = outcome.choices {
+                let verdict = outcome.openedRight.map { $0 ? " (right)" : " (wrong)" } ?? ""
+                let opened = choices.opened.isEmpty ? "none" : choices.opened.joined(separator: ", ")
+                lines.append(
+                    "- Plugins opened: \(opened)\(choices.replied ? "; replied without a plugin" : "")\(verdict)")
+            }
             if outcome.searched || !outcome.sources.isEmpty {
                 lines.append("- Searched the web: \(outcome.searched ? "yes" : "no")")
                 for source in outcome.sources { lines.append("- Source: <\(source)>") }

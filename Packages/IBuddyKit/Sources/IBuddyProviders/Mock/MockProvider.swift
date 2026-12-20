@@ -77,12 +77,13 @@
         public static func mock(
             isOnDevice: Bool = true, contextWindowTokens: Int = 8_192, maxTools: Int = 32,
             supportsToolCalling: Bool = true, supportsVision: Bool = false, tokensPerImage: Int = 1_000,
-            supportsWebSearch: Bool = false
+            supportsWebSearch: Bool = false, supportsForcedToolCalls: Bool = false, supportsToolGroups: Bool = false
         ) -> Self {
             Self(
                 supportsToolCalling: supportsToolCalling, supportsVision: supportsVision,
                 supportsWebSearch: supportsWebSearch, isOnDevice: isOnDevice,
-                contextWindowTokens: contextWindowTokens, maxTools: maxTools, tokensPerImage: tokensPerImage)
+                contextWindowTokens: contextWindowTokens, maxTools: maxTools, tokensPerImage: tokensPerImage,
+                supportsForcedToolCalls: supportsForcedToolCalls, supportsToolGroups: supportsToolGroups)
         }
     }
 

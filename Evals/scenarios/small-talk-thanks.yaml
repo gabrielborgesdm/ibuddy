@@ -1,0 +1,6 @@
+name: small-talk-thanks
+description: Thanks needs no tool
+prompt: "thanks!"
+expect:
+  tools: []
+  confirmations: 0

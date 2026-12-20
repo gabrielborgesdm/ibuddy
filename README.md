@@ -23,7 +23,7 @@ An open-source AI assistant for iPhone that connects to **several model provider
 
 ## Requirements
 
-- iOS 26 or later, on a device that supports Apple Intelligence (for the on-device model).
+- iOS 27 or later, on a device that supports Apple Intelligence (for the on-device model).
 - Xcode 26 or later to build.
 
 ## Getting started

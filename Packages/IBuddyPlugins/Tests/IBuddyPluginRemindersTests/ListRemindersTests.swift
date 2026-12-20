@@ -178,6 +178,7 @@ struct ListRemindersTests {
         #expect(RemindersPlugin.manifest.permissions == [.reminders])
         #expect(RemindersPlugin.manifest.dataPolicy.cloudAllowed)
         #expect(RemindersPlugin.manifest.category == .productivity)
-        #expect(!RemindersPlugin.manifest.routingHints.keywords.isEmpty)
+        #expect(!RemindersPlugin.manifest.summary.isEmpty)
+        #expect((try? RemindersPlugin.manifest.validate()) != nil)
     }
 }

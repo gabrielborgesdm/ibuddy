@@ -576,7 +576,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Asking because this conversation used results from the web or from an attachment."
+            "value": "Asking because this conversation used content that someone else may have written."
           }
         }
       }

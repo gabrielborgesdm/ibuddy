@@ -26,7 +26,7 @@ public struct PersistenceStack: Sendable {
     ///     for a stack without attachments.
     /// - Throws: An error when the store's folder can't be created or the store can't be opened or migrated.
     public init(storeURL: URL?, attachments: (any AttachmentStore)? = nil) throws {
-        let schema = Schema(versionedSchema: IBuddySchemaV4.self)
+        let schema = Schema(versionedSchema: IBuddySchemaV5.self)
         let configuration: ModelConfiguration
         if let storeURL {
             try FileManager.default.createDirectory(

@@ -10,15 +10,15 @@ The code below is copied from the plugin's source, and a test fails if the two d
 
 ### Describe the plugin
 
-The manifest is how IBuddy finds, loads and explains your plugin. Routing hints let the agent decide when to offer your tools, and the permissions you list must have usage strings in `App/Info.plist`.
+The manifest is how IBuddy finds, loads and explains your plugin. The `summary` is one line, at most 200 characters, that says what your plugin's data or actions are: the on-device model opens your plugin by reading it, as the description of the plugin's opener, in any language, so write what the plugin reads or does and not an instruction. The name is at most 40 characters, neither has control or zero-width characters, and the tool names `reply` and `open_…` are reserved. The permissions you list must have usage strings in `App/Info.plist`.
 
 ```swift
 // File: Packages/IBuddyPlugins/Sources/IBuddyPluginReminders/RemindersPlugin.swift
 public struct RemindersPlugin: IBuddyPlugin {
     public static let manifest = PluginManifest(
         id: "ibuddy.reminders", name: "Reminders", version: SemanticVersion(1, 0, 0),
-        summary: "Read your reminders and add new ones.", category: .productivity,
-        // …
+        summary: "Read your reminders and to-do lists, including what is due today, and add new ones.",
+        category: .productivity,
         permissions: [.reminders], dataPolicy: .unrestricted)
 ```
 
@@ -83,7 +83,9 @@ Plugins are compiled into the app, and the composition root is the only place th
 
 ```swift
 // File: App/AppEnvironment.swift
-            registrations: [PluginRegistration(RemindersPlugin.self)], isEnabled: { preferences.isPluginEnabled($0) },
+        var registrations = [PluginRegistration(RemindersPlugin.self), PluginRegistration(CalendarPlugin.self)]
+        // …
+            registrations: registrations, isEnabled: { preferences.isPluginEnabled($0) },
 ```
 
 ### Test it

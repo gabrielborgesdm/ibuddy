@@ -33,7 +33,7 @@ final class DictationUITests: XCTestCase {
         listening.name = "listening"
         listening.lifetime = .keepAlways
         add(listening)
-        try app.performAccessibilityAudit { AuditExemption.isTitleMenuButton($0) }
+        try app.auditWhenEnabled { AuditExemption.isTitleMenuButton($0) }
 
         transcript.tap()
         let field = composerField(in: app)
@@ -76,7 +76,7 @@ final class DictationUITests: XCTestCase {
         picker.name = "language list"
         picker.lifetime = .keepAlways
         add(picker)
-        try app.performAccessibilityAudit { Self.isSystemStyle($0) }
+        try app.auditWhenEnabled { Self.isSystemStyle($0) }
 
         french.tap()
         XCTAssertTrue(wait(for: chip, toHaveLabelContaining: "French"), "Listening goes on in French")

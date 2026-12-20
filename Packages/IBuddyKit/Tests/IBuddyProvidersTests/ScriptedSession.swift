@@ -23,26 +23,61 @@ struct ScriptContext: Sendable {
 final class ScriptedSessionFactory: OnDeviceSessionFactory, Sendable {
     struct Made: Sendable {
         let transcript: OnDeviceTranscript
-        let tools: [ToolDefinition]
+        let setup: OnDeviceToolSetup
+        var tools: [ToolDefinition] { setup.tools }
+        var toolUse: ToolUse { setup.toolUse }
     }
 
     private let script: @Sendable (ScriptContext) async throws -> Void
     private let state = Mutex<[Made]>([])
 
     let supportsVision: Bool
+    let contextSize: Int
 
-    init(supportsVision: Bool = false, script: @escaping @Sendable (ScriptContext) async throws -> Void) {
+    init(
+        supportsVision: Bool = false, contextSize: Int = 4_096,
+        script: @escaping @Sendable (ScriptContext) async throws -> Void
+    ) {
         self.supportsVision = supportsVision
+        self.contextSize = contextSize
         self.script = script
     }
 
     var made: [Made] { state.withLock { $0 } }
 
     func makeSession(
-        transcript: OnDeviceTranscript, tools: [ToolDefinition], toolHandler: @escaping OnDeviceToolHandler
+        transcript: OnDeviceTranscript, setup: OnDeviceToolSetup, toolHandler: @escaping OnDeviceToolHandler
     ) -> any OnDeviceSession {
-        state.withLock { $0.append(Made(transcript: transcript, tools: tools)) }
-        return Session(script: script, tools: tools, toolHandler: toolHandler)
+        state.withLock { $0.append(Made(transcript: transcript, setup: setup)) }
+        return Session(script: script, tools: setup.tools, toolHandler: Self.dispatcher(setup, toolHandler))
+    }
+
+    /// Answers a call the way the real session does: openers and `reply` get their fixed result, a tool of an
+    /// open group goes to the agent, and anything else is "There is no tool named …".
+    ///
+    /// A setup with no groups
+    /// sends every call to the agent.
+    static func dispatcher(
+        _ setup: OnDeviceToolSetup, _ toolHandler: @escaping OnDeviceToolHandler
+    )
+        -> OnDeviceToolHandler
+    {
+        guard !setup.groups.isEmpty else { return toolHandler }
+        let rules = OnDeviceToolRules(setup)
+        let called = Mutex<[String]>([])
+        return { name, arguments in
+            let before = called.withLock { $0 }
+            switch rules.answer(name: name, called: before) {
+            case .fixed(let text):
+                called.withLock { $0.append(name) }
+                return text
+            case .agent:
+                called.withLock { $0.append(name) }
+                return try await toolHandler(name, arguments)
+            case .unknown(let text):
+                return text
+            }
+        }
     }
 
     private struct Session: OnDeviceSession {

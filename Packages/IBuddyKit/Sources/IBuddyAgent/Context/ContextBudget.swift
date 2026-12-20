@@ -60,13 +60,15 @@ public struct ContextBudget: Sendable {
     /// - Parameters:
     ///   - system: The system message.
     ///   - messages: The history followed by the current turn.
-    ///   - tools: The tool definitions that will be offered. They count toward the budget.
+    ///   - tools: The tool definitions that count toward the budget.
+    ///   - reservedTokens: Tokens the provider adds besides the tools, such as its calls for opening tool groups.
     ///   - window: The provider's context window in tokens. Zero or less means no limit.
     ///   - margin: The share of the window to keep free for the answer.
     /// - Returns: The messages to send, with what was dropped and shortened to make them fit.
     /// - Throws: `ProviderError.contextTooLong` if what must be kept doesn't fit.
     public func fit(
-        system: String, messages: [ChatMessage], tools: [ToolDefinition], window: Int, margin: Double
+        system: String, messages: [ChatMessage], tools: [ToolDefinition], reservedTokens: Int = 0, window: Int,
+        margin: Double
     ) throws -> Fitted {
         let systemMessage = ChatMessage.system(system)
         guard window > 0 else {
@@ -77,7 +79,7 @@ public struct ContextBudget: Sendable {
         let currentStart = messages.lastIndex { $0.role == .user } ?? 0
         let past = Array(messages[..<currentStart])
         var current = Array(messages[currentStart...])
-        let fixed = tokens(of: [systemMessage]) + tokens(of: tools)
+        let fixed = tokens(of: [systemMessage]) + tokens(of: tools) + reservedTokens
 
         var truncated = 0
         var allowances: [UUID: Int] = [:]
@@ -88,7 +90,8 @@ public struct ContextBudget: Sendable {
             protected = fixed + tokens(of: current, allowances: allowances)
         }
         if protected > budget {
-            truncated = shorten(&current, bySavingAtLeast: protected - budget, toolTokens: tokens(of: tools))
+            truncated = shorten(
+                &current, bySavingAtLeast: protected - budget, toolTokens: tokens(of: tools) + reservedTokens)
             protected = fixed + tokens(of: current, allowances: allowances)
             guard protected <= budget else { throw ProviderError.contextTooLong }
         }

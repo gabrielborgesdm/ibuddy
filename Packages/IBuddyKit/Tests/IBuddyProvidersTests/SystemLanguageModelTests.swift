@@ -16,6 +16,28 @@
     /// `ModelManagerError 1026`, and the live tests fail.
     private let systemModelIsAvailable: Bool = SystemLanguageModel.default.isAvailable
 
+    @Suite("System model errors")
+    struct SystemModelErrorTests {
+        @Test(.spec("providers/a-context-error-from-the-system-model"))
+        func contextErrorBecomesContextTooLong() {
+            let error = LanguageModelError.contextSizeExceeded(
+                .init(contextSize: 8_192, tokenCount: 40_062, debugDescription: "private prompt text"))
+            #expect(SystemModelErrors.map(error) as? ProviderError == .contextTooLong)
+        }
+
+        @Test("the other iOS 27 errors keep their retry behavior")
+        func otherErrors() {
+            #expect(
+                SystemModelErrors.map(LanguageModelError.rateLimited(.init(resetDate: nil, debugDescription: "")))
+                    as? ProviderError == .rateLimited)
+            #expect(
+                SystemModelErrors.map(LanguageModelError.timeout(.init(debugDescription: ""))) as? ProviderError
+                    == .network)
+            #expect(SystemModelErrors.map(CancellationError()) is CancellationError)
+            #expect(SystemModelErrors.map(CocoaError(.fileNoSuchFile)) as? ProviderError == .unknown)
+        }
+    }
+
     @Suite("Schema translation")
     struct SchemaTranslationTests {
         @Test("an object schema with every kind of property becomes a generation schema")

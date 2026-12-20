@@ -17,4 +17,12 @@ public struct SystemLogSink: LogSink {
         case .error: logger.error("\(message, privacy: .private)")
         }
     }
+
+    public func logPublic(_ level: LogLevel, _ message: String) {
+        switch level {
+        case .debug: logger.debug("\(message, privacy: .public)")
+        case .info: logger.info("\(message, privacy: .public)")
+        case .error: logger.error("\(message, privacy: .public)")
+        }
+    }
 }

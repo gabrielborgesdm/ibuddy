@@ -111,6 +111,9 @@ public final class PluginCatalog: Sendable {
 
     private let loaded: [Loaded]
     private let isEnabled: @Sendable (String) -> Bool
+    private let log: any LogSink
+    /// The `plugin/tool` pairs whose reserved name was already reported.
+    private let reported = Mutex<Set<String>>([])
 
     /// Loads `registrations`.
     ///
@@ -118,10 +121,12 @@ public final class PluginCatalog: Sendable {
     ///   - registrations: The plugins to load.
     ///   - appSDK: The SDK version the app offers.
     ///   - isEnabled: Whether the user has the plugin turned on. Asked again on every use.
+    ///   - log: Where a tool with a reserved name is reported, once per plugin and tool.
     ///   - makeContext: Builds the context a plugin is created with.
     public init(
         registrations: [PluginRegistration], appSDK: SemanticVersion = .sdk,
         isEnabled: @escaping @Sendable (String) -> Bool = { _ in true },
+        log: any LogSink = DiscardingLogSink(),
         makeContext: @Sendable (PluginManifest, any ServiceResolving) -> any PluginContext
     ) {
         let registry = ServiceRegistry()
@@ -157,6 +162,7 @@ public final class PluginCatalog: Sendable {
         self.registry = registry
         self.loaded = loaded
         self.isEnabled = isEnabled
+        self.log = log
     }
 
     /// Every loaded plugin with its current state, in registration order.
@@ -171,21 +177,49 @@ public final class PluginCatalog: Sendable {
     }
 
     /// The tools of every enabled plugin, with the names the model sees.
+    ///
+    /// A tool whose model name is reserved (`ToolGroup/isReservedToolName(_:)`) is left out, and a
+    /// developer-facing error naming the plugin and the tool is logged once.
     public func tools() async -> [CatalogTool] {
         let states = computeStates()
         var collected: [(manifest: PluginManifest, tool: any AssistantTool)] = []
         for entry in loaded {
             guard let plugin = entry.plugin, isOffering(states[entry.manifest.id]) else { continue }
-            for tool in await plugin.tools() { collected.append((entry.manifest, tool)) }
+            for tool in await plugin.tools() {
+                if ToolGroup.isReservedToolName(tool.name) {
+                    reportReserved(plugin: entry.manifest.id, tool: tool.name)
+                } else {
+                    collected.append((entry.manifest, tool))
+                }
+            }
         }
         let counts = Dictionary(grouping: collected, by: { $0.tool.name }).mapValues(\.count)
-        return collected.map { manifest, tool in
+        return collected.compactMap { manifest, tool in
             let collides = (counts[tool.name] ?? 0) > 1
+            let modelName = collides ? Self.renamed(tool.name, in: manifest.id) : tool.name
+            guard !ToolGroup.isReservedToolName(modelName) else {
+                reportReserved(plugin: manifest.id, tool: modelName)
+                return nil
+            }
             return CatalogTool(
-                toolID: ToolID(pluginID: manifest.id, toolName: tool.name),
-                modelName: collides ? Self.modelSafe(manifest.id) + "_" + tool.name : tool.name,
-                tool: tool, manifest: manifest)
+                toolID: ToolID(pluginID: manifest.id, toolName: tool.name), modelName: modelName, tool: tool,
+                manifest: manifest)
         }
+    }
+
+    private func reportReserved(plugin: String, tool: String) {
+        let first = reported.withLock { $0.insert(plugin + "/" + tool).inserted }
+        guard first else { return }
+        log.logPublic(
+            .error,
+            "Plugin \(plugin) has a tool named \(tool), which is reserved for the assistant's own calls (reply, open_…). It is left out."
+        )
+    }
+
+    /// The name of a tool that collides with another plugin's, which never starts with `open_`.
+    private static func renamed(_ tool: String, in pluginID: String) -> String {
+        let name = modelSafe(pluginID) + "_" + tool
+        return ToolGroup.isReservedToolName(name) ? "plugin_" + name : name
     }
 
     /// The renderers of every loaded plugin.

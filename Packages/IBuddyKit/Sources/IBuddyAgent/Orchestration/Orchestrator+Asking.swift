@@ -195,21 +195,32 @@ extension Orchestrator {
         var system = await context.systemMessage(
             for: request.context, destination: provider.capabilities.isOnDevice ? .onDevice : .cloud)
         if turn.tainted { system += "\n\n" + UntrustedContentWrapper.systemNotice }
-        let offered =
-            provider.capabilities.supportsToolCalling ? select(from: available, for: messages, provider: provider) : []
+        let capabilities = provider.capabilities(forModel: request.modelIDs[provider.id])
+        let selection =
+            capabilities.supportsToolCalling
+            ? await select(from: available, for: messages, provider: provider, request: request, turn: turn)
+            : ToolSelection(tools: [])
+        let offered = selection.tools
         let definitions = offered.map {
             ToolDefinition(name: $0.modelName, description: $0.tool.description, parameters: $0.tool.parameters)
         }
-        let capabilities = provider.capabilities(forModel: request.modelIDs[provider.id])
-        try await checkImagesFit(provider, system: system, tools: definitions, prompt: prompt, turn: turn)
+        let toolUse = Self.toolUse(selection, messages: messages, capabilities: capabilities)
+        // Groups only go to a provider that opens them, and never with a required call.
+        let groups = capabilities.supportsToolGroups && !Self.isRequired(toolUse) ? selection.groups : []
+        // The window holds the tools in no group and only as many grouped tools as can be open at once.
+        let counted = ToolGroupBudget(definitions: definitions, groups: groups, capabilities: capabilities)
+        try await checkImagesFit(
+            provider, system: system, counted: counted, prompt: prompt, turn: turn)
         let budget = ContextBudget(
             estimator: provider.tokenEstimator, tokensPerImage: capabilities.tokensPerImage,
             readsImages: capabilities.supportsVision)
         var margin = ContextBudget.defaultMargin
         while true {
             let fitted = try budget.fit(
-                system: system, messages: messages, tools: definitions, window: capabilities.contextWindowTokens,
-                margin: margin)
+                system: system, messages: messages,
+                tools: counted.countedDefinitions(estimator: provider.tokenEstimator),
+                reservedTokens: counted.overheadTokens(estimator: provider.tokenEstimator),
+                window: capabilities.contextWindowTokens, margin: margin)
             do {
                 // The files were read when the turn started; this only builds the parts of the messages kept.
                 let resolved = await turn.route.attachments.resolve(
@@ -217,7 +228,9 @@ extension Orchestrator {
                 await announceTruncation(resolved.truncated, provider: provider, prompt: prompt, turn: turn)
                 let chat = ChatRequest(
                     turnID: request.turnID, messages: resolved.messages, tools: definitions,
-                    modelID: request.modelIDs[provider.id], webSearch: capabilities.supportsWebSearch)
+                    modelID: request.modelIDs[provider.id],
+                    webSearch: capabilities.supportsWebSearch && request.allowedTools == nil,
+                    toolUse: toolUse, toolGroups: groups)
                 let read = try await read(provider.stream(chat), turn: turn, progress: progress)
                 return Response(text: read.text, calls: read.calls, offered: offered)
             } catch ProviderError.contextTooLong where margin < ContextBudget.retryMargin && !progress.started {
@@ -231,15 +244,13 @@ extension Orchestrator {
     /// The composer warns about the same number before sending. This is the check with what the request really
     /// holds: the typed text and the tools that were chosen.
     private func checkImagesFit(
-        _ provider: any LLMProvider, system: String, tools: [ToolDefinition], prompt: Prompt, turn: Turn
+        _ provider: any LLMProvider, system: String, counted: ToolGroupBudget, prompt: Prompt, turn: Turn
     ) async throws {
         let capabilities = provider.capabilities(forModel: prompt.request.modelIDs[provider.id])
         let images = Self.imageCount(in: prompt.messages)
         guard images > 0, capabilities.supportsVision else { return }
         let estimator = provider.tokenEstimator
-        let fixed =
-            ImageCapacity.worstCaseFixedTokens(
-                system: system, tools: tools, maxTools: tools.count, estimator: estimator)
+        let fixed = counted.worstCaseFixedTokens(system: system, estimator: estimator)
         let typed = prompt.messages.last { $0.role == .user }.map { estimator.estimateTokens(in: $0.content) } ?? 0
         let limit = ImageCapacity.maxImages(
             window: capabilities.contextWindowTokens, fixed: fixed, typedText: typed,
@@ -285,15 +296,24 @@ extension Orchestrator {
     }
 
     /// The tools to offer for the current user message, within what `provider` can take.
+    ///
+    /// They are chosen once for the turn and provider, and every request of the turn offers the same ones. A turn
+    /// that moves to another provider is routed again for it, since what it can open differs.
     func select(
-        from available: [CatalogTool], for messages: [ChatMessage], provider: any LLMProvider
-    ) -> [CatalogTool] {
+        from available: [CatalogTool], for messages: [ChatMessage], provider: any LLMProvider, request: TurnRequest,
+        turn: Turn
+    ) async -> ToolSelection {
+        if let chosen = turn.route.selection(for: provider.id) { return chosen }
         let currentStart = messages.lastIndex { $0.role == .user } ?? messages.count
-        let text = currentStart < messages.count ? messages[currentStart].content : ""
-        return router.select(
+        let capabilities = provider.capabilities(forModel: request.modelIDs[provider.id])
+        let selection = await router.select(
             from: available,
             for: ToolRoutingRequest(
-                text: text, history: Array(messages[..<currentStart]), maxTools: provider.capabilities.maxTools))
+                history: Array(messages[..<currentStart]), maxTools: capabilities.maxTools,
+                supportsToolGroups: capabilities.supportsToolGroups, allowedToolIDs: request.allowedTools))
+        // A turn that was cancelled while choosing keeps nothing, and is about to end.
+        if !Task.isCancelled { turn.route.remember(selection, for: provider.id) }
+        return selection
     }
 
     /// Reads one model response.

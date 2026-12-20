@@ -68,6 +68,9 @@ public struct ToolContext: Sendable, Hashable {
 /// A tool the model can call.
 public protocol AssistantTool: Sendable {
     /// The name the model calls it by, unique within the plugin.
+    ///
+    /// `reply` and every name that starts with `open_` are reserved for the assistant's own calls. A tool with
+    /// one of them is left out, and the app logs an error naming the plugin and the tool.
     var name: String { get }
     /// What the tool does, for the model.
     var description: String { get }

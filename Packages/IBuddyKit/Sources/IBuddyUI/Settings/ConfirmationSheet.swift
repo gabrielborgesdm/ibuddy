@@ -1,3 +1,4 @@
+internal import IBuddyCore
 internal import IBuddyDesignSystem
 public import SwiftUI
 
@@ -11,16 +12,33 @@ extension View {
                 get: { presenter.pending },
                 set: { if $0 == nil { presenter.answer(.dismissed) } })
         ) { pending in
-            ConfirmationCard(
-                summary: pending.request.summary,
-                asksBecauseOfUntrustedContent: pending.request.reason == .untrustedContent,
-                allowsAlwaysAllow: pending.request.allowsAlwaysAllow,
+            ConfirmationSheetContent(
+                request: pending.request,
                 onApprove: { always in presenter.answer(.approve(alwaysAllow: always)) },
                 onDeny: { presenter.answer(.deny) }
             )
-            .padding(Spacing.l)
             .presentationDetents([.medium, .large])
             .interactiveDismissDisabled(false)
+        }
+    }
+}
+
+/// What the confirmation sheet shows: the card, in a scroll view.
+///
+/// The card scrolls, so the longest summary and the reason line keep both buttons reachable at the largest text size.
+struct ConfirmationSheetContent: View {
+    let request: ConfirmationRequest
+    let onApprove: (_ alwaysAllow: Bool) -> Void
+    let onDeny: () -> Void
+
+    var body: some View {
+        ScrollView {
+            ConfirmationCard(
+                summary: request.summary, asksBecauseOfUntrustedContent: request.reason == .untrustedContent,
+                allowsAlwaysAllow: request.allowsAlwaysAllow, isDestructive: request.isDestructive,
+                onApprove: onApprove, onDeny: onDeny
+            )
+            .padding(Spacing.l)
         }
     }
 }

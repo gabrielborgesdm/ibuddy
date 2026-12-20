@@ -1,0 +1,6 @@
+name: reminders-de-dentist
+description: A German request adds a reminder
+prompt: "Erinnere mich morgen an den Zahnarzt"
+expect:
+  tools_include: [add_reminder]
+  confirmations: 1

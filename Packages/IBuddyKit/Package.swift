@@ -1,4 +1,4 @@
-// swift-tools-version: 6.2
+// swift-tools-version: 6.4
 // Layer rules: see AGENTS.md. Target dependencies here ARE the architecture. Changing them needs an ADR.
 
 import PackageDescription
@@ -11,7 +11,7 @@ let swiftSettings: [SwiftSetting] = [
 let package = Package(
     name: "IBuddyKit",
     defaultLocalization: "en",
-    platforms: [.iOS(.v26), .macOS(.v26)],
+    platforms: [.iOS(.v27), .macOS(.v27)],
     products: [
         .library(name: "IBuddyCore", targets: ["IBuddyCore"]),
         .library(name: "IBuddyDesignSystem", targets: ["IBuddyDesignSystem"]),

@@ -90,5 +90,6 @@ do about it.
 ### Cards and lists
 
 - ``IBCard``
+- ``IBCardSectionHeader``
 - ``IBListRow``
 - ``EmptyState``

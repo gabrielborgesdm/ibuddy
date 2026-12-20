@@ -32,7 +32,8 @@ struct NoOutboundTrafficTests {
             catalog: catalog, provider: MockProvider(responses: responses),
             confirmations: RecordingConfirmationPresenter(),
             context: ContextAssembler(
-                catalog: catalog, memory: memory, preferences: UserPreferences(defaults: defaults)))
+                catalog: catalog, memory: memory, preferences: UserPreferences(defaults: defaults)),
+            router: OfferEverythingRouter())
     }
 
     @Test(.spec("security/no-outbound-traffic-without-configured-services"))

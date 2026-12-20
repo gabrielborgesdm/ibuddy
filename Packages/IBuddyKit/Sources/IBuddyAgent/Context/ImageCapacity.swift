@@ -22,16 +22,6 @@ enum ImageCapacity {
         return max(0, room / max(tokensPerImage, 1))
     }
 
-    /// The tokens of the system message and tools when the router offers the largest tools there are, so the
-    /// result holds whatever the user types.
-    static func worstCaseFixedTokens(
-        system: String, tools: [ToolDefinition], maxTools: Int, estimator: any TokenEstimator
-    ) -> Int {
-        let overhead = 4
-        let sizes = tools.map { overhead + estimator.estimateTokens(in: json($0)) }.sorted(by: >)
-        return overhead + estimator.estimateTokens(in: system) + sizes.prefix(max(maxTools, 0)).reduce(0, +)
-    }
-
     static func json(_ value: some Encodable) -> String {
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]

@@ -99,6 +99,83 @@
           }
         }
       }
+    },
+    "siri.event.added": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Added “%1$@” on %2$@ from %3$@ to %4$@."
+          }
+        }
+      }
+    },
+    "siri.event.added.allDay": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Added “%1$@” on %2$@, all day."
+          }
+        }
+      }
+    },
+    "siri.event.many": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Added %lld events. See the conversation in IBuddy."
+          }
+        }
+      }
+    },
+    "siri.event.none": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nothing was added to your calendar."
+          }
+        }
+      }
+    },
+    "siri.event.details": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "IBuddy has the details."
+          }
+        }
+      }
+    },
+    "siri.event.others": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "IBuddy made other changes. See the conversation."
+          }
+        }
+      }
+    },
+    "siri.event.extras": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Repeats, invitees and notes weren't added."
+          }
+        }
+      }
     }
   },
   "version": "1.0"

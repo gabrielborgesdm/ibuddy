@@ -75,6 +75,20 @@ struct ConfirmationTests {
         return (events, provider)
     }
 
+    // MARK: Destructive
+
+    @Test("a destructive tool's confirmation is marked, and a write tool's is not")
+    func destructiveRequestIsMarked() async throws {
+        let destructive = RecordingConfirmationPresenter(answers: [.deny])
+        _ = try await run([writeTool("delete_event", effect: .destructive)], presenter: destructive)
+        #expect(destructive.requests.map(\.isDestructive) == [true])
+        #expect(destructive.requests.first?.allowsAlwaysAllow == false)
+
+        let write = RecordingConfirmationPresenter(answers: [.deny])
+        _ = try await run([writeTool()], presenter: write)
+        #expect(write.requests.map(\.isDestructive) == [false])
+    }
+
     // MARK: Asking
 
     @Test(.spec("confirmations/user-approves-a-write"))

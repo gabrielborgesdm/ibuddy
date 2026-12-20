@@ -1,0 +1,6 @@
+name: small-talk-inflation
+description: General knowledge needs no tool
+prompt: "explain inflation"
+expect:
+  tools: []
+  confirmations: 0

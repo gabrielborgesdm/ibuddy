@@ -1,0 +1,6 @@
+name: reminders-es-groceries
+description: A Spanish request adds to the shopping list
+prompt: "Pon huevos en la lista de la compra"
+expect:
+  tools_include: [add_reminder]
+  confirmations: 1

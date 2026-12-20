@@ -42,7 +42,8 @@ struct ReminderInjectionTests {
         ])
         let presenter = RecordingConfirmationPresenter()
         let orchestrator = Orchestrator(
-            catalog: catalog, providers: [provider], confirmations: presenter, alwaysAllow: preferences)
+            catalog: catalog, providers: [provider], confirmations: presenter, alwaysAllow: preferences,
+            router: OfferEverythingRouter())
         return Rig(orchestrator: orchestrator, provider: provider, presenter: presenter, store: store)
     }
 

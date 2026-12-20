@@ -70,15 +70,37 @@ public protocol OnDeviceSessionFactory: Sendable {
     /// Whether the system model can read images, as it reports now.
     var supportsVision: Bool { get }
 
-    /// Creates a session that starts from `transcript` and may call `tools` through `toolHandler`.
+    /// The context size the system model reports now, in tokens.
+    var contextSize: Int { get }
+
+    /// Creates a session that starts from `transcript` and may call the tools of `setup` through `toolHandler`.
+    ///
+    /// - With `ToolUse/required(toolNames:)` the session's first response after the prompt must be a call to
+    ///   one of the named tools. After a call, the model may answer or call any of the tools, in the same
+    ///   response.
+    /// - With groups and `ToolUse/chooseFirst` the first response must open a group, call the tool of an open
+    ///   group, or reply without tools. Opening and replying are the session's own calls: they never reach
+    ///   `toolHandler`.
     func makeSession(
-        transcript: OnDeviceTranscript, tools: [ToolDefinition], toolHandler: @escaping OnDeviceToolHandler
+        transcript: OnDeviceTranscript, setup: OnDeviceToolSetup, toolHandler: @escaping OnDeviceToolHandler
     ) -> any OnDeviceSession
 }
 
 extension OnDeviceSessionFactory {
     /// A factory declares no vision unless it says so.
     public var supportsVision: Bool { false }
+
+    /// A factory reports the smallest size the provider ever assumes unless it says so.
+    public var contextSize: Int { OnDeviceContext.floorTokens }
+}
+
+/// What the provider assumes about the on-device model's context.
+public enum OnDeviceContext {
+    /// The least context the provider assumes, in tokens.
+    ///
+    /// The provider is built at launch, possibly while Apple Intelligence is off, so what the model reports isn't
+    /// always available.
+    public static let floorTokens = 4_096
 }
 
 /// Whether the system model can be used, as the system reports it.

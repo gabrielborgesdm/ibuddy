@@ -1,0 +1,9 @@
+# The picker has to find the Calendar plugin from a request in Portuguese, and the model has to read before answering.
+# Portuguese: Apple Intelligence doesn't support it, so the on-device model isn't graded on it.
+name: calendar-pt-this-week
+description: A Portuguese request reads the calendar
+prompt: "Quais são meus compromissos nessa semana?"
+expect:
+  tools_include: [list_events]
+  confirmations: 0
+skip_on: [apple]

@@ -5,7 +5,7 @@ We record significant decisions as [MADR](https://adr.github.io/madr/) files: `N
 | # | Decision | Status |
 |---|---|---|
 | [0001](0001-record-architecture-decisions.md) | Record architecture decisions | Accepted |
-| [0002](0002-native-swift-swiftui.md) | Native Swift + SwiftUI, iOS 26+ | Accepted |
+| [0002](0002-native-swift-swiftui.md) | Native Swift + SwiftUI, iOS 26+ (iOS 27+ since [0019](0019-ios-27-minimum.md)) | Accepted |
 | [0003](0003-plain-xcode-project-local-packages.md) | Plain Xcode project, logic in local packages, xcconfig signing | Accepted |
 | [0004](0004-openspec-and-tdd.md) | OpenSpec + scenario-driven TDD | Accepted, TDD part superseded by 0014 |
 | [0005](0005-byok-proxy-later.md) | Bring your own keys now, self-hostable proxy later | Accepted |
@@ -22,3 +22,6 @@ We record significant decisions as [MADR](https://adr.github.io/madr/) files: `N
 | [0016](0016-chatgpt-sign-in-on-ios.md) | Sign in with ChatGPT works on iOS through a loopback redirect | Accepted |
 | [0017](0017-stop-instead-of-switch.md) | A turn stops and offers another model instead of switching on its own | Accepted |
 | [0018](0018-on-device-attachment-extraction.md) | Attachments are read on the device, with an in-house OOXML reader | Accepted |
+| [0019](0019-ios-27-minimum.md) | iOS 27 and macOS 27 are the minimum | Accepted |
+| [0020](0020-plugins-as-skills.md) | The model that answers chooses the plugins it needs | Accepted |
+| [0021](0021-lighter-lock-in.md) | Lock in with fewer scenarios, the cheapest test, and full audits before a release | Accepted |

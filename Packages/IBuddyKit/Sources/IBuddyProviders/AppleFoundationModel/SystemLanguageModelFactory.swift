@@ -6,28 +6,113 @@
 
     /// Creates sessions on Apple's system language model.
     public struct SystemLanguageModelFactory: OnDeviceSessionFactory {
+        let log: any LogSink
+        let observer: (@Sendable (OnDeviceChoice) -> Void)?
+
         /// Creates the factory.
-        public init() {}
+        ///
+        /// - Parameters:
+        ///   - log: Where a group that can't be offered is reported, with the group's id and nothing the user
+        ///     wrote.
+        ///   - observer: Sees the model's choices to open a group or to reply, never what was said. Only the
+        ///     evals set it; the app never does.
+        public init(
+            log: any LogSink = DiscardingLogSink(), observer: (@Sendable (OnDeviceChoice) -> Void)? = nil
+        ) {
+            self.log = log
+            self.observer = observer
+        }
 
         /// Whether the system model reports that it can read images.
-        ///
-        /// That needs iOS 27 or later.
         public var supportsVision: Bool {
-            if #available(iOS 27.0, macOS 27.0, visionOS 27.0, *) {
-                return SystemLanguageModel.default.capabilities.contains(.vision)
+            SystemLanguageModel.default.capabilities.contains(.vision)
+        }
+
+        /// The context size the system model reports, in tokens.
+        public var contextSize: Int {
+            SystemLanguageModel.default.contextSize
+        }
+
+        public func makeSession(
+            transcript: OnDeviceTranscript, setup: OnDeviceToolSetup, toolHandler: @escaping OnDeviceToolHandler
+        ) -> any OnDeviceSession {
+            var setup = setup
+            var bridged = setup.tools.compactMap { definition in
+                BridgedTool(definition: definition, handler: toolHandler)
+            }
+            if !setup.groups.isEmpty {
+                let (usable, dropped) = setup.offering(translated: Set(bridged.map(\.name)))
+                for (group, reason) in dropped {
+                    log.logPublic(
+                        .error,
+                        reason == .untranslatableTool
+                            ? "Tool group \(group.id) is not offered: one of its tools can't be translated."
+                            : "Tool group \(group.id) is not offered: it has more tools than can be open.")
+                }
+                setup = usable
+            }
+            let offered = Set(setup.tools.map(\.name))
+            bridged = bridged.filter { offered.contains($0.name) }
+
+            if !setup.groups.isEmpty {
+                return skillsSession(transcript: transcript, setup: setup, bridged: bridged)
+            }
+            guard case .required(let names) = setup.toolUse, bridged.contains(where: { names.contains($0.name) })
+            else {
+                let session = LanguageModelSession(
+                    model: .default, tools: bridged,
+                    transcript: TranscriptTranslator.translate(transcript, tools: bridged))
+                return SystemSession(session: session)
+            }
+            // One session, one response: the profile requires a call until one follows the prompt, then lets the
+            // model answer or call any tool, so the turn stays in one suspended response.
+            let profile = RequiredFirstCallProfile(
+                instructions: transcript.instructions, all: bridged,
+                required: bridged.filter { names.contains($0.name) })
+            // The profile carries the instructions and tools, so the history holds only the conversation.
+            let history = TranscriptTranslator.translate(transcript, tools: bridged).filter {
+                if case .instructions = $0 { false } else { true }
+            }
+            let session = LanguageModelSession(profile: profile, history: history)
+            return SystemSession(session: session)
+        }
+    }
+
+    /// Requires a tool call until one follows the latest prompt, then allows answering.
+    ///
+    /// It reads the session's own history, so the switch needs no new session and no new prompt: a new prompt
+    /// turned Portuguese answers into English.
+    private struct RequiredFirstCallProfile: LanguageModelSession.DynamicProfile {
+        @SessionProperty(\.history) var history: Transcript.HistoryView
+        let instructions: String
+        let all: [any Tool]
+        let required: [any Tool]
+
+        private var calledSincePrompt: Bool {
+            for entry in history.reversed() {
+                switch entry {
+                case .prompt: return false
+                case .toolCalls: return true
+                default: continue
+                }
             }
             return false
         }
 
-        public func makeSession(
-            transcript: OnDeviceTranscript, tools: [ToolDefinition], toolHandler: @escaping OnDeviceToolHandler
-        ) -> any OnDeviceSession {
-            let bridged = tools.compactMap { definition in
-                BridgedTool(definition: definition, handler: toolHandler)
+        var body: some LanguageModelSession.DynamicProfile {
+            if calledSincePrompt {
+                LanguageModelSession.Profile {
+                    Instructions(instructions)
+                    all
+                }
+                .toolCallingMode(.allowed)
+            } else {
+                LanguageModelSession.Profile {
+                    Instructions(instructions)
+                    required
+                }
+                .toolCallingMode(.required)
             }
-            let session = LanguageModelSession(
-                model: .default, tools: bridged, transcript: TranscriptTranslator.translate(transcript, tools: bridged))
-            return SystemSession(session: session)
         }
     }
 
@@ -91,11 +176,8 @@
         }
 
         /// The images as transcript segments.
-        ///
-        /// Before iOS 27 the model can't read them, so there are none.
         private static func imageSegments(_ images: [ImageInput]) -> [Transcript.Segment] {
-            guard #available(iOS 27.0, macOS 27.0, visionOS 27.0, *) else { return [] }
-            return images.compactMap { input in
+            images.compactMap { input in
                 guard let image = ImageDecoding.cgImage(from: input.data) else { return nil }
                 return .attachment(
                     Transcript.AttachmentSegment(
@@ -115,7 +197,7 @@
     }
 
     /// A Foundation Models session behind the provider's seam.
-    private struct SystemSession: OnDeviceSession {
+    struct SystemSession: OnDeviceSession {
         // SAFETY of Sendable: LanguageModelSession is Sendable and only used from one respond stream at a time.
         let session: LanguageModelSession
 
@@ -139,9 +221,9 @@
             }
         }
 
-        /// The framework's stream for the prompt, with its images on iOS 27 and later.
+        /// The framework's stream for the prompt, with its images.
         private func stream(_ prompt: String, images: [ImageInput]) -> LanguageModelSession.ResponseStream<String> {
-            if #available(iOS 27.0, macOS 27.0, visionOS 27.0, *), !images.isEmpty {
+            if !images.isEmpty {
                 let attachments = images.compactMap { input in
                     ImageDecoding.cgImage(from: input.data).map { Attachment($0).label(input.filename) }
                 }
@@ -154,13 +236,26 @@
             return session.streamResponse(to: prompt)
         }
 
-        /// Turns the framework's errors into the provider's typed errors.
+        static func map(_ error: any Error) -> any Error { SystemModelErrors.map(error) }
+    }
+
+    /// Turns the framework's errors into the provider's typed errors.
+    ///
+    /// On iOS 27 the model throws `LanguageModelError` and `SystemLanguageModel.Error`. Error text is never
+    /// kept: the framework's descriptions can quote the prompt.
+    enum SystemModelErrors {
         static func map(_ error: any Error) -> any Error {
             if error is CancellationError { return error }
-            if let generation = error as? LanguageModelSession.GenerationError {
-                switch generation {
-                case .exceededContextWindowSize: return ProviderError.contextTooLong
+            if let failure = error as? LanguageModelError {
+                switch failure {
+                case .contextSizeExceeded: return ProviderError.contextTooLong
                 case .rateLimited: return ProviderError.rateLimited
+                case .timeout: return ProviderError.network
+                default: return ProviderError.unknown
+                }
+            }
+            if let failure = error as? SystemLanguageModel.Error {
+                switch failure {
                 case .assetsUnavailable: return ProviderError.unavailable(.modelNotReady)
                 default: return ProviderError.unknown
                 }
@@ -172,7 +267,7 @@
     /// A tool the model can call.
     ///
     /// Running it is the agent's job: this suspends until the agent returns a result.
-    private struct BridgedTool: Tool {
+    struct BridgedTool: Tool {
         let name: String
         let description: String
         let parameters: GenerationSchema
@@ -195,6 +290,13 @@
 
     /// Translates the tool's JSON Schema into the framework's schema type.
     enum SchemaTranslator {
+        /// The schema of a tool that takes no arguments.
+        static func noArguments(named name: String) -> GenerationSchema? {
+            generationSchema(
+                for: ToolDefinition(
+                    name: name, description: "", parameters: .object(properties: [:], required: [], description: nil)))
+        }
+
         static func generationSchema(for definition: ToolDefinition) -> GenerationSchema? {
             let root = dynamic(definition.parameters, name: definition.name)
             return try? GenerationSchema(root: root, dependencies: [])

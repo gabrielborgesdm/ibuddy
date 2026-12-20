@@ -24,11 +24,15 @@ public struct IBCard<Content: View>: View {
         .accessibilityElement(children: .contain)
     }
 
+    /// What VoiceOver treats the card's title as: a heading.
+    static var titleTraits: AccessibilityTraits { .isHeader }
+
     @ViewBuilder private var header: some View {
         if let systemImage {
             Label(title, systemImage: systemImage).font(.headline).foregroundStyle(IBColor.brandTint)
+                .accessibilityAddTraits(Self.titleTraits)
         } else {
-            Text(title).font(.headline)
+            Text(title).font(.headline).accessibilityAddTraits(Self.titleTraits)
         }
     }
 }

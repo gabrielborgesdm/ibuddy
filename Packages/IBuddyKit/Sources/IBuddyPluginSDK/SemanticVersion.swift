@@ -36,7 +36,7 @@ public struct SemanticVersion: Sendable, Hashable, Codable, Comparable, CustomSt
     }
 
     /// The SDK version this build of the app implements.
-    public static let sdk = Self(0, 4, 0)
+    public static let sdk = Self(0, 5, 0)
 
     /// Whether a plugin that targets `pluginSDK` can load in an app that implements `self`.
     ///

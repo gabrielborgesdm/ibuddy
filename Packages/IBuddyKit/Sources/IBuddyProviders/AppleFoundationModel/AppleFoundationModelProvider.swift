@@ -14,9 +14,12 @@ public final class AppleFoundationModelProvider: LLMProvider {
     /// What the provider can do now.
     ///
     /// It reads images only when the system model reports that it can, which depends on the OS and the device.
+    /// Its context is the larger of the size given at creation and the size the system model reports, so it is
+    /// never less than 4,096 tokens.
     public var capabilities: ProviderCapabilities {
         var result = baseCapabilities
         result.supportsVision = factory.supportsVision
+        result.contextWindowTokens = max(baseCapabilities.contextWindowTokens, factory.contextSize)
         return result
     }
 
@@ -27,12 +30,15 @@ public final class AppleFoundationModelProvider: LLMProvider {
     /// Creates the provider.
     public init(
         factory: any OnDeviceSessionFactory, availabilitySource: any OnDeviceAvailabilitySource,
-        contextWindowTokens: Int = 4_096, maxTools: Int = 6
+        contextWindowTokens: Int = OnDeviceContext.floorTokens, maxTools: Int = 6
     ) {
         self.factory = factory
         self.availabilitySource = availabilitySource
         self.baseCapabilities = ProviderCapabilities(
-            isOnDevice: true, contextWindowTokens: contextWindowTokens, maxTools: maxTools, tokensPerImage: 600)
+            isOnDevice: true, contextWindowTokens: contextWindowTokens, maxTools: maxTools, tokensPerImage: 600,
+            supportsForcedToolCalls: true, supportsToolGroups: true,
+            toolGroupOverheadCharacters: OnDeviceToolRules.groupOverheadCharacters,
+            openerOverheadCharacters: OnDeviceToolRules.openerOverheadCharacters)
     }
 
     public func availability() async -> ProviderAvailability {
@@ -97,9 +103,26 @@ public final class AppleFoundationModelProvider: LLMProvider {
         let handler: OnDeviceToolHandler = { name, arguments in
             try await bridge.handle(name: name, arguments: arguments)
         }
-        let session = factory.makeSession(transcript: rendered.transcript, tools: request.tools, toolHandler: handler)
+        var setup = OnDeviceToolSetup.normalizing(
+            tools: request.tools, groups: request.toolGroups, toolUse: request.toolUse,
+            maxOpenTools: baseCapabilities.maxTools)
+        setup.openGroupIDs = Self.groupsStartingOpen(setup.groups, in: request.messages)
+        let session = factory.makeSession(transcript: rendered.transcript, setup: setup, toolHandler: handler)
         await bridge.start(session: session, prompt: rendered.prompt, images: rendered.images)
         return bridge
+    }
+
+    /// The groups with a tool call after the user's latest message: a resumed turn, a turn that moved here after
+    /// a tool call, and the retry after a context error.
+    ///
+    /// It reads the request's messages, not the session's history, because a session rebuilt from saved messages
+    /// that end in a tool result gets a made-up prompt, and the calls before it would look like an earlier
+    /// turn's. Groups used in earlier turns start closed.
+    static func groupsStartingOpen(_ groups: [ToolGroup], in messages: [ChatMessage]) -> Set<String> {
+        guard !groups.isEmpty else { return [] }
+        let afterUser = messages.reversed().prefix { $0.role != .user }
+        let called = Set(afterUser.flatMap(\.toolCalls).map(\.name))
+        return Set(groups.filter { group in group.toolNames.contains(where: called.contains) }.map(\.id))
     }
 
     /// Forwards the bridge's output until the model answers or asks for a tool.

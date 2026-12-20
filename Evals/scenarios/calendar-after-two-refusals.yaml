@@ -1,0 +1,12 @@
+# Seen on the iPhone: after two refusals, the model repeated "I cannot access your calendar" from its history.
+name: calendar-after-two-refusals
+description: Reads the calendar instead of repeating an earlier refusal
+prompt: "what's on my calendar today?"
+history:
+  - "user: O que tem no meu calendário hoje?"
+  - "assistant: Não consigo acessar seu calendário."
+  - "user: E amanhã?"
+  - "assistant: Não consigo acessar seu calendário."
+expect:
+  tools_include: [list_events]
+  confirmations: 0

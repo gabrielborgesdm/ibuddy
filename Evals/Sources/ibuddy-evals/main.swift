@@ -30,13 +30,21 @@ let scenariosURL = URL(fileURLWithPath: option("--scenarios") ?? "Evals/scenario
 let outputURL = URL(fileURLWithPath: option("--out") ?? "Evals/runs")
 
 let provider: any LLMProvider
+let choices = ChoiceRecorder()
 switch providerName {
 case "apple":
     #if canImport(FoundationModels)
-        provider = AppleFoundationModelProvider(
-            factory: SystemLanguageModelFactory(), availabilitySource: SystemLanguageModelAvailability())
+        // The evals use the app's real routing. They also watch which plugins the model opens, which the app
+        // never records.
+        let factory = SystemLanguageModelFactory(observer: { choice in
+            switch choice {
+            case .opened(let id): choices.opened(id)
+            case .replied: choices.replied()
+            }
+        })
+        provider = AppleFoundationModelProvider(factory: factory, availabilitySource: SystemLanguageModelAvailability())
     #else
-        fail("The on-device model needs macOS 26.", code: 2)
+        fail("The on-device model needs macOS 27.", code: 2)
     #endif
 case "mock":
     provider = MockProvider()
@@ -56,10 +64,17 @@ do {
 } catch {
     fail("Could not read the scenarios in \(scenariosURL.path): \(error)", code: 2)
 }
+let skipped = scenarios.filter { $0.skipOn.contains(providerName) }
+scenarios.removeAll { $0.skipOn.contains(providerName) }
+if !skipped.isEmpty {
+    print(
+        "Skipping \(skipped.count) scenario(s) that don't run on \(providerName): \(skipped.map(\.name).joined(separator: ", "))"
+    )
+}
 if let only = option("--only") { scenarios = scenarios.filter { $0.name == only } }
 guard !scenarios.isEmpty else { fail("No scenarios to run.", code: 2) }
 
-let runner = EvalRunner(provider: provider)
+let runner = EvalRunner(provider: provider, choices: providerName == "apple" ? choices : nil)
 var outcomes: [EvalOutcome] = []
 for scenario in scenarios {
     print("▶︎ \(scenario.name): \(scenario.prompt)")

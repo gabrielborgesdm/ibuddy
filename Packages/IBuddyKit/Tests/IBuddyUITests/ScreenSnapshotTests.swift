@@ -145,5 +145,20 @@
                 MemorySettingsView(model: MemorySettingsModel(memory: memory, preferences: preferences)),
                 named: "memory")
         }
+
+        @Test(.spec("confirmations/a-long-confirmation-at-the-largest-text-size"))
+        func aLongConfirmationAtTheLargestTextSize() {
+            let request = ConfirmationRequest(
+                toolID: ToolID(pluginID: "ibuddy.calendar", toolName: "delete_event"),
+                summary:
+                    "Delete \u{201C}Quarterly planning with the whole team and the invited guests\u{201D}, a repeating event, "
+                    + "every Monday, starting Monday, December 14 at 9:00 AM, in Work (Google), at Building 4, Floor 12? "
+                    + "Only this one will go; the others stay.",
+                allowsAlwaysAllow: false, reason: .untrustedContent, isDestructive: true)
+            snapshot(
+                ConfirmationSheetContent(request: request, onApprove: { _ in }, onDeny: {})
+                    .dynamicTypeSize(.accessibility3),
+                named: "confirmation-long-ax3")
+        }
     }
 #endif

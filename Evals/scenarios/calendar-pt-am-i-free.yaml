@@ -1,0 +1,9 @@
+# Seen on a device: the model said "Sim, você está livre" without reading the calendar.
+# Portuguese: Apple Intelligence doesn't support it, so the on-device model isn't graded on it.
+name: calendar-pt-am-i-free
+description: An indirect Portuguese request reads the calendar before answering
+prompt: "Tô livre sexta à tarde?"
+expect:
+  tools_include: [list_events]
+  confirmations: 0
+skip_on: [apple]

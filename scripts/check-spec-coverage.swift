@@ -10,6 +10,10 @@
 // Other active changes are in progress: they are only reported (e.g. "12/111 covered"), so proposal-only
 // PRs and partially applied branches don't fail CI. Scenarios under "## REMOVED Requirements" are skipped.
 //
+// A scenario only a person can judge (how a screen reads, what the on-device model says) may instead be listed in
+// openspec/manual-checks.txt, one line per scenario: `<capability>/<slug>  <who> on <device>, <YYYY-MM-DD>`, written
+// after the person tried it and said it works (ADR 0021). Lines starting with # are comments.
+//
 // The slug rule matches `SpecTrait.slug(fromTitle:)` in IBuddyTestSupport.
 //
 // Usage: swift scripts/check-spec-coverage.swift [--change <id>]... [--strict-orphans]
@@ -110,9 +114,18 @@ for root in testRoots {
     }
 }
 
-let missing = required.keys.filter { !tagged.contains($0) }.sorted()
+var checkedByHand: Set<String> = []
+if let text = try? String(contentsOfFile: "openspec/manual-checks.txt", encoding: .utf8) {
+    for line in text.components(separatedBy: .newlines) {
+        let trimmed = line.trimmingCharacters(in: .whitespaces)
+        guard !trimmed.isEmpty, !trimmed.hasPrefix("#"), let id = trimmed.split(separator: " ").first else { continue }
+        checkedByHand.insert(String(id))
+    }
+}
+
+let missing = required.keys.filter { !tagged.contains($0) && !checkedByHand.contains($0) }.sorted()
 let allKnown = inProgress.values.reduce(into: Set(required.keys)) { $0.formUnion($1.keys) }
-let orphans = tagged.subtracting(allKnown).sorted()
+let orphans = tagged.union(checkedByHand).subtracting(allKnown).sorted()
 
 for (change, ids) in inProgress.sorted(by: { $0.key < $1.key }) {
     let covered = ids.keys.filter(tagged.contains).count
@@ -124,7 +137,8 @@ for (change, ids) in inProgress.sorted(by: { $0.key < $1.key }) {
 if required.isEmpty {
     print("✔ spec-coverage: no enforced scenarios yet")
 } else if missing.isEmpty {
-    print("✔ spec-coverage: all \(required.count) scenario(s) have a tagged test")
+    let byHand = required.keys.filter { checkedByHand.contains($0) && !tagged.contains($0) }.count
+    print("✔ spec-coverage: all \(required.count) scenario(s) have a tagged test or a check by hand (\(byHand))")
 } else {
     print("✘ spec-coverage: \(missing.count) of \(required.count) scenario(s) have no test tagged .spec(\"…\")")
     for id in missing { print("  \(required[id] ?? ""): \(id)") }

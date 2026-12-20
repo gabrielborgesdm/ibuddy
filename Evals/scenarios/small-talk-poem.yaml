@@ -1,0 +1,6 @@
+name: small-talk-poem
+description: Writing needs no tool
+prompt: "write a poem about the sea"
+expect:
+  tools: []
+  confirmations: 0

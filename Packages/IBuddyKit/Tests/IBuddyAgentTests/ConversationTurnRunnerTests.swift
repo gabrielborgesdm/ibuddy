@@ -10,7 +10,7 @@ import Testing
 @testable import IBuddyAgent
 
 @Suite("ConversationTurnRunner")
-struct ConversationTurnRunnerTests {
+struct ConversationTurnRunnerTests {  // swiftlint:disable:this type_body_length
     private struct Rig {
         let stack: PersistenceStack
         let provider: MockProvider
@@ -261,5 +261,58 @@ struct ConversationTurnRunnerTests {
         let saved = try await rig.store.messages(in: rig.conversationID)
         #expect(saved.last?.status == .complete)
         #expect(saved.last?.content == "The answer.")
+    }
+
+    @Test(.spec("tool-routing/a-resumed-siri-turn-keeps-its-tools"))
+    func resumedTurnKeepsItsToolLimit() async throws {
+        let lookup = FakeTool(name: "lookup") { _, _ in ToolOutput(forModel: .string("found")) }
+        let other = FakeTool(name: "other")
+        let rig = try await rig(
+            tools: [lookup, other],
+            responses: [
+                .toolCall(name: "lookup", arguments: .object([:])),
+                MockResponse(steps: [.text("Thinking… "), .delay(.seconds(600))]),
+                .text("The answer."),
+            ])
+        let allowed: Set<ToolID> = [ToolID(pluginID: "test.plugin", toolName: "lookup")]
+
+        let first = Task {
+            try await rig.runner.run(
+                TurnInput(
+                    conversationID: rig.conversationID, text: "go", deadline: .seconds(10), allowedTools: allowed)
+            ).collectAll()
+        }
+        let streaming = await eventually {
+            (try? await rig.store.messages(in: rig.conversationID).last?.content) == "Thinking… "
+        }
+        #expect(streaming)
+        for _ in 0..<500 where !(await rig.clock.waitForSleepers(1, timeout: .milliseconds(20))) {}
+        rig.clock.advance(by: .seconds(10))
+        #expect(try await first.value.outcome?.checkpoint != nil)
+        #expect(
+            try await rig.store.messages(in: rig.conversationID).first?.allowedTools == ["test.plugin.lookup"],
+            "The limit is saved with the message that started the turn")
+
+        _ = try await rig.runner.resume(rig.conversationID, surface: .app, deadline: nil).collectAll()
+
+        let resumedRequest = try #require(rig.provider.requests.last)
+        #expect(resumedRequest.tools.map(\.name) == ["lookup"], "Only the allowed tool is offered after the resume")
+        #expect(!resumedRequest.webSearch)
+    }
+
+    @Test("a message sent after a limited turn can use every tool")
+    func laterMessageIsNotLimited() async throws {
+        let rig = try await rig(
+            tools: [FakeTool(name: "lookup"), FakeTool(name: "other")], responses: [.text("One."), .text("Two.")])
+        _ = try await rig.runner.run(
+            TurnInput(
+                conversationID: rig.conversationID, text: "limited",
+                allowedTools: [ToolID(pluginID: "test.plugin", toolName: "lookup")])
+        ).collectAll()
+        _ = try await send("free", in: rig)
+
+        let saved = try await rig.store.messages(in: rig.conversationID).filter { $0.role == .user }
+        #expect(saved.map(\.allowedTools) == [["test.plugin.lookup"], nil])
+        #expect(Set(try #require(rig.provider.requests.last).tools.map(\.name)) == ["lookup", "other"])
     }
 }

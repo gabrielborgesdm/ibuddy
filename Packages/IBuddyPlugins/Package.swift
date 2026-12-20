@@ -1,4 +1,4 @@
-// swift-tools-version: 6.2
+// swift-tools-version: 6.4
 // Native plugins. Each plugin is one target that imports IBuddyPluginSDK ONLY (see AGENTS.md).
 
 import PackageDescription
@@ -11,9 +11,10 @@ let swiftSettings: [SwiftSetting] = [
 let package = Package(
     name: "IBuddyPlugins",
     defaultLocalization: "en",
-    platforms: [.iOS(.v26), .macOS(.v26)],
+    platforms: [.iOS(.v27), .macOS(.v27)],
     products: [
-        .library(name: "IBuddyPluginReminders", targets: ["IBuddyPluginReminders"])
+        .library(name: "IBuddyPluginReminders", targets: ["IBuddyPluginReminders"]),
+        .library(name: "IBuddyPluginCalendar", targets: ["IBuddyPluginCalendar"]),
     ],
     dependencies: [
         .package(path: "../IBuddyKit"),
@@ -25,6 +26,26 @@ let package = Package(
             name: "IBuddyPluginReminders",
             dependencies: [.product(name: "IBuddyPluginSDK", package: "IBuddyKit")],
             resources: [.process("Resources")],
+            swiftSettings: swiftSettings
+        ),
+        .target(
+            name: "IBuddyPluginCalendar",
+            dependencies: [.product(name: "IBuddyPluginSDK", package: "IBuddyKit")],
+            resources: [.process("Resources")],
+            swiftSettings: swiftSettings
+        ),
+        .testTarget(
+            name: "IBuddyPluginCalendarTests",
+            dependencies: [
+                "IBuddyPluginCalendar",
+                "IBuddyPluginReminders",
+                .product(name: "IBuddyAgent", package: "IBuddyKit"),
+                .product(name: "IBuddyProviders", package: "IBuddyKit"),
+                .product(name: "IBuddyServices", package: "IBuddyKit"),
+                .product(name: "IBuddyTestSupport", package: "IBuddyKit"),
+                .product(name: "SnapshotTesting", package: "swift-snapshot-testing"),
+            ],
+            exclude: ["__Snapshots__"],
             swiftSettings: swiftSettings
         ),
         .testTarget(

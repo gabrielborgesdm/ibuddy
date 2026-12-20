@@ -78,7 +78,7 @@ final class WebSearchUITests: XCTestCase {
             XCTAssertTrue(row.waitForExistence(timeout: 5), "\(site) reads its full title and its site")
             XCTAssertEqual(row.elementType, .link, "\(site) reads as a link")
         }
-        try app.performAccessibilityAudit(for: [.textClipped, .dynamicType])
+        try app.auditWhenEnabled(for: [.textClipped, .dynamicType])
     }
 
     // MARK: Helpers

@@ -8,20 +8,29 @@ public struct ConfirmationRequest: Sendable, Hashable {
     public let allowsAlwaysAllow: Bool
     /// Why IBuddy asks even though the user may have always-allowed the tool, or `nil` for an ordinary ask.
     public let reason: ConfirmationReason?
+    /// Whether the action deletes data.
+    ///
+    /// A destructive confirmation is marked as one: the app's approve button is a red "Delete" and Siri offers a
+    /// destructive "Delete" instead of "Continue".
+    public let isDestructive: Bool
 
     /// Creates a confirmation request.
-    public init(toolID: ToolID, summary: String, allowsAlwaysAllow: Bool, reason: ConfirmationReason? = nil) {
+    public init(
+        toolID: ToolID, summary: String, allowsAlwaysAllow: Bool, reason: ConfirmationReason? = nil,
+        isDestructive: Bool = false
+    ) {
         self.toolID = toolID
         self.summary = summary
         self.allowsAlwaysAllow = allowsAlwaysAllow
         self.reason = reason
+        self.isDestructive = isDestructive
     }
 }
 
 /// Why a confirmation is shown although the user always-allowed the tool.
 public enum ConfirmationReason: Sendable, Hashable {
-    /// The conversation holds untrusted content, such as web search results or an attachment, which could be
-    /// trying to make IBuddy act.
+    /// The conversation holds content that someone else may have written, such as web search results, an
+    /// attachment, a reminder or a calendar event, which could be trying to make IBuddy act.
     case untrustedContent
 }
 

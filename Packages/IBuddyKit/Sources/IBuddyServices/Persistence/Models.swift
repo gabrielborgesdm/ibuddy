@@ -149,6 +149,8 @@ public struct StoredMessage: Sendable, Hashable, Identifiable {
     public var modelDisplayName: String?
     /// The web pages an answer cited, in the order first cited.
     public var sources: [WebCitation]
+    /// For a user message, the ids of the tools its turn was limited to, or `nil` when it could use every tool.
+    public var allowedTools: [String]?
 
     /// Creates a stored message value.
     public init(
@@ -157,8 +159,9 @@ public struct StoredMessage: Sendable, Hashable, Identifiable {
         toolArguments: String?, toolIsError: Bool, cloudAllowed: Bool, restrictedBy: String?,
         containsUntrusted: Bool, attachments: [IBuddyPluginSDK.Attachment], stop: StoredStop? = nil,
         inputAttachments: [InputAttachment] = [], modelID: String? = nil, modelDisplayName: String? = nil,
-        sources: [WebCitation] = []
+        sources: [WebCitation] = [], allowedTools: [String]? = nil
     ) {
+        self.allowedTools = allowedTools
         self.sources = sources
         self.inputAttachments = inputAttachments
         self.modelID = modelID
@@ -206,6 +209,8 @@ public struct NewMessage: Sendable, Hashable {
     public var modelID: String?
     /// The name of that model as it was shown.
     public var modelDisplayName: String?
+    /// For a user message, the ids of the tools its turn is limited to, or `nil` for every tool.
+    public var allowedTools: [String]?
 
     /// Creates a message to save.
     public init(
@@ -213,8 +218,10 @@ public struct NewMessage: Sendable, Hashable {
         toolCallID: String? = nil, toolID: String? = nil, toolName: String? = nil, toolArguments: String? = nil,
         toolIsError: Bool = false, cloudAllowed: Bool = true, restrictedBy: String? = nil,
         containsUntrusted: Bool = false, attachments: [IBuddyPluginSDK.Attachment] = [], stop: StoredStop? = nil,
-        inputAttachments: [InputAttachment] = [], modelID: String? = nil, modelDisplayName: String? = nil
+        inputAttachments: [InputAttachment] = [], modelID: String? = nil, modelDisplayName: String? = nil,
+        allowedTools: [String]? = nil
     ) {
+        self.allowedTools = allowedTools
         self.inputAttachments = inputAttachments
         self.modelID = modelID
         self.modelDisplayName = modelDisplayName

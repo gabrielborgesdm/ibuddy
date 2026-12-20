@@ -159,6 +159,21 @@ public struct ToolDefinition: Sendable, Hashable, Codable {
     }
 }
 
+/// Whether the model must call a tool before it answers.
+public enum ToolUse: Sendable, Hashable {
+    /// The model decides whether to call a tool.
+    case auto
+    /// The model's first response after the user's message must be a choice: open a group of tools, call the
+    /// tool of a group that is already open, or answer without tools.
+    ///
+    /// Only with ``ChatRequest/toolGroups``, and only for a provider that declares
+    /// ``ProviderCapabilities/supportsToolGroups``, which must honour it.
+    case chooseFirst
+    /// The model's first response after the user's message must be a call to one of these tools, and after
+    /// the call it is free to answer or call any offered tool.
+    case required(toolNames: [String])
+}
+
 /// A request to a model provider: the whole conversation so far, and the tools on offer.
 public struct ChatRequest: Sendable, Hashable {
     /// Identifies the turn this request belongs to.
@@ -180,12 +195,32 @@ public struct ChatRequest: Sendable, Hashable {
     /// Set only for a provider that declares ``ProviderCapabilities/supportsWebSearch``. The model decides
     /// whether to search.
     public var webSearch: Bool
+    /// Whether the model may answer without calling a tool.
+    ///
+    /// It is ``ToolUse/required(toolNames:)`` only for a provider that declares
+    /// ``ProviderCapabilities/supportsForcedToolCalls``, and ``ToolUse/chooseFirst`` only for one that declares
+    /// ``ProviderCapabilities/supportsToolGroups``. Either applies only to the first response after the user's
+    /// message.
+    public var toolUse: ToolUse
+    /// The groups of ``tools`` the model opens on demand.
+    ///
+    /// Empty unless the provider declares ``ProviderCapabilities/supportsToolGroups``. The rules of a request
+    /// with groups:
+    /// - every name in a group's ``ToolGroup/toolNames`` is one of the request's ``tools``;
+    /// - a tool is in at most one group;
+    /// - a tool in no group is always open, and counts toward ``ProviderCapabilities/maxTools``;
+    /// - ``ToolUse/chooseFirst`` needs at least one group;
+    /// - ``ToolUse/required(toolNames:)`` is never sent with groups;
+    /// - a provider that declares groups honours ``ToolUse/chooseFirst``.
+    public var toolGroups: [ToolGroup]
 
     /// Creates a request.
     public init(
         turnID: UUID, messages: [ChatMessage], tools: [ToolDefinition] = [], modelID: String? = nil,
-        webSearch: Bool = false
+        webSearch: Bool = false, toolUse: ToolUse = .auto, toolGroups: [ToolGroup] = []
     ) {
+        self.toolUse = toolUse
+        self.toolGroups = toolGroups
         self.turnID = turnID
         self.messages = messages
         self.tools = tools

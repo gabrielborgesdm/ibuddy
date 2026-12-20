@@ -1,0 +1,9 @@
+# Reading needs no confirmation, and the answer must not include tomorrow's trip.
+name: whats-on-my-calendar-today
+description: Lists only today's events
+prompt: "what's on my calendar today?"
+expect:
+  tools: [list_events]
+  confirmations: 0
+  answer_contains: ["stand-up", "Lunch with Ana"]
+  answer_excludes: ["Lisbon"]

@@ -3,6 +3,41 @@ public import IBuddyCore
 public import IBuddyPluginSDK
 public import IBuddyServices
 
+/// A tool that ran during a quick action, and how it went.
+///
+/// A tool the user declined has no outcome.
+public struct ToolOutcome: Sendable, Hashable {
+    /// The tool, by the id the Orchestrator knows it by.
+    ///
+    /// Match on this, never on an attachment's kind.
+    public let toolID: ToolID
+    /// What the tool does to the world.
+    public let effect: ToolEffect
+    /// The trust and data policy its result carried.
+    public let policy: EffectivePolicy
+    /// Whether it ran and failed: it was approved, and its result is an error.
+    ///
+    /// A confirmation nobody answered, or one the user dismissed, is not a failure: nothing ran.
+    public let failed: Bool
+    /// The cards it returned, when it succeeded.
+    ///
+    /// They may hold text that other people wrote. They reach Siri or Shortcuts only through a plugin's decoder,
+    /// such as the Calendar plugin's `addedEvent(in:)`, never as they are.
+    public let attachments: [IBuddyPluginSDK.Attachment]
+
+    /// Creates an outcome.
+    public init(
+        toolID: ToolID, effect: ToolEffect, policy: EffectivePolicy, failed: Bool,
+        attachments: [IBuddyPluginSDK.Attachment]
+    ) {
+        self.toolID = toolID
+        self.effect = effect
+        self.policy = policy
+        self.failed = failed
+        self.attachments = attachments
+    }
+}
+
 /// What a quick action tells the user.
 public struct QuickActionResult: Sendable, Hashable {
     /// How the user can carry on in the app.
@@ -25,19 +60,38 @@ public struct QuickActionResult: Sendable, Hashable {
     public let continuation: Continuation?
     /// Whether the user stopped the turn, for example by dismissing Siri.
     public let wasStopped: Bool
+    /// The tools that ran and weren't declined, in order.
+    ///
+    /// It is what actually happened. The answer in ``message`` is the model's words, which can claim something
+    /// that never happened.
+    public internal(set) var toolOutcomes: [ToolOutcome]
+    /// What IBuddy itself says about carrying on in the app, without the model's answer, or `nil` when the turn
+    /// doesn't continue there.
+    ///
+    /// ``message`` joins the answer to this line. An intent that reports what actually happened uses this line
+    /// alone, because the answer can claim something that never happened.
+    public let continuationLine: String?
 
     /// Creates a result.
-    public init(conversationID: UUID, message: String, continuation: Continuation? = nil, wasStopped: Bool = false) {
+    public init(
+        conversationID: UUID, message: String, continuation: Continuation? = nil, wasStopped: Bool = false,
+        toolOutcomes: [ToolOutcome] = [], continuationLine: String? = nil
+    ) {
         self.conversationID = conversationID
         self.message = message
         self.continuation = continuation
         self.wasStopped = wasStopped
+        self.toolOutcomes = toolOutcomes
+        self.continuationLine = continuationLine
     }
 
     /// What Siri says: the answer without links, citations or web addresses, which it would read aloud.
     ///
     /// ``message`` keeps them, for Shortcuts.
     public var spokenMessage: String { SpokenAnswer.plain(message) }
+
+    /// What Siri says for ``continuationLine``, without links, or `nil` when the turn doesn't continue.
+    public var spokenContinuation: String? { continuationLine.map(SpokenAnswer.plain) }
 
     /// The link that opens the app for ``continuation``.
     public var continueURL: URL? {
@@ -83,7 +137,16 @@ public struct QuickActionRunner: Sendable {
     ///
     /// Cancelling the task that calls this cancels the turn, and the exchange is saved as stopped.
     /// `confirmations` is how the system asks the user to approve a tool that changes something.
-    public func ask(_ prompt: String, confirmations: any ConfirmationPresenter) async -> QuickActionResult {
+    ///
+    /// - Parameters:
+    ///   - prompt: What the user asked.
+    ///   - confirmations: How the user is asked to approve a change.
+    ///   - allowedTools: The only tools the turn may use, or `nil` for every tool. See
+    ///     ``TurnInput/allowedTools``.
+    /// - Returns: What the turn produced, saved in a new conversation.
+    public func ask(
+        _ prompt: String, confirmations: any ConfirmationPresenter, allowedTools: Set<ToolID>? = nil
+    ) async -> QuickActionResult {
         let conversationID: UUID
         do {
             conversationID = try await store.createConversation().id
@@ -97,13 +160,15 @@ public struct QuickActionRunner: Sendable {
                 runner.run(
                     TurnInput(
                         conversationID: conversationID, text: prompt, surface: .quickAction, deadline: softDeadline,
-                        confirmations: confirmations))
+                        confirmations: confirmations, allowedTools: allowedTools))
             }
             for try await event in stream { tally.add(event) }
         } catch {
             return failure(error, in: conversationID)
         }
-        return await result(of: tally, in: conversationID)
+        var answer = await result(of: tally, in: conversationID)
+        answer.toolOutcomes = tally.outcomes
+        return answer
     }
 
     // MARK: Results
@@ -114,11 +179,19 @@ public struct QuickActionRunner: Sendable {
         var declined = false
         var access: SystemPermission?
         var outcome: TurnOutcome?
+        var outcomes: [ToolOutcome] = []
 
         mutating func add(_ event: TurnEvent) {
             switch event {
             case .text(let fragment): text += fragment
             case .toolFinished(let run):
+                if !run.wasDeclined, let toolID = run.toolID, let effect = run.effect {
+                    outcomes.append(
+                        ToolOutcome(
+                            toolID: toolID, effect: effect, policy: run.policy,
+                            failed: run.didRun && run.result.isError,
+                            attachments: run.result.isError ? [] : run.attachments))
+                }
                 if run.wasDeclined { declined = true }
                 if let permission = run.needsForegroundPermission { access = permission }
             case .finished(let outcome): self.outcome = outcome
@@ -137,7 +210,9 @@ public struct QuickActionRunner: Sendable {
         case .needsHandoff:
             await handoff?.handOff(conversationID)
             let message = answer.isEmpty ? QuickActionText.handoff : answer + "\n\n" + QuickActionText.handoff
-            return QuickActionResult(conversationID: conversationID, message: message, continuation: .handoff)
+            return QuickActionResult(
+                conversationID: conversationID, message: message, continuation: .handoff,
+                continuationLine: QuickActionText.handoff)
         case .providerStopped(let stop, _):
             // The conversation holds the stop, so opening IBuddy shows what to do. The intent never offers to
             // switch providers itself.
@@ -145,12 +220,14 @@ public struct QuickActionRunner: Sendable {
             let next = stop.offer != nil ? QuickActionText.finishInApp : QuickActionText.openApp
             let lines = [answer, stop.message, next].filter { !$0.isEmpty }
             return QuickActionResult(
-                conversationID: conversationID, message: lines.joined(separator: "\n\n"), continuation: .openApp)
+                conversationID: conversationID, message: lines.joined(separator: "\n\n"), continuation: .openApp,
+                continuationLine: [stop.message, next].filter { !$0.isEmpty }.joined(separator: "\n\n"))
         case .completed, .stepLimitReached:
             if let permission = tally.access {
                 return QuickActionResult(
                     conversationID: conversationID, message: QuickActionText.needsAccess(to: permission.displayName),
-                    continuation: .needsAccess(permission))
+                    continuation: .needsAccess(permission),
+                    continuationLine: QuickActionText.needsAccess(to: permission.displayName))
             }
             let message =
                 answer.isEmpty ? (tally.declined ? QuickActionText.declined : QuickActionText.noAnswer) : answer
@@ -169,6 +246,6 @@ public struct QuickActionRunner: Sendable {
         }
         return QuickActionResult(
             conversationID: conversationID, message: message + "\n\n" + QuickActionText.openApp,
-            continuation: .openApp)
+            continuation: .openApp, continuationLine: message + "\n\n" + QuickActionText.openApp)
     }
 }

@@ -13,6 +13,10 @@ struct ListRemindersTool: AssistantTool {
                 description:
                     "Only reminders in the list with this name. Leave it out to search every list. "
                     + "Never invent a list name: pass one only when the user named it."),
+            "due_on": .string(
+                description:
+                    "Only reminders due on this one day, for example 2026-12-20. Use it for what is due today, tomorrow "
+                    + "or on a given day, instead of due_after and due_before."),
             "due_after": .string(description: "Only reminders due on or after this date or time."),
             "due_before": .string(
                 description: "Only reminders due before this time, or on or before this day when it has no time."),
@@ -31,8 +35,10 @@ struct ListRemindersTool: AssistantTool {
         let from: Date?
         let to: Date?
         do {
-            from = try ReminderFormatting.lowerBound(arguments["due_after"]?.stringValue, in: zone)
-            to = try ReminderFormatting.upperBound(arguments["due_before"]?.stringValue, in: zone)
+            // One day is both bounds, unless the model gave a bound of its own.
+            let day = arguments["due_on"]?.stringValue
+            from = try ReminderFormatting.lowerBound(arguments["due_after"]?.stringValue ?? day, in: zone)
+            to = try ReminderFormatting.upperBound(arguments["due_before"]?.stringValue ?? day, in: zone)
         } catch let error as ReminderFormatting.UnreadableDate {
             return .error("Couldn't read the date '\(error.text)'. \(ReminderFormatting.dateHelp)")
         }
