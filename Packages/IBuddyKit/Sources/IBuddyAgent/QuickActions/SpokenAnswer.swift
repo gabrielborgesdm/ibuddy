@@ -1,4 +1,4 @@
-public import Foundation
+internal import Foundation
 
 /// An answer made fit to be read aloud, the way Siri shows and speaks it.
 ///

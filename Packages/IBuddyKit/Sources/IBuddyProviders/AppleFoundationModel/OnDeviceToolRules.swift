@@ -14,7 +14,7 @@ public struct OnDeviceToolSetup: Sendable, Equatable {
     public var groups: [ToolGroup]
     /// What the model must do first.
     ///
-    /// ``ToolUse/chooseFirst`` only with groups, and ``ToolUse/required(toolNames:)`` only without.
+    /// `ToolUse/chooseFirst` only with groups, and `ToolUse/required(toolNames:)` only without.
     public var toolUse: ToolUse
     /// The ids of the groups that start open: those with a tool call after the user's latest message.
     public var openGroupIDs: Set<String>
@@ -41,8 +41,8 @@ public struct OnDeviceToolSetup: Sendable, Equatable {
     /// - a tool with a reserved name is dropped, never shadowed;
     /// - a name in a group that isn't one of the tools is dropped, and a tool is in the first group that names it;
     /// - a group left with no tool is dropped;
-    /// - ``ToolUse/chooseFirst`` with no group left becomes `.auto`;
-    /// - ``ToolUse/required(toolNames:)`` is never kept with groups, so the groups are dropped and every tool is
+    /// - `ToolUse/chooseFirst` with no group left becomes `.auto`;
+    /// - `ToolUse/required(toolNames:)` is never kept with groups, so the groups are dropped and every tool is
     ///   open.
     public static func normalizing(
         tools: [ToolDefinition], groups: [ToolGroup], toolUse: ToolUse, openGroupIDs: Set<String> = [],

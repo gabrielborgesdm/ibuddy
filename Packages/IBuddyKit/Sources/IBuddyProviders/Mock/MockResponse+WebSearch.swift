@@ -1,5 +1,5 @@
 #if DEBUG
-    public import Foundation
+    internal import Foundation
     public import IBuddyCore
 
     /// Scripted answers that search the web, so the agent and the chat screen can be tried without OpenAI.

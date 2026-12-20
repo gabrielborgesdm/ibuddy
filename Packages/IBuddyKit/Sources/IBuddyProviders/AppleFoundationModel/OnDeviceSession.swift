@@ -75,10 +75,10 @@ public protocol OnDeviceSessionFactory: Sendable {
 
     /// Creates a session that starts from `transcript` and may call the tools of `setup` through `toolHandler`.
     ///
-    /// - With ``ToolUse/required(toolNames:)`` the session's first response after the prompt must be a call to
+    /// - With `ToolUse/required(toolNames:)` the session's first response after the prompt must be a call to
     ///   one of the named tools. After a call, the model may answer or call any of the tools, in the same
     ///   response.
-    /// - With groups and ``ToolUse/chooseFirst`` the first response must open a group, call the tool of an open
+    /// - With groups and `ToolUse/chooseFirst` the first response must open a group, call the tool of an open
     ///   group, or reply without tools. Opening and replying are the session's own calls: they never reach
     ///   `toolHandler`.
     func makeSession(

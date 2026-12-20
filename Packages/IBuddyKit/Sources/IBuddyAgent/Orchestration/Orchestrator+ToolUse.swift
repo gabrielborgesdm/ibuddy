@@ -1,4 +1,4 @@
-public import IBuddyCore
+internal import IBuddyCore
 
 /// What the model must do first in a request.
 extension Orchestrator {

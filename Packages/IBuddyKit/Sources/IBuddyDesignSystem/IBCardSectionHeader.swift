@@ -13,12 +13,15 @@ public struct IBCardSectionHeader: View {
         self.title = title
     }
 
+    /// What VoiceOver treats the header as: a heading.
+    static var traits: AccessibilityTraits { .isHeader }
+
     public var body: some View {
         Text(title)
             .font(.subheadline.weight(.semibold))
             .foregroundStyle(.secondary)
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.top, Spacing.xs)
-            .accessibilityAddTraits(.isHeader)
+            .accessibilityAddTraits(Self.traits)
     }
 }

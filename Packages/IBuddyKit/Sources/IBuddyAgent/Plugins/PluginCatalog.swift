@@ -178,7 +178,7 @@ public final class PluginCatalog: Sendable {
 
     /// The tools of every enabled plugin, with the names the model sees.
     ///
-    /// A tool whose model name is reserved (``ToolGroup/isReservedToolName(_:)``) is left out, and a
+    /// A tool whose model name is reserved (`ToolGroup/isReservedToolName(_:)`) is left out, and a
     /// developer-facing error naming the plugin and the tool is logged once.
     public func tools() async -> [CatalogTool] {
         let states = computeStates()

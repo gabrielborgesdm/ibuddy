@@ -41,7 +41,7 @@ public struct ToolSelection: Sendable {
     /// description and the names of its tools. Empty for a provider that doesn't support groups, and for a turn
     /// limited to some tools.
     public var groups: [ToolGroup]
-    /// What the model must do first: ``ToolUse/chooseFirst`` with groups, ``ToolUse/required(toolNames:)`` when
+    /// What the model must do first: `ToolUse/chooseFirst` with groups, `ToolUse/required(toolNames:)` when
     /// it must call one of the named tools, else `.auto`.
     ///
     /// It is what the router wants. The agent sends it only to a provider that can honour it.

@@ -6,8 +6,8 @@ internal import IBuddyPluginSDK
 ///
 /// The model that answers chooses the plugins it needs, so there is no model call here, no clock and no list of
 /// words:
-/// - A provider that opens tool groups on demand gets every enabled plugin's tools, one ``ToolGroup`` per
-///   plugin, and ``ToolUse/chooseFirst``.
+/// - A provider that opens tool groups on demand gets every enabled plugin's tools, one `ToolGroup` per
+///   plugin, and `ToolUse/chooseFirst`.
 /// - Any other provider gets every tool while they fit in its limit. When they don't, plugins used in the last
 ///   few turns come first, then registration order, whole plugins only, and the log records it.
 /// - A turn limited to some tools is offered exactly those tools and required to call one.

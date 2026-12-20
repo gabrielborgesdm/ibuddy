@@ -15,7 +15,7 @@ import Testing
 /// What the on-device model chooses is the model's job, and `ibuddy-evals` measures it. These tests cover what the
 /// app decides: what is offered, how it is grouped, and what is sent where.
 @Suite("Calendar: routing, the cloud rule and the network")
-struct RoutingScenarioTests {
+struct RoutingScenarioTests {  // swiftlint:disable:this type_body_length
     private let calendarTools: Set<String> = ["list_events", "add_event", "update_event", "delete_event"]
     private let calendarEvent = "Secret board review"
 
@@ -258,5 +258,65 @@ struct RoutingScenarioTests {
         #expect(run.runs.count == 4, "It listed, added, changed and deleted")
         #expect(run.runs.allSatisfy { !$0.result.isError }, "Each worked: \(run.runs.map { $0.result.content })")
         #expect(recorder.requests.isEmpty, "The plugin made no network request")
+    }
+
+    // MARK: Siri and "Ask IBuddy"
+
+    @Test(.spec("quick-actions/the-demo-phrase-after-ask-ibuddy"))
+    func theWholeRequestAfterAskIBuddyReachesTheModel() async throws {
+        let store = makeStore()
+        let reminders = FakeReminderStore()
+        let provider = MockProvider(
+            capabilities: .mock(isOnDevice: false),
+            responses: [
+                call(
+                    "add_event",
+                    [
+                        "title": .string("Dentist"), "start": .string("2026-12-11T15:00"),
+                        "alerts_minutes_before": .array([.number(1440)]),
+                    ]), .text("Done."),
+            ])
+
+        let events = try await finish(
+            orchestrator(catalog: catalog(store: store, reminders: reminders), providers: [provider]),
+            "add dentist Friday 3pm to my calendar and remind me the day before")
+
+        let offered = try #require(provider.requests.first).tools
+        let add = try #require(offered.first { $0.name == "add_event" })
+        #expect(String(describing: add.parameters).contains("alerts_minutes_before"), "The tool can carry the alert")
+        #expect(toolRuns(events).first?.result.isError == false)
+        #expect(store.storedEvents.first?.alertsMinutesBefore == [1440], "An alert a day before")
+        #expect(reminders.added.isEmpty, "No reminder was created")
+    }
+
+    @Test(.spec("quick-actions/first-event-from-siri-asks-for-calendar-access"))
+    func theFirstEventFromSiriAsksForAccessAndFinishesInPlace() async throws {
+        let store = makeStore()
+        let permissions = FakePermissions(whenAsked: .grant)
+        let presenter = RecordingConfirmationPresenter()
+        let provider = MockProvider(
+            capabilities: .mock(isOnDevice: false),
+            responses: [
+                call("add_event", ["title": .string("Dentist"), "start": .string("2026-12-11T15:00")]), .text("Done."),
+            ])
+        let orchestrator = Orchestrator(
+            catalog: PluginCatalog(
+                registrations: [CalendarPlugin.registration(store: store)],
+                makeContext: { manifest, _ in TestPluginContext(pluginID: manifest.id, permissions: permissions) }),
+            providers: [provider], confirmations: presenter, router: PluginToolRouter())
+        let addEvent = ToolID(pluginID: CalendarPlugin.manifest.id, toolName: "add_event")
+
+        var events: [TurnEvent] = []
+        let request = TurnRequest(
+            messages: [.user("Add “Dentist” to my calendar on Friday at 3:00 PM.")], context: toolContext(),
+            allowedTools: [addEvent])
+        for try await event in await orchestrator.run(request) { events.append(event) }
+
+        #expect(presenter.requests.count == 1, "The user confirms in Siri")
+        #expect(await permissions.requests == [.calendar], "The system prompt for Calendar access")
+        #expect(store.storedEvents.map(\.title) == ["Dentist"], "The event is created after the confirmation")
+        #expect(
+            events.contains { if case .finished(.completed) = $0 { true } else { false } },
+            "The turn finishes without handing off to the app")
     }
 }

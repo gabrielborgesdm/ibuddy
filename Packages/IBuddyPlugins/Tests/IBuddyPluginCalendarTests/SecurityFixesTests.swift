@@ -64,15 +64,16 @@ struct SecurityFixesTests {
         #expect(EventPlanning.alertsNeedWriting(current: [], planned: [60]))
     }
 
-    @Test("a default calendar the confirmation didn't name is refused once, and the next confirmation names it")
+    @Test("a default calendar the confirmation didn't name although access was granted is refused once")
     func unnamedDefaultCalendarIsRefusedOnce() async throws {
         let store = makeStore()
-        let permissions = FakePermissions(whenAsked: .grant)
-        let calendarPlugin = plugin(store: store, permissions: permissions)
+        store.setDefaultCalendar(id: nil)
+        let calendarPlugin = plugin(store: store)
         let first = try #require(await calendarPlugin.tools().first { $0.name == "add_event" })
         let unnamed = try #require(first.confirmationSummary(for: .object(dentist), context: toolContext()))
-        #expect(plain(unnamed).contains("the default calendar"), "Access wasn't granted, so it can't say: \(unnamed)")
+        #expect(plain(unnamed).contains("the default calendar"), "There was no default to name: \(unnamed)")
 
+        store.setDefaultCalendar(id: "home")
         let refused = try await first.run(.object(dentist), toolContext())
         #expect(refused.isError)
         #expect(store.storedEvents.isEmpty, "Nothing was written where the user hadn't seen")

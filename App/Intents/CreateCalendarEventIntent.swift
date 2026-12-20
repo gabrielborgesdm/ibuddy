@@ -3,6 +3,7 @@ import Foundation
 import IBuddyAgent
 import IBuddyCore
 import IBuddyPluginCalendar
+import IBuddyPluginSDK
 import UIKit
 
 // "Create an event in IBuddy: dentist Friday at 3pm" in one sentence, through the iOS 27 calendar schema.
@@ -58,34 +59,61 @@ struct CalendarEventCalendarEntity: AppEntity {
 
         @Dependency var environment: AppEnvironment
 
-        /// The user's writable calendars, and none while the phone is locked, the Calendar plugin is turned off or
-        /// Calendar access isn't granted.
+        /// The calendars Siri may see: none while the Calendar plugin is turned off, the phone is locked, or Calendar
+        /// access isn't granted.
+        static func visible(
+            pluginEnabled: Bool, unlocked: Bool, permissions: any PermissionsBroker,
+            store: any CalendarStore = EventKitCalendarStore()
+        ) async -> [WritableCalendar] {
+            guard pluginEnabled, unlocked else { return [] }
+            return await CalendarPlugin.writableCalendars(permissions: permissions, store: store)
+        }
+
+        /// What Siri is offered: "Default calendar", then `known`.
+        static func offered(_ known: [WritableCalendar]) -> [CalendarEventCalendarEntity] {
+            [standard] + known.map { CalendarEventCalendarEntity(id: $0.id, title: $0.name) }
+        }
+
+        /// The calendars `identifiers` name, among `known`.
         ///
-        /// The intent's authentication policy covers `perform`, not Siri filling a parameter, so this checks
-        /// that protected data is available.
-        private func writable() async -> [WritableCalendar] {
-            guard environment.preferences.isPluginEnabled(CalendarPlugin.manifest.id) else { return [] }
-            guard await MainActor.run(body: { UIApplication.shared.isProtectedDataAvailable }) else { return [] }
-            return await CalendarPlugin.writableCalendars(permissions: environment.permissions)
-        }
-
-        func allEntities() async throws -> [CalendarEventCalendarEntity] {
-            [Self.standard] + (await writable()).map { CalendarEventCalendarEntity(id: $0.id, title: $0.name) }
-        }
-
-        func entities(for identifiers: [String]) async throws -> [CalendarEventCalendarEntity] {
-            let known = await writable()
-            return identifiers.compactMap { id in
-                if id == Self.defaultID { return Self.standard }
+        /// An identifier that isn't one of them gives nothing.
+        static func resolving(_ identifiers: [String], among known: [WritableCalendar]) -> [CalendarEventCalendarEntity]
+        {
+            identifiers.compactMap { id in
+                if id == defaultID { return standard }
                 return known.first { $0.id == id }.map { CalendarEventCalendarEntity(id: $0.id, title: $0.name) }
             }
         }
 
-        func entities(matching string: String) async throws -> [CalendarEventCalendarEntity] {
+        /// The calendar `string` names, among `known`.
+        ///
+        /// Text that names no calendar gives nothing.
+        static func matching(_ string: String, among known: [WritableCalendar]) -> [CalendarEventCalendarEntity] {
             let wanted = string.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-            if ["default", "default calendar", "the default calendar"].contains(wanted) { return [Self.standard] }
-            return (await writable()).filter { $0.name.lowercased() == wanted }
+            if ["default", "default calendar", "the default calendar"].contains(wanted) { return [standard] }
+            return known.filter { $0.name.lowercased() == wanted }
                 .map { CalendarEventCalendarEntity(id: $0.id, title: $0.name) }
+        }
+
+        /// The user's writable calendars, as far as Siri may see them.
+        ///
+        /// The intent's authentication policy covers `perform`, not Siri filling a parameter, so this checks
+        /// that protected data is available.
+        private func writable() async -> [WritableCalendar] {
+            await Self.visible(
+                pluginEnabled: environment.preferences.isPluginEnabled(CalendarPlugin.manifest.id),
+                unlocked: await MainActor.run(body: { UIApplication.shared.isProtectedDataAvailable }),
+                permissions: environment.permissions)
+        }
+
+        func allEntities() async throws -> [CalendarEventCalendarEntity] { Self.offered(await writable()) }
+
+        func entities(for identifiers: [String]) async throws -> [CalendarEventCalendarEntity] {
+            Self.resolving(identifiers, among: await writable())
+        }
+
+        func entities(matching string: String) async throws -> [CalendarEventCalendarEntity] {
+            Self.matching(string, among: await writable())
         }
 
         // Siri must fill the schema's non-optional `calendar` without asking, so it is offered a default.

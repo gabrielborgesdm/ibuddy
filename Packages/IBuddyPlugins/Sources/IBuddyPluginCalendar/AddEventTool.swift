@@ -54,10 +54,13 @@ struct AddEventTool: AssistantTool {
 
     /// A refusal when the user didn't confirm `current` as the default calendar, or `nil` when they did.
     ///
-    /// The confirmation may not have named the default calendar, as on first use before access was granted, or
-    /// it may have named another one. The next confirmation names it.
-    private func refusalForDefault(_ current: CalendarInfo) async -> ToolOutput? {
+    /// The confirmation may not have named the default calendar although it could have, or it may have named
+    /// another one. The next confirmation names it. On first use, before access was granted, it can't name the
+    /// calendar, and approving it allows the default.
+    private func refusalForDefault(_ current: CalendarInfo, hadAccess: Bool) async -> ToolOutput? {
         guard let expected = defaultCalendar else {
+            // On first use the confirmation couldn't read the calendar yet, and the user allowed it by approving.
+            if !hadAccess { return nil }
             await defaultCalendarWasWrong()
             return .error("The confirmation didn't name the default calendar, so nothing was added. Ask again.")
         }
@@ -69,6 +72,7 @@ struct AddEventTool: AssistantTool {
     }
 
     func run(_ arguments: JSONValue, _ context: ToolContext) async throws -> ToolOutput {
+        let hadAccess = await permissions.status(of: .calendar) == .granted
         if let denied = await permissions.requireAccess(to: .calendar) { return denied }
         let zone = context.timeZone
         let plan: AddPlan
@@ -89,7 +93,7 @@ struct AddEventTool: AssistantTool {
                         "There is no default calendar for new events. Ask the user which calendar to use.",
                         naming: writable)
                 }
-                if let refusal = await refusalForDefault(current) { return refusal }
+                if let refusal = await refusalForDefault(current, hadAccess: hadAccess) { return refusal }
                 target = current
             case .named(let requested):
                 switch EventOutput.lookup(requested, among: calendars) {

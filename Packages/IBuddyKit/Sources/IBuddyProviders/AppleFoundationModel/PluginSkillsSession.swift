@@ -1,6 +1,6 @@
 #if canImport(FoundationModels)
     public import FoundationModels
-    public import IBuddyCore
+    internal import IBuddyCore
 
     extension SystemLanguageModelFactory {
         /// A session that opens plugins from inside its response (design decision 20).
