@@ -46,6 +46,7 @@ extension ChatScenarioUITests {
         try app.auditWhenEnabled {
             AuditExemption.isTitleMenuButton($0)
                 || AuditExemption.isCheckedNearPass($0, labels: ["Which of these is sharpest?", "Copy", "Share"])
+                || AuditExemption.isUnnamedNearPass($0)  // Copy and Share, which the audit now reports unnamed
         }
     }
 

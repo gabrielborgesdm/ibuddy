@@ -164,6 +164,7 @@ final class ChatScenarioUITests: XCTestCase {
         try app.auditWhenEnabled {
             AuditExemption.isTitleMenuButton($0)
                 || AuditExemption.isCheckedNearPass($0, labels: ["Plan my week", "Copy", "Share"])
+                || AuditExemption.isUnnamedNearPass($0)  // Copy and Share, which the audit now reports unnamed
         }
     }
 
@@ -286,6 +287,7 @@ final class ChatScenarioUITests: XCTestCase {
             AuditExemption.isTitleMenuButton(issue)
                 || AuditExemption.isCheckedNearPass(
                     issue, labels: ["Show me a greeting in Swift", "Switch to GPT-6 Luna", "Copy", "Share", "swift"])
+                || AuditExemption.isUnnamedNearPass(issue)  // Copy and Share, which the audit now reports unnamed
                 || Self.isTextInTheComposerGlass(issue)
                 || AuditExemption.isScalingMessageText(
                     issue, labels: ["Show me a greeting in Swift"], prefixes: ["func greet()"])

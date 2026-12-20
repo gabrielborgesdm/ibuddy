@@ -162,7 +162,13 @@ final class AccessibilityUITests: XCTestCase {
         app.buttons["composer.send"].tap()
         let standup = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Standup'")).firstMatch
         XCTAssertTrue(standup.waitForExistence(timeout: 20), "The calendar card shows the week")
-        if app.keyboards.firstMatch.exists { app.swipeDown() }
+        XCTAssertTrue(app.buttons["composer.send"].waitForExistence(timeout: 20), "The answer has finished")
+        // The keyboard has to be down: the card's lower rows would sit behind it, and the audit would measure them
+        // against the keyboard. Dragging the conversation down into the keyboard lowers it.
+        let messages = app.scrollViews["chat.messages"]
+        messages.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.3))
+            .press(forDuration: 0.1, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.85)))
+        XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: 5), "The keyboard is down")
         app.swipeUp(velocity: .fast)  // The end of the card, with the answer under it.
         Thread.sleep(forTimeInterval: 3)  // The scroll has settled.
         // A screenshot first. Without it the audit ran out of time on this long card, with any exemptions.
@@ -171,7 +177,13 @@ final class AccessibilityUITests: XCTestCase {
         // Looked up once: the audit calls the closure below for every finding, and each lookup is a round trip.
         let title = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Apple Intelligence'")).firstMatch
         let bars = (top: title.exists ? title.frame.maxY + 30 : 120, bottom: composerField(in: app).frame.minY)
-        try app.auditWhenEnabled { Self.isExpectedOnACalendarCard($0, sent: sent, bars: bars) }
+        // In three passes, the quick Dynamic Type one first: the whole card in one audit runs out of time (error -56),
+        // and so does a contrast audit run first.
+        try app.auditWhenEnabled(for: .dynamicType) { Self.isExpectedOnACalendarCard($0, sent: sent, bars: bars) }
+        try app.auditWhenEnabled(for: .contrast) { Self.isExpectedOnACalendarCard($0, sent: sent, bars: bars) }
+        try app.auditWhenEnabled(for: .all.subtracting([.contrast, .dynamicType])) {
+            Self.isExpectedOnACalendarCard($0, sent: sent, bars: bars)
+        }
     }
 
     /// Scenario: .spec("confirmations/a-long-confirmation-at-the-largest-text-size").
@@ -305,7 +317,7 @@ final class AccessibilityUITests: XCTestCase {
     }
 
     /// Whether an audit finding is about text the system draws in a Settings form as is: section headers and
-    /// footers ("Using ChatGPT plan", the routing header), the row labels "Manage usage" and "Sign out", and
+    /// footers ("Using ChatGPT plan" and the web-search line, the routing header), the row labels "Manage usage" and "Sign out", and
     /// contrast on those four that the audit says nearly passes (the system's secondary and red colors).
     ///
     /// All of it was checked on screen at the default size, and in snapshots at the largest accessibility size: nothing is
@@ -317,7 +329,11 @@ final class AccessibilityUITests: XCTestCase {
             // to a control of ours. Only that near pass is let through.
             return issue.auditType == .contrast && issue.compactDescription == "Contrast nearly passed"
         }
-        let stock = ["Using ChatGPT plan", "Which model answers", "Manage usage", "Sign out"]
+        // The web-search line is the footer's second line, in the same system style as "Using ChatGPT plan".
+        let stock = [
+            "Using ChatGPT plan", "ChatGPT can search the web to answer. OpenAI runs these searches.",
+            "Which model answers", "Manage usage", "Sign out",
+        ]
         guard stock.contains(element.label) else { return false }
         if issue.auditType == .contrast { return issue.compactDescription == "Contrast nearly passed" }
         return issue.auditType == .dynamicType || issue.auditType == .textClipped

@@ -54,7 +54,7 @@ extension XCUIApplication {
     /// Whether the full-screen accessibility audits run: only when the runner has `IBUDDY_FULL_AUDITS=1`.
     ///
     /// They take minutes, depend on machine load and break on system drawing that isn't ours, so the per-change `app`
-    /// gate leaves them out. `scripts/gate.sh audits` runs them, before a release (ADR 0021). Each test still drives
+    /// gate leaves them out. The Simulator `app` gate (`scripts/gate.sh simulator`) runs them, before a release (ADR 0021). Each test still drives
     /// its screen, so the flow it audits is still checked.
     static var fullAuditsEnabled: Bool { ProcessInfo.processInfo.environment["IBUDDY_FULL_AUDITS"] == "1" }
 
