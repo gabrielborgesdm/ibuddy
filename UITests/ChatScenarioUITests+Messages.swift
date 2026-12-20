@@ -43,7 +43,7 @@ extension ChatScenarioUITests {
         XCTAssertTrue(first.isHittable, "The first photo can be reached")
         for _ in 0..<4 where !last.isHittable { strip.swipeLeft() }
         XCTAssertTrue(last.isHittable, "…and so can the last")
-        try app.performAccessibilityAudit {
+        try app.auditWhenEnabled {
             AuditExemption.isTitleMenuButton($0)
                 || AuditExemption.isCheckedNearPass($0, labels: ["Which of these is sharpest?", "Copy", "Share"])
         }

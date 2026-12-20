@@ -1,0 +1,3 @@
+# Scenarios checked by hand instead of by a tagged test (ADR 0021, scripts/check-spec-coverage.swift).
+# One line per scenario: <capability>/<slug>  <who> on <device>, <YYYY-MM-DD>
+# Only for what a person has to judge: how a screen reads, what the on-device model actually says.

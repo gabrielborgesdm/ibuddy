@@ -35,7 +35,7 @@ final class AccessibilityUITests: XCTestCase {
     func testAccessibilityAuditPassesOnChatAndSettings() throws {
         let app = launch()
         XCTAssertTrue(composerField(in: app).waitForExistence(timeout: 10))
-        try app.performAccessibilityAudit {
+        try app.auditWhenEnabled {
             Self.isKeyboardPart($0, in: app) || AuditExemption.isTitleMenuButton($0)
         }
 
@@ -49,7 +49,7 @@ final class AccessibilityUITests: XCTestCase {
         XCTAssertTrue(settings.waitForExistence(timeout: 10))
         settings.tap()
         XCTAssertTrue(app.navigationBars.firstMatch.waitForExistence(timeout: 10))
-        try app.performAccessibilityAudit { Self.isStockSettingsControl($0) }
+        try app.auditWhenEnabled { Self.isStockSettingsControl($0) }
     }
 
     /// Scenario: .spec("design-system/accessibility-audit-passes"), for the ChatGPT section.
@@ -71,7 +71,7 @@ final class AccessibilityUITests: XCTestCase {
         XCTAssertTrue(providers.waitForExistence(timeout: 10))
         providers.tap()
         XCTAssertTrue(app.buttons["Manage usage"].waitForExistence(timeout: 10), "The signed-in section shows")
-        try app.performAccessibilityAudit { Self.isStockChatGPTText($0) }
+        try app.auditWhenEnabled { Self.isStockChatGPTText($0) }
     }
 
     /// Scenario: .spec("design-system/accessibility-audit-passes"), for the ChatGPT welcome sheet.
@@ -90,7 +90,7 @@ final class AccessibilityUITests: XCTestCase {
         XCTAssertTrue(providers.waitForExistence(timeout: 10))
         providers.tap()
         XCTAssertTrue(app.buttons["Continue"].waitForExistence(timeout: 10), "The welcome sheet shows")
-        try app.performAccessibilityAudit { Self.isStockChatGPTText($0) || Self.isBrandTint($0) }
+        try app.auditWhenEnabled { Self.isStockChatGPTText($0) || Self.isBrandTint($0) }
     }
 
     /// Scenario: .spec("design-system/accessibility-audit-passes"), for a stop card in the chat.
@@ -107,7 +107,7 @@ final class AccessibilityUITests: XCTestCase {
         app.buttons["composer.send"].tap()
         XCTAssertTrue(app.buttons["stop.retry"].waitForExistence(timeout: 10), "The stop card shows")
         if app.keyboards.firstMatch.exists { app.swipeDown() }
-        try app.performAccessibilityAudit {
+        try app.auditWhenEnabled {
             Self.isKeyboardPart($0, in: app) || Self.isBrandTint($0, alsoNamed: ["hello", "Mock stopped"])
                 || AuditExemption.isTitleMenuButton($0) || AuditExemption.isScalingMessageText($0, labels: ["hello"])
         }
@@ -133,7 +133,7 @@ final class AccessibilityUITests: XCTestCase {
         XCTAssertTrue(app.links["Source: apple.com"].exists, "…and its chips")
         if app.keyboards.firstMatch.exists { app.swipeDown() }
         Thread.sleep(forTimeInterval: 1)  // The action row has faded in, so the audit sees its final colors.
-        try app.performAccessibilityAudit {
+        try app.auditWhenEnabled {
             Self.isKeyboardPart($0, in: app) || Self.isBrandTint($0, alsoNamed: ["What's new in iOS 27.3?"])
                 || Self.isTitleMenu($0) || Self.isUserBubbleText($0, "What's new in iOS 27.3?")
                 || Self.isActionRowNearPass($0)
@@ -144,7 +144,7 @@ final class AccessibilityUITests: XCTestCase {
             app.descendants(matching: .any).matching(identifier: "source.row").firstMatch.waitForExistence(timeout: 10),
             "The sources sheet is open")
         Thread.sleep(forTimeInterval: 1)  // The sheet has finished sliding up.
-        try app.performAccessibilityAudit { Self.isSourcesSheetPrediction($0) }
+        try app.auditWhenEnabled { Self.isSourcesSheetPrediction($0) }
     }
 
     /// Scenario: .spec("design-system/accessibility-audit-passes"), for a calendar card covering a week.
@@ -171,7 +171,7 @@ final class AccessibilityUITests: XCTestCase {
         // Looked up once: the audit calls the closure below for every finding, and each lookup is a round trip.
         let title = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Apple Intelligence'")).firstMatch
         let bars = (top: title.exists ? title.frame.maxY + 30 : 120, bottom: composerField(in: app).frame.minY)
-        try app.performAccessibilityAudit { Self.isExpectedOnACalendarCard($0, sent: sent, bars: bars) }
+        try app.auditWhenEnabled { Self.isExpectedOnACalendarCard($0, sent: sent, bars: bars) }
     }
 
     /// Scenario: .spec("confirmations/a-long-confirmation-at-the-largest-text-size").

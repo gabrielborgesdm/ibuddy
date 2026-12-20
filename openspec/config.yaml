@@ -12,7 +12,8 @@ context: |
   A person tries each change on the Simulator or iPhone before tests are written (docs/decisions/0014).
   Apply in two phases: Build (implement; only swift build and targeted tests), then stop for the person to try it;
   after they approve, Lock in: every "#### Scenario:" gets a Swift Testing test tagged
-  @Test(.spec("<capability>/<scenario-slug>")) that is shown to fail with the production change undone; slug =
+  @Test(.spec("<capability>/<scenario-slug>")) at the cheapest level that checks it (docs/decisions/0021), or a line
+  in openspec/manual-checks.txt when only a person can judge it; security invariants are shown to fail; slug =
   lowercased title with each run of non-alphanumerics replaced by "-". Behavior nobody can check by hand (security
   invariants, cloudAllowed, translation, parsing) gets its test during Build.
   scripts/check-spec-coverage.swift fails CI on untagged scenarios.
@@ -32,6 +33,7 @@ rules:
     - Name any new dependency and the ADR that approves it
   specs:
     - Scenario titles must be unique within a capability, since they become test identifiers
+    - Scenarios are behavior a user can see, about 10-15 per change; edge cases go in design.md, not in scenarios (docs/decisions/0021)
     - Every side-effecting tool needs scenarios for confirmation granted and denied
     - Every capability that sends data to a model needs a cloudAllowed=false scenario
     - Cover failure paths (permission denied, offline, cancellation, unavailable model), not only the success path
@@ -40,7 +42,7 @@ rules:
     - Call out any change to IBuddyPluginSDK's public API and its semver impact
   tasks:
     - Order tasks bottom-up (Core → PluginSDK → Services → Providers → Agent → plugins → UI → App)
-    - "Group tasks in three sections. 1 Build: implementation tasks (plus tests only for behavior nobody can check by hand). 2 Try it: one checkpoint task listing what the person tries on the Simulator or iPhone, by scenario. 3 Lock in: one task per scenario group to write its .spec-tagged tests and show each fails with the change undone"
+    - "Group tasks in three sections. 1 Build: implementation tasks (plus tests only for behavior nobody can check by hand). 2 Try it: one checkpoint task listing what the person tries on the Simulator or iPhone, by scenario. 3 Lock in: one task per scenario group to write its .spec-tagged tests at the cheapest level (security invariants shown to fail with the change undone)"
     - End with a Definition of Done section (spec coverage, coverage gate, lint, architecture, DocC, docs/ADR, UI quality bar, review agents)
 
 operations:
@@ -48,7 +50,9 @@ operations:
     guidance:
       - Build first. While iterating, run only swift build and the tests for the code you touched (scripts/swift-test.sh <package> --filter <Name>); never the full suite or the gates
       - When the Build tasks are done, install on the Simulator or iPhone, list what to try by scenario, and STOP. Do not write the scenario tests or tick the "Try it" task until the person says it works
+      - When Build ends, run swift scripts/check-spec-coverage.swift --change <id> so the scenarios left to test are known up front
       - After approval, use the tdd-scenario skill to lock in every scenario, then run the full suite and all Definition of Done gates once
+      - A gate that fails the same way on main doesn't block the change; note it in tasks.md and fix it in its own change
       - Report failures with their output; never skip or weaken tests to get green
   archive:
     guidance:

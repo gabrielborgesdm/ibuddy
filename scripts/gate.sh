@@ -14,6 +14,9 @@
 #   --dry-run        list the gates and whether each would run or be skipped, without running anything
 #   --list           list the gates and what they check
 #
+# Not in the default run: `audits`, the full-screen accessibility audits (UI tests with IBUDDY_FULL_AUDITS=1). They
+# are slow and load-sensitive, so they run by name before a release, not for every change (ADR 0021).
+#
 # Environment:
 #   IBUDDY_SIMULATOR  xcodebuild destination for the Simulator gates
 #                     (default: platform=iOS Simulator,name=iPhone 18 Pro,OS=27.3, where the iOS snapshots are recorded)
@@ -68,6 +71,8 @@ while IFS= read -r line; do
   ALL_GATES+=("docc:${line%% *}")
 done < <(docc_modules)
 ALL_GATES+=(ios-kit app)
+# Run only when named.
+OPT_IN_GATES=(audits)
 
 describe() {
   case "$1" in
@@ -83,6 +88,7 @@ describe() {
     docc:*) echo "DocC for ${1#docc:}, no warnings in our sources" ;;
     ios-kit) echo "IBuddyKit-Package on the iOS Simulator (iOS snapshots)" ;;
     app) echo "app snapshot, unit and UI tests on the iOS Simulator" ;;
+    audits) echo "full-screen accessibility audits on the iOS Simulator (run by name, before a release)" ;;
   esac
 }
 
@@ -105,7 +111,7 @@ inputs_of() {
       INPUTS=("$KIT/Package.swift" "$KIT/Package.resolved" scripts/check-docc.sh)
       for module in $line; do INPUTS+=("$KIT/Sources/$module"); done ;;
     ios-kit) INPUTS=("$KIT"); TOOLING+=" $SIMULATOR" ;;
-    app) INPUTS=(App AppTests UITests Widgets Shared Packages IBuddy.xcodeproj Config); TOOLING+=" $SIMULATOR" ;;
+    app | audits) INPUTS=(App AppTests UITests Widgets Shared Packages IBuddy.xcodeproj Config); TOOLING+=" $SIMULATOR" ;;
   esac
 }
 
@@ -134,6 +140,11 @@ run_gate() {
       # Signed ad hoc: the Keychain test needs the entitlements only a signed build carries.
       xcodebuild -project IBuddy.xcodeproj -scheme IBuddy -destination "$SIMULATOR" \
         CODE_SIGN_IDENTITY=- CODE_SIGNING_ALLOWED=YES CODE_SIGN_STYLE=Manual DEVELOPMENT_TEAM= test ;;
+    audits)
+      # TEST_RUNNER_ variables reach the UI test runner without the prefix.
+      TEST_RUNNER_IBUDDY_FULL_AUDITS=1 xcodebuild -project IBuddy.xcodeproj -scheme IBuddy -destination "$SIMULATOR" \
+        CODE_SIGN_IDENTITY=- CODE_SIGNING_ALLOWED=YES CODE_SIGN_STYLE=Manual DEVELOPMENT_TEAM= test \
+        -only-testing:IBuddyUITests ;;
   esac
 }
 
@@ -158,7 +169,7 @@ inputs_hash() {
 # --- Main ------------------------------------------------------------------------------------------------------------
 
 if [[ "$LIST" == 1 ]]; then
-  for gate in "${ALL_GATES[@]}"; do printf '  %-26s %s\n' "$gate" "$(describe "$gate")"; done
+  for gate in "${ALL_GATES[@]}" "${OPT_IN_GATES[@]}"; do printf '  %-26s %s\n' "$gate" "$(describe "$gate")"; done
   exit 0
 fi
 
@@ -168,7 +179,7 @@ if [[ ${#REQUESTED[@]} -eq 0 ]]; then
 else
   for want in "${REQUESTED[@]}"; do
     found=0
-    for gate in "${ALL_GATES[@]}"; do
+    for gate in "${ALL_GATES[@]}" "${OPT_IN_GATES[@]}"; do
       if [[ "$gate" == "$want" || ( "$want" == docc && "$gate" == docc:* ) ]]; then SELECTED+=("$gate"); found=1; fi
     done
     [[ "$found" == 1 ]] || { echo "Unknown gate: $want. Known gates:" >&2; printf '  %s\n' "${ALL_GATES[@]}" >&2; exit 2; }
