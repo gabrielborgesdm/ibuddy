@@ -85,7 +85,9 @@ struct PDFExtractionTests {
         #expect(result.summary.unit == .pages && result.summary.unitCount == 2 && !result.summary.usedOCR)
     }
 
-    @Test(.spec("chat-attachments/scanned-pdf"))
+    @Test(
+        .spec("chat-attachments/scanned-pdf"),
+        .disabled(if: isCI, "The CI virtual machine can't compile the text-recognition model; this runs on a real Mac"))
     func scannedPDF() async throws {
         let pdf = Fixtures.scannedPDF(text: "Invoice total forty two dollars")
 
@@ -96,7 +98,9 @@ struct PDFExtractionTests {
         #expect(lowered.contains("invoice") && lowered.contains("total"), "The recognized words reach the model")
     }
 
-    @Test("a PDF with no text and nothing to recognize is empty")
+    @Test(
+        "a PDF with no text and nothing to recognize is empty",
+        .disabled(if: isCI, "The CI virtual machine can't compile the text-recognition model; this runs on a real Mac"))
     func emptyPDF() async throws {
         let result = try await extractor.extract(Fixtures.textPDF(pages: [""]), type: .pdf)
         #expect(result.summary.isEmpty)

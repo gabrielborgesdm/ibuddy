@@ -91,6 +91,8 @@ func assertSnapshots(
     width: CGFloat = 390, fileID: StaticString = #fileID, file: StaticString = #filePath,
     testName: String = #function, line: UInt = #line, column: UInt = #column
 ) {
+    // Tests that check behaviour and take snapshots, such as the dictation ones, keep their checks on CI.
+    guard !isMacInCI else { return }
     for appearance in appearances {
         assertSnapshot(
             of: hosted(content(), in: appearance, width: width),

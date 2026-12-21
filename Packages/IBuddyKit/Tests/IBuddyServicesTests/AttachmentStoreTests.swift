@@ -25,7 +25,8 @@ struct AttachmentStoreTests {
 
     @Test(
         .spec("security/attachment-copies-are-protected-while-locked"),
-        .disabled(if: isSimulator, "The Simulator reports no file protection class; this runs on the Mac"))
+        .disabled(if: isSimulator, "The Simulator reports no file protection class; this runs on the Mac"),
+        .disabled(if: isCI, "The CI virtual machine reports no file protection class; this runs on a real Mac"))
     func copiesAreProtected() async throws {
         let (store, directory) = makeStore()
         defer { try? FileManager.default.removeItem(at: directory) }
