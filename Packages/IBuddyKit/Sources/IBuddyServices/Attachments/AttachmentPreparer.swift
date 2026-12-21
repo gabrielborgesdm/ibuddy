@@ -50,7 +50,8 @@ public struct AttachmentPreparer: AttachmentPreparing {
                 let image = try images.prepare(data)
                 return PreparedAttachment(
                     filename: filename, typeIdentifier: type.identifier, kind: .image, data: image.data,
-                    fileExtension: image.fileExtension)
+                    fileExtension: image.fileExtension, original: data,
+                    originalHasLocation: ImagePreparer.hasLocation(in: data))
             case .document:
                 let extracted = try await documents.extract(data, type: type, progress: progress)
                 return PreparedAttachment(

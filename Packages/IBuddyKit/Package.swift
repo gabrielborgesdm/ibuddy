@@ -106,7 +106,7 @@ let package = Package(
         .testTarget(
             name: "IBuddyServicesTests",
             dependencies: ["IBuddyServices", "IBuddyProviders", "IBuddyTestSupport"],
-            resources: [.copy("Resources/call-ana.wav")],
+            resources: [.copy("Resources/call-ana.wav"), .copy("Resources/tokenizer-fixture.json")],
             swiftSettings: swiftSettings
         ),
         .testTarget(
@@ -120,6 +120,7 @@ let package = Package(
                 "IBuddyDesignSystem",
                 "IBuddyTestSupport",
                 .product(name: "SnapshotTesting", package: "swift-snapshot-testing"),
+                .product(name: "MarkdownUI", package: "swift-markdown-ui"),
             ],
             exclude: ["__Snapshots__"],
             swiftSettings: swiftSettings

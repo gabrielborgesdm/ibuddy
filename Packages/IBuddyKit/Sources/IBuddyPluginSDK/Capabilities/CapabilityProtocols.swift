@@ -3,45 +3,6 @@ public import Foundation
 // Protocol skeletons for services that later milestones implement. They are declared now so the SDK
 // doesn't break when they arrive: new methods get default implementations in a later minor version.
 
-/// A piece of knowledge found by search.
-public struct KnowledgeHit: Sendable, Hashable, Codable {
-    /// The id of the source that holds it.
-    public let sourceID: String
-    /// A title for the citation.
-    public let title: String
-    /// The matching text.
-    public let excerpt: String
-
-    /// Creates a hit.
-    public init(sourceID: String, title: String, excerpt: String) {
-        self.sourceID = sourceID
-        self.title = title
-        self.excerpt = excerpt
-    }
-}
-
-/// Searches the user's knowledge: notes, files and folders.
-public protocol KnowledgeService: PluginService {
-    /// Finds passages relevant to `query`.
-    func search(_ query: String, limit: Int) async throws -> [KnowledgeHit]
-}
-
-extension KnowledgeService {
-    public static var serviceKey: ServiceKey { "knowledge" }
-}
-
-/// A place knowledge comes from, such as a folder or a notes vault.
-public protocol KnowledgeSource: Sendable {
-    /// A unique id.
-    var id: String { get }
-    /// The name shown to the user.
-    var name: String { get }
-    /// Whether text from the source may reach cloud models.
-    var dataPolicy: DataPolicy { get }
-    /// Whether text from the source may contain attacker-controlled instructions.
-    var trust: OutputTrust { get }
-}
-
 /// Plays and searches music.
 public protocol MusicService: PluginService {
     /// Starts playing the best match for `query`.

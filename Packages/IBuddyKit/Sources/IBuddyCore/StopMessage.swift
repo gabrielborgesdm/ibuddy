@@ -9,6 +9,13 @@ public enum StopMessage {
     /// `provider` is limiting requests.
     public static func rateLimited(_ provider: String) -> String { localized("stop.rateLimited \(provider)") }
 
+    /// The on-device model's safety filter declined the turn.
+    ///
+    /// With images in the turn, it says a new chat starts without them: they are sent again with every message.
+    public static func declined(withImages: Bool) -> String {
+        localized(withImages ? "stop.declined.images" : "stop.declined")
+    }
+
     /// `provider` doesn't offer the model the user chose.
     public static func modelNotOffered(_ provider: String) -> String { localized("stop.modelNotOffered \(provider)") }
 

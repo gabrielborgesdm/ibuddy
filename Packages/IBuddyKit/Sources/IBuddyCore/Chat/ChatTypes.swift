@@ -17,6 +17,33 @@ public struct ToolCall: Sendable, Hashable, Codable {
     }
 }
 
+/// An image a tool returned for the model to look at, already prepared.
+///
+/// It is never saved with the conversation: it lives only for the turn that produced it.
+public struct ToolResultImage: Sendable, Hashable {
+    /// The picture.
+    public let image: ImageInput
+    /// What the image is in, such as the title of the note that shows it.
+    public let context: String?
+    /// Text read from the image, when there is some.
+    public let text: String?
+
+    /// Creates an image of a tool result.
+    public init(image: ImageInput, context: String? = nil, text: String? = nil) {
+        self.image = image
+        self.context = context
+        self.text = text
+    }
+
+    /// What a model that can't see the image is told instead: its name, where it is and the text read from it.
+    public var note: String {
+        var note = "[image \(image.filename)"
+        if let context, !context.isEmpty { note += ", in \(context)" }
+        if let text, !text.isEmpty { note += ". Text in the image: \(text)" }
+        return note + "]"
+    }
+}
+
 /// The result of a tool call, as it is given back to the model.
 public struct ToolResultPayload: Sendable, Hashable, Codable {
     /// The id of the ``ToolCall`` this answers.
@@ -31,13 +58,60 @@ public struct ToolResultPayload: Sendable, Hashable, Codable {
     ///
     /// The model reads an error result and may recover.
     public let isError: Bool
+    /// Images the model looks at next to the text.
+    ///
+    /// They are not saved: a conversation that is loaded again has the text only.
+    public let images: [ToolResultImage]
+    /// What ``content`` reads like once the images are written as notes, when that isn't just the notes after it.
+    ///
+    /// The agent fills it for an untrusted result: the notes carry the image's name, its context and the text read
+    /// in it, which is as untrusted as the rest, so they go inside the same wrapper and are defused the same way.
+    public let contentWithoutImages: String?
 
     /// Creates a tool result.
-    public init(callID: String, name: String, content: String, isError: Bool = false) {
+    public init(
+        callID: String, name: String, content: String, isError: Bool = false, images: [ToolResultImage] = [],
+        contentWithoutImages: String? = nil
+    ) {
         self.callID = callID
         self.name = name
         self.content = content
         self.isError = isError
+        self.images = images
+        self.contentWithoutImages = contentWithoutImages
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case callID, name, content, isError
+    }
+
+    /// Creates a result from stored data, which has no images.
+    public init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        callID = try container.decode(String.self, forKey: .callID)
+        name = try container.decode(String.self, forKey: .name)
+        content = try container.decode(String.self, forKey: .content)
+        isError = try container.decode(Bool.self, forKey: .isError)
+        images = []
+        contentWithoutImages = nil
+    }
+
+    /// Writes the result without its images.
+    public func encode(to encoder: any Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(callID, forKey: .callID)
+        try container.encode(name, forKey: .name)
+        try container.encode(content, forKey: .content)
+        try container.encode(isError, forKey: .isError)
+    }
+
+    /// The result with `images` replaced by short notes in the text, for a model that can't see them or a
+    /// request that has no room for them.
+    public func withoutImages() -> Self {
+        guard !images.isEmpty else { return self }
+        let notes = images.map(\.note).joined(separator: "\n")
+        return Self(
+            callID: callID, name: name, content: contentWithoutImages ?? content + "\n" + notes, isError: isError)
     }
 }
 

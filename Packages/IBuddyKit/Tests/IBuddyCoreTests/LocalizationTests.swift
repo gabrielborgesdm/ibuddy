@@ -31,6 +31,12 @@ struct ImageStopMessageTests {
     func texts() {
         #expect(StopMessage.cannotReadImages("Apple Intelligence") == "Apple Intelligence can't see images.")
         #expect(StopMessage.noModelCanReadImages == "No model can see images right now.")
+        #expect(
+            StopMessage.declined(withImages: false)
+                == "The on-device model declined this. Apple's safety filter blocks some requests.")
+        #expect(
+            StopMessage.declined(withImages: true).hasSuffix("A new chat starts without the photo.")
+                && StopMessage.declined(withImages: true).hasPrefix(StopMessage.declined(withImages: false).dropLast()))
         #expect(StopMessage.tooManyImages("GPT-5", limit: 1) == "GPT-5 can take up to 1 image in one message.")
         #expect(StopMessage.tooManyImages("GPT-5", limit: 3) == "GPT-5 can take up to 3 images in one message.")
         #expect(StopMessage.modelNotOffered("ChatGPT").contains("top of this conversation"))

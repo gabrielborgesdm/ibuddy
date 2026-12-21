@@ -10,6 +10,8 @@ public struct TestPluginContext: PluginContext {
     public let permissions: any PermissionsBroker
     public let http: any HTTPClient
     public let logger: Logger
+    public let knowledge: any KnowledgeIndex
+    public let files: any FileAccess
 
     /// Creates a context.
     ///
@@ -19,8 +21,12 @@ public struct TestPluginContext: PluginContext {
         storage: any PluginStorage = InMemoryStorage(),
         secrets: any SecretStore = InMemorySecretStore(),
         permissions: any PermissionsBroker = FakePermissions(),
-        http: any HTTPClient = UnreachableHTTPClient()
+        http: any HTTPClient = UnreachableHTTPClient(),
+        knowledge: any KnowledgeIndex = UnavailableKnowledgeIndex(),
+        files: any FileAccess = UnavailableFileAccess()
     ) {
+        self.knowledge = knowledge
+        self.files = files
         self.pluginID = pluginID
         self.storage = storage
         self.secrets = secrets

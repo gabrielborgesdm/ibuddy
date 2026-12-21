@@ -23,6 +23,12 @@ public protocol IBuddyPlugin: Sendable {
 
     /// The implementation of a service the manifest says the plugin provides.
     func service(for key: ServiceKey) -> (any PluginService)?
+
+    /// How the Sources screen connects this plugin's sources from a folder the user chooses.
+    func sourceConnectors() -> [any SourceConnector]
+
+    /// How a citation of this plugin's sources is previewed.
+    func sourcePreviewers() -> [any SourcePreviewer]
 }
 
 extension IBuddyPlugin {
@@ -34,6 +40,10 @@ extension IBuddyPlugin {
     public func settings() -> PluginSettings? { nil }
     /// No services.
     public func service(for _: ServiceKey) -> (any PluginService)? { nil }
+    /// No sources to connect.
+    public func sourceConnectors() -> [any SourceConnector] { [] }
+    /// Nothing to preview.
+    public func sourcePreviewers() -> [any SourcePreviewer] { [] }
 }
 
 /// A service one plugin provides and others require, resolved with ``PluginContext/service(_:)``.
