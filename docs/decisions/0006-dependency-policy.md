@@ -14,7 +14,7 @@ Every dependency is code we ship but don't control. In an open-source app that h
   - MarkdownUI (`gonzalezreal/swift-markdown-ui`) or its successor from the same author, to render streamed markdown;
   - a small code highlighter (M1);
   - `pointfreeco/swift-snapshot-testing`, for **tests only**;
-  - `sqlite-vec`, for the Knowledge plugin (M5).
+  - ~~`sqlite-vec`, for the Knowledge plugin (M5)~~: withdrawn by [0023](0023-retrieval-as-platform-service.md); brute-force search is enough.
 - Tools that are not linked into the app (SwiftLint, Lefthook, OpenSpec, XcodeGen for the one-time bootstrap) don't need an ADR.
 
 ## Consequences

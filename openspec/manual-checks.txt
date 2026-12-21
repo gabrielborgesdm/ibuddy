@@ -1,3 +1,8 @@
 # Scenarios checked by hand instead of by a tagged test (ADR 0021, scripts/check-spec-coverage.swift).
 # One line per scenario: <capability>/<slug>  <who> on <device>, <YYYY-MM-DD>
 # Only for what a person has to judge: how a screen reads, what the on-device model actually says.
+obsidian/answer-from-a-note  Gabriel on iPhone, 2026-12-21
+obsidian/finding-a-note-by-what-it-s-about  Gabriel on iPhone, 2026-12-21
+obsidian/answer-from-a-pdf-in-the-vault  Gabriel on iPhone, 2026-12-21
+obsidian/looking-at-an-image-in-a-note  Gabriel on iPhone, 2026-12-21
+design-system/changes-block-in-light-mode  Gabriel on iPhone, 2026-12-21

@@ -31,3 +31,7 @@ Evals/runs/
 
 # DocC output
 .docc-build/
+
+# EmbeddingGemma 2 Core ML model and tokenizer files built by scripts/build-search-model.sh (never committed)
+Config/SearchModel/
+.search-model-venv/

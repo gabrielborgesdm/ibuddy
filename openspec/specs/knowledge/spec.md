@@ -1,10 +1,10 @@
-# Spec Delta
+# knowledge Specification
 
 ## Purpose
 
 A retrieval service built into the platform: plugins and app features register sources of the user's documents, and the service indexes them and finds passages or whole documents by meaning and by words, in any language, on the device.
 
-## ADDED Requirements
+## Requirements
 
 ### Requirement: Search finds passages by meaning in any language
 Search SHALL rank passages by meaning and by words together, so a query finds a passage it shares no words with, in another language, or by an exact name or code. No step SHALL depend on the language of the query or the document: no word lists, stemmers or language detection that changes behavior.
@@ -40,7 +40,7 @@ When meaning-based search can't run, search SHALL still answer by matching words
 
 #### Scenario: Search while the model downloads
 - **WHEN** the search model is still downloading and the user asks a question about their notes
-- **THEN** the answer uses results matched by words, and under the answer a footnote says "Searched your notes by words only: the search model is still downloading"
+- **THEN** the answer uses results matched by words, and under the answer a footnote says "Searched your notes by words only: the search model is still downloading."
 
 ### Requirement: The search model downloads with the user's agreement
 The search model SHALL be downloaded only after the user agrees, SHALL ask before using cellular data, and SHALL show its size and progress with a way to cancel. A failed or rejected download SHALL say why and offer to try again. Builds for development MAY include the model instead.
@@ -51,7 +51,7 @@ The search model SHALL be downloaded only after the user agrees, SHALL ask befor
 
 #### Scenario: Download declined
 - **WHEN** the user taps Not Now
-- **THEN** the source's row says "Searching by words only: the search model isn't downloaded" and offers "Download Search Model…"
+- **THEN** the source's row says "Searching by words only: the search model isn't downloaded" with no button, and the Search Model row says "Not downloaded. Searches match words only." with "Download Search Model…"
 
 #### Scenario: Cellular download waits for permission
 - **WHEN** the user agreed to the download and the device is on a cellular connection only
@@ -87,6 +87,22 @@ Settings SHALL list each connected source with its status, using the copy in the
 #### Scenario: Files that couldn't be read
 - **WHEN** 3 files couldn't be read
 - **THEN** the row says "3 files couldn't be read", and tapping it lists each file's name with the reason
+
+#### Scenario: Search model status in Sources
+- **WHEN** a vault is connected and the search model isn't downloaded
+- **THEN** the Search Model row says "Not downloaded. Searches match words only." with "Download Search Model…", when it is loading it says "Loading the search model…", and on an iPhone where it can't run it says "Can't run on this iPhone. Searches match words only." with no button
+
+#### Scenario: No download question when the model is there
+- **WHEN** the user connects a vault and the search model is already on the iPhone
+- **THEN** IBuddy doesn't ask to download it
+
+#### Scenario: Indexing while the phone is locked
+- **WHEN** the phone has been unlocked once since it restarted, is now locked, and the background task updates the index
+- **THEN** the index is read and updated
+- **THEN** the index is read and updated, because its folder is protected until the first unlock and not while the phone is locked
+#### Scenario: A write is found right away
+- **WHEN** the user approves adding "- test: 123" to Senhas and then asks "what is the test password?"
+- **THEN** the search finds the new line
 
 #### Scenario: Index stays current
 - **WHEN** the user edits a note in Obsidian, returns to IBuddy and asks about the new text within a minute

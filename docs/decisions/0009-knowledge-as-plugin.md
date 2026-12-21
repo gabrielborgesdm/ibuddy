@@ -1,6 +1,6 @@
 # 0009: RAG is a general Knowledge plugin
 
-- Status: Accepted
+- Status: Superseded by [0023](0023-retrieval-as-platform-service.md)
 - Date: 2026-12-09
 
 ## Context

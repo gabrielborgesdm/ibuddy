@@ -20,3 +20,11 @@ Chat attachments (images, PDFs, Office files, text) have to reach a model. Two t
 - Layout is lost: tables in a PDF come out as text, and an Office file keeps its sheets, rows and slide order but not its formatting. For "summarize this" and "what does it say about X" that is enough. Questions about formatting are not served.
 - The reader supports the three OOXML formats only. Legacy Office binaries (DOC, XLS, PPT) and iWork files are out of scope.
 - If the reader proves fragile, replacing it with a library is a later ADR. The `DocumentTextExtractor` protocol hides which one is used.
+
+## Update (2026-12-21, [0023](0023-retrieval-as-platform-service.md))
+Text recognition now detects the language itself (`automaticallyDetectsLanguage`) in one shared `SharedOCR`, used by PDF pages without a text layer and by the search index. IBuddy never chooses a recognition language.
+
+## Update (2026-12-21, `add-obsidian-knowledge`): the original of a photo is kept
+"Images are downscaled and stripped" still holds for the copy a model receives. The composer now also keeps the photo **as the user sent it** (full resolution, metadata, location) next to the prepared copy, under the same file protection, in the conversation's folder; deleting the conversation, removing the attachment or sweeping deletes both (`InputAttachment.original`). A document's kept copy already is its original.
+- Models only ever receive the prepared copy; nothing reads the original except a write tool that the user approved, through the reader on the approved `ToolContext` (`ToolContext.fileReader`), bound to that call's conversation and the files it was shown (`save_to_vault`, whose confirmation says when the original "includes its location").
+- A message sent before this change has no original: the tool saves the prepared copy and says so.
