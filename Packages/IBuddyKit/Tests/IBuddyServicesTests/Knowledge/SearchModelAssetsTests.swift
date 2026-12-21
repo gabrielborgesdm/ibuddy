@@ -114,18 +114,17 @@ private func makeAssets(
         })
 }
 
-private func wait(
-    for state: SearchModelState, in assets: SearchModelAssets, timeout: Duration = .seconds(5)
-) async -> Bool {
-    let deadline = ContinuousClock.now + timeout
-    while ContinuousClock.now < deadline {
-        if await assets.state() == state { return true }
-        try? await Task.sleep(for: .milliseconds(20))
-    }
+/// Waits until `assets` reaches `state`.
+///
+/// It follows the state updates, which start with the current state, rather than polling against a clock: on a
+/// busy machine, such as CI's few cores, other tests can hold the threads for longer than any fixed deadline. The
+/// suite's time limit ends a test that never gets there.
+private func wait(for state: SearchModelState, in assets: SearchModelAssets) async -> Bool {
+    for await update in assets.stateUpdates() where update == state { return true }
     return false
 }
 
-@Suite("Search model delivery")
+@Suite("Search model delivery", .timeLimit(.minutes(1)))
 struct SearchModelAssetsTests {
     @Test(
         "without the model, search is words-only and nothing is downloaded until the user agrees",
