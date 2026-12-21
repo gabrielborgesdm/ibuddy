@@ -1,0 +1,9 @@
+# Needs a vault: the runner connects a temporary copy of Evals/fixtures/vault.
+# The checklist is shown as a card the user can tick, so the answer summarizes it and writes nothing.
+name: notes-checklist
+description: Shows a checklist from a note as a card, and asks nothing
+prompt: "Which bills are still open in my Contas mensais note?"
+expect:
+  confirmations: 0
+  answer_contains: [Unimed]
+skip_on: [mock]

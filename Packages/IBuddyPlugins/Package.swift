@@ -15,6 +15,7 @@ let package = Package(
     products: [
         .library(name: "IBuddyPluginReminders", targets: ["IBuddyPluginReminders"]),
         .library(name: "IBuddyPluginCalendar", targets: ["IBuddyPluginCalendar"]),
+        .library(name: "IBuddyPluginObsidian", targets: ["IBuddyPluginObsidian"]),
     ],
     dependencies: [
         .package(path: "../IBuddyKit"),
@@ -32,6 +33,25 @@ let package = Package(
             name: "IBuddyPluginCalendar",
             dependencies: [.product(name: "IBuddyPluginSDK", package: "IBuddyKit")],
             resources: [.process("Resources")],
+            swiftSettings: swiftSettings
+        ),
+        .target(
+            name: "IBuddyPluginObsidian",
+            dependencies: [.product(name: "IBuddyPluginSDK", package: "IBuddyKit")],
+            resources: [.process("Resources")],
+            swiftSettings: swiftSettings
+        ),
+        .testTarget(
+            name: "IBuddyPluginObsidianTests",
+            dependencies: [
+                "IBuddyPluginObsidian",
+                .product(name: "IBuddyAgent", package: "IBuddyKit"),
+                .product(name: "IBuddyProviders", package: "IBuddyKit"),
+                .product(name: "IBuddyServices", package: "IBuddyKit"),
+                .product(name: "IBuddyTestSupport", package: "IBuddyKit"),
+                .product(name: "SnapshotTesting", package: "swift-snapshot-testing"),
+            ],
+            exclude: ["__Snapshots__"],
             swiftSettings: swiftSettings
         ),
         .testTarget(

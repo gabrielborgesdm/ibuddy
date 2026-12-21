@@ -24,9 +24,16 @@ struct EvalPluginContext: PluginContext {
     let permissions: any PermissionsBroker = GrantedPermissions()
     let http: any HTTPClient = OfflineHTTP()
     let logger: Logger
+    let knowledge: any KnowledgeIndex
+    let files: any FileAccess
 
-    init(pluginID: String) {
+    init(
+        pluginID: String, knowledge: any KnowledgeIndex = UnavailableKnowledgeIndex(),
+        files: any FileAccess = UnavailableFileAccess()
+    ) {
         self.pluginID = pluginID
+        self.knowledge = knowledge
+        self.files = files
         self.logger = Logger(subsystem: "dev.ibuddy.evals", category: pluginID)
     }
 
@@ -42,7 +49,7 @@ private struct OfflineHTTP: HTTPClient {
     func send(_: URLRequest) async throws -> (Data, HTTPURLResponse) { throw URLError(.notConnectedToInternet) }
 }
 
-private final class MemoryStorage: PluginStorage {
+final class MemoryStorage: PluginStorage {
     private let values = Mutex<[String: Data]>([:])
 
     func data(forKey key: String) async throws -> Data? { values.withLock { $0[key] } }

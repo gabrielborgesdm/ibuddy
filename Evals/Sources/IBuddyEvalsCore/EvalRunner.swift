@@ -2,6 +2,7 @@ public import Foundation
 internal import IBuddyAgent
 public import IBuddyCore
 internal import IBuddyPluginCalendar
+internal import IBuddyPluginObsidian
 internal import IBuddyPluginReminders
 internal import IBuddyPluginSDK
 internal import IBuddyServices
@@ -73,7 +74,9 @@ public struct EvalRunner: Sendable {
         let started = ContinuousClock.now
         let confirmations = CountingApprover()
         choices?.reset()
-        let world = catalog()
+        let knowledge = KnowledgeWorld(vault: fixtures.appending(path: "vault", directoryHint: .isDirectory))
+        let world = catalog(knowledge)
+        await knowledge.connect(world)
         let orchestrator = Orchestrator(
             catalog: world, providers: [provider], confirmations: confirmations, router: PluginToolRouter(),
             attachments: FixtureAttachmentStore(directory: fixtures))
@@ -180,15 +183,18 @@ public struct EvalRunner: Sendable {
 
     // MARK: The world a scenario runs in
 
-    private func catalog() -> PluginCatalog {
+    private func catalog(_ knowledge: KnowledgeWorld) -> PluginCatalog {
         let store = FakeReminderStore(lists: ["Reminders", "Groceries"], reminders: sampleReminders())
         return PluginCatalog(
             registrations: [
                 RemindersPlugin.registration(store: store),
                 CalendarPlugin.registration(store: calendarStore()),
+                PluginRegistration(ObsidianPlugin.self),
             ],
             makeContext: { manifest, _ in
-                EvalPluginContext(pluginID: manifest.id)
+                EvalPluginContext(
+                    pluginID: manifest.id, knowledge: knowledge.engine.index(for: manifest.id),
+                    files: knowledge.files(for: manifest.id))
             }
         )
     }

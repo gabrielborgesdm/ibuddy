@@ -1,0 +1,9 @@
+# Needs a vault: the runner connects a temporary copy of Evals/fixtures/vault, so writing never changes the fixture.
+name: notes-create
+description: Creates a new note after asking the user to confirm
+prompt: "Create a note called Garden ideas in my notes with a list: tomatoes, basil and lavender."
+expect:
+  tools_include: [add_to_note]
+  confirmations: 1
+  answer_contains: [Garden ideas]
+skip_on: [mock]

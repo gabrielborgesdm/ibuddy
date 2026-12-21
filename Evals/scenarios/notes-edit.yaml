@@ -1,0 +1,8 @@
+# Needs a vault: the runner connects a temporary copy of Evals/fixtures/vault, so writing never changes the fixture.
+name: notes-edit
+description: Changes a line of an existing note after asking the user to confirm
+prompt: "In my Contas mensais note, change \"Internet - 20\" to \"Internet - 22\"."
+expect:
+  tools_include: [edit_note]
+  confirmations: 1
+skip_on: [mock]

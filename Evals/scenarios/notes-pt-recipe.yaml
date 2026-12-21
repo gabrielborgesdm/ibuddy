@@ -1,0 +1,8 @@
+name: notes-pt-recipe
+description: Answers in Portuguese from a Portuguese note
+prompt: "Nas minhas notas, quanto polvilho azedo eu uso no pão de queijo?"
+expect:
+  tools_include: [search_notes]
+  confirmations: 0
+  answer_contains: ["500"]
+skip_on: [mock]

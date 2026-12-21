@@ -1,0 +1,8 @@
+name: notes-pdf
+description: Answers from the text of a PDF the vault keeps
+prompt: "What is the claim code on the kettle receipt in my notes?"
+expect:
+  tools_include: [search_notes]
+  confirmations: 0
+  answer_contains: ["KT-7719-ZX"]
+skip_on: [mock]

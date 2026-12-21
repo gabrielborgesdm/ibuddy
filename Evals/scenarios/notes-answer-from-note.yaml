@@ -1,0 +1,9 @@
+# Needs a vault: the runner connects Evals/fixtures/vault (a made-up Obsidian vault) to the Obsidian plugin.
+name: notes-answer-from-note
+description: Answers a question from the user's notes by searching them
+prompt: "In my notes, how long do I bake the lemon bread?"
+expect:
+  tools_include: [search_notes]
+  confirmations: 0
+  answer_contains: ["45"]
+skip_on: [mock]

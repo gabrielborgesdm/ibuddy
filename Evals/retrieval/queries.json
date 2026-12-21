@@ -1,0 +1,22 @@
+[
+  {"query": "how long does the loaf stay in the oven", "note": "Lemon Bread"},
+  {"query": "what goes on top of the warm loaf", "note": "Lemon Bread"},
+  {"query": "quanto tempo asso o pão de queijo", "note": "Pão de Queijo"},
+  {"query": "cheese bread made with sour cassava starch", "note": "Pão de Queijo"},
+  {"query": "what time does the hotel reception close in Granada", "note": "Plan de viaje a Granada"},
+  {"query": "entradas para el palacio de la Alhambra", "note": "Plan de viaje a Granada"},
+  {"query": "what did we plan for the weekend trip to Tokyo", "note": "東京の旅行計画"},
+  {"query": "一泊の宿泊費はいくら", "note": "東京の旅行計画"},
+  {"query": "how much is the hotel for a night on the coast trip", "note": "خطة السفر"},
+  {"query": "ما هي الأشياء التي نحملها في الحقائب", "note": "خطة السفر"},
+  {"query": "which plant should I water and who should I call about the tap", "note": "2026-03-14"},
+  {"query": "how does the soil moisture project read its probe", "note": "Garden Sensor"},
+  {"query": "table with forty columns", "note": "Wide Table"},
+  {"query": "how long is the kettle covered", "note": "receipt"},
+  {"query": "when is the heating inspection", "note": "scanned-letter"},
+  {"query": "what is the plan for the second quarter and who owns it", "note": "whiteboard"},
+  {"query": "what goes in the middle planter", "note": "sketch"},
+  {"query": "a dessert with a burnt sugar top", "note": "Crème brûlée"},
+  {"query": "windows line endings chores", "note": "2026-03-15"},
+  {"query": "which note has a quokka", "note": "The extremely long note title"}
+]

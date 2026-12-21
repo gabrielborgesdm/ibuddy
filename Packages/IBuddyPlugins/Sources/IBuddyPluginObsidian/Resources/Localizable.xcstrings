@@ -1,0 +1,579 @@
+{
+  "sourceLanguage": "en",
+  "strings": {
+    "obsidian.card.field.newText": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "New text"
+          }
+        }
+      }
+    },
+    "obsidian.card.field.note": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Note"
+          }
+        }
+      }
+    },
+    "obsidian.card.field.section": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Section"
+          }
+        }
+      }
+    },
+    "obsidian.card.field.text": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Text"
+          }
+        }
+      }
+    },
+    "obsidian.card.field.textToAdd": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Text to add"
+          }
+        }
+      }
+    },
+    "obsidian.card.field.vault": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vault"
+          }
+        }
+      }
+    },
+    "obsidian.card.includesLocation": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Includes its location"
+          }
+        }
+      }
+    },
+    "obsidian.card.noteIn %1$@ %2$@": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ (in %2$@)"
+          }
+        }
+      }
+    },
+    "obsidian.card.title.add": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Add to Note"
+          }
+        }
+      }
+    },
+    "obsidian.card.title.change": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Change Note"
+          }
+        }
+      }
+    },
+    "obsidian.card.title.create": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Create Note"
+          }
+        }
+      }
+    },
+    "obsidian.card.title.remove": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remove from Note"
+          }
+        }
+      }
+    },
+    "obsidian.card.title.save": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Save to Vault"
+          }
+        }
+      }
+    },
+    "obsidian.checklist.cannotOpen %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Can't open %@"
+          }
+        }
+      }
+    },
+    "obsidian.checklist.changed": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The note changed in Obsidian"
+          }
+        }
+      }
+    },
+    "obsidian.checklist.connect %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Connect %@ in Sources to change this list"
+          }
+        }
+      }
+    },
+    "obsidian.checklist.failed %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't change the note: %@"
+          }
+        }
+      }
+    },
+    "obsidian.checklist.inCloud": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The note is still in iCloud"
+          }
+        }
+      }
+    },
+    "obsidian.checklist.missing": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No longer in the note"
+          }
+        }
+      }
+    },
+    "obsidian.checklist.unknown": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Something went wrong"
+          }
+        }
+      }
+    },
+    "obsidian.confirm.add %1$@ %2$@": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Add to %1$@: “%2$@”"
+          }
+        }
+      }
+    },
+    "obsidian.confirm.addUnder %1$@ %2$@ %3$@": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Add to %1$@, under “%2$@”: “%3$@”"
+          }
+        }
+      }
+    },
+    "obsidian.confirm.create %1$@ %2$@": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Create the note %1$@ with: “%2$@”"
+          }
+        }
+      }
+    },
+    "obsidian.confirm.createIn %1$@ %2$@ %3$@": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Create the note %1$@ in %2$@ with: “%3$@”"
+          }
+        }
+      }
+    },
+    "obsidian.confirm.daily %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Add to today's daily note: “%@”"
+          }
+        }
+      }
+    },
+    "obsidian.confirm.dailyNew %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Add to today's daily note (new): “%@”"
+          }
+        }
+      }
+    },
+    "obsidian.confirm.dailyNewTemplate %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Add to today's daily note (new, from your template): “%@”"
+          }
+        }
+      }
+    },
+    "obsidian.confirm.edit %1$@ %2$@ %3$@": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "In %1$@, change “%2$@” to “%3$@”"
+          }
+        }
+      }
+    },
+    "obsidian.confirm.includesLocation": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "includes its location"
+          }
+        }
+      }
+    },
+    "obsidian.confirm.kind.file": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "file"
+          }
+        }
+      }
+    },
+    "obsidian.confirm.kind.original.file": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "original file"
+          }
+        }
+      }
+    },
+    "obsidian.confirm.kind.original.photo": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "original photo"
+          }
+        }
+      }
+    },
+    "obsidian.confirm.kind.photo": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "photo"
+          }
+        }
+      }
+    },
+    "obsidian.confirm.remove %1$@ %2$@": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "In %1$@, remove the line “%2$@”"
+          }
+        }
+      }
+    },
+    "obsidian.confirm.save %1$@ %2$@ %3$@ %4$@": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Save the %1$@ %2$@ (%3$@) to attachments and add it to %4$@"
+          }
+        }
+      }
+    },
+    "obsidian.confirm.saveOlder %1$@ %2$@ %3$@ %4$@": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Save the %1$@ %2$@ (%3$@; the original isn't kept for older messages) to attachments and add it to %4$@"
+          }
+        }
+      }
+    },
+    "obsidian.confirm.saveText %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "With the text: “%@”"
+          }
+        }
+      }
+    },
+    "obsidian.confirm.vault %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": " (vault: %@)"
+          }
+        }
+      }
+    },
+    "obsidian.connect.cannotOpen": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "IBuddy can't open this folder."
+          }
+        }
+      }
+    },
+    "obsidian.connect.hint": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vaults are usually in iCloud Drive › Obsidian or On My iPhone › Obsidian"
+          }
+        }
+      }
+    },
+    "obsidian.connect.notAVault": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This folder isn't an Obsidian vault"
+          }
+        }
+      }
+    },
+    "obsidian.connect.severalVaults": {
+      "comment": "The user picked a folder holding several vaults. A button for each vault follows it.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This folder holds several vaults. Choose one:"
+          }
+        }
+      }
+    },
+    "obsidian.connect.title": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose Vault Folder…"
+          }
+        }
+      }
+    },
+    "obsidian.progress.add %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Adding to %@…"
+          }
+        }
+      }
+    },
+    "obsidian.progress.addDaily": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Adding to today's daily note…"
+          }
+        }
+      }
+    },
+    "obsidian.progress.create %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Creating %@…"
+          }
+        }
+      }
+    },
+    "obsidian.progress.edit %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Changing %@…"
+          }
+        }
+      }
+    },
+    "obsidian.progress.read %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reading %@…"
+          }
+        }
+      }
+    },
+    "obsidian.progress.read.generic": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reading your note…"
+          }
+        }
+      }
+    },
+    "obsidian.progress.save %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Saving %@ to your vault…"
+          }
+        }
+      }
+    },
+    "obsidian.progress.save.generic": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Saving to your vault…"
+          }
+        }
+      }
+    },
+    "obsidian.progress.search": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Searching your notes…"
+          }
+        }
+      }
+    }
+  },
+  "version": "1.0"
+}
