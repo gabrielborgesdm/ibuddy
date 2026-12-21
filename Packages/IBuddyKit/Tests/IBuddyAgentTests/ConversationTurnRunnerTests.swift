@@ -316,3 +316,25 @@ struct ConversationTurnRunnerTests {  // swiftlint:disable:this type_body_length
         #expect(Set(try #require(rig.provider.requests.last).tools.map(\.name)) == ["lookup", "other"])
     }
 }
+
+@Suite("Conversation files")
+struct ConversationFilesSniffingTests {
+    @Test("the platform sniffs a stored original's first bytes and names its type, whatever the chat recorded")
+    func sniffsTheOriginal() async {
+        let store = FakeAttachmentStore()
+        let photo = store.addImage("Photo 1", bytes: "%PDF-1.7 not really a photo")
+        let gone = store.missingImage("Gone")
+        let messages = [ChatMessage.user("look", attachments: [photo, gone])]
+
+        let files = await ConversationTurnRunner.files(in: messages, reading: store)
+
+        #expect(files.count == 2)
+        let found = files.first { $0.id == photo.id }
+        #expect(found?.typeIdentifier == "public.jpeg", "What the chat recorded is kept")
+        #expect(found?.originalTypeIdentifier == "com.adobe.pdf", "What the bytes show is added")
+        #expect(
+            files.first { $0.id == gone.id }?.originalTypeIdentifier == nil, "A file that can't be read is unsniffed")
+        let without = await ConversationTurnRunner.files(in: messages)
+        #expect(without.allSatisfy { $0.originalTypeIdentifier == nil })
+    }
+}

@@ -42,6 +42,25 @@ public struct ExtractionSummary: Sendable, Hashable, Codable {
     }
 }
 
+/// The original of a sent photo, kept next to the copy prepared for the model.
+public struct AttachmentOriginal: Sendable, Hashable, Codable {
+    /// Where the original lives, relative to the attachments directory.
+    public let path: String
+    /// Its size, in bytes.
+    public let byteCount: Int
+    /// Whether it carries the place it was taken.
+    ///
+    /// The prepared copy never does.
+    public let hasLocation: Bool
+
+    /// Creates the description.
+    public init(path: String, byteCount: Int, hasLocation: Bool) {
+        self.path = path
+        self.byteCount = byteCount
+        self.hasLocation = hasLocation
+    }
+}
+
 /// A file or image the user attached to a message.
 ///
 /// The copy IBuddy keeps lives in the attachments directory of the app group. Paths are relative to it, so a
@@ -69,12 +88,19 @@ public struct InputAttachment: Sendable, Hashable, Codable, Identifiable {
     ///
     /// Documents only.
     public let extraction: ExtractionSummary?
+    /// The original of an image, as it was sent. `nil` for a document, whose kept copy is the original, and for a
+    /// message sent before originals were kept.
+    ///
+    /// Models never receive it.
+    public let original: AttachmentOriginal?
 
     /// Creates an attachment description.
     public init(
         id: UUID = UUID(), filename: String, typeIdentifier: String, kind: AttachmentKind, storagePath: String,
-        byteCount: Int, extractedTextPath: String? = nil, extraction: ExtractionSummary? = nil
+        byteCount: Int, extractedTextPath: String? = nil, extraction: ExtractionSummary? = nil,
+        original: AttachmentOriginal? = nil
     ) {
+        self.original = original
         self.id = id
         self.filename = filename
         self.typeIdentifier = typeIdentifier

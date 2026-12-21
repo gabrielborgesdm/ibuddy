@@ -53,6 +53,63 @@ struct AttachmentStoreTests {
         #expect(saved.byteCount == 3 && saved.kind == .document)
     }
 
+    @Test(
+        "a sent photo keeps its original beside the prepared copy, and both go with the conversation",
+        .spec("chat-attachments/original-kept-prepared-copy-sent"))
+    func originalIsKept() async throws {
+        let (store, directory) = makeStore()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let conversation = UUID()
+        let photo = PreparedAttachment(
+            filename: "IMG_1234.heic", typeIdentifier: "public.heic", kind: .image, data: Data("prepared".utf8),
+            fileExtension: "jpg", original: Data("the original with a location".utf8), originalHasLocation: true)
+        let saved = try await store.save(photo, in: conversation)
+        let original = try #require(saved.original)
+
+        #expect(try await store.data(for: saved) == Data("prepared".utf8), "The copy for models is the prepared one")
+        #expect(try await store.originalData(for: saved) == Data("the original with a location".utf8))
+        #expect(original.hasLocation && original.byteCount == 28)
+        let originalURL = directory.appending(path: original.path)
+        #expect(FileManager.default.fileExists(atPath: originalURL.path) && original.path != saved.storagePath)
+
+        // Deleting the conversation deletes both files.
+        try await store.removeAll(conversationID: conversation)
+        #expect(!FileManager.default.fileExists(atPath: originalURL.path))
+        #expect(!FileManager.default.fileExists(atPath: store.fileURL(for: saved).path))
+    }
+
+    @Test("removing one attachment, and sweeping, take its original with it")
+    func originalFollowsItsAttachment() async throws {
+        let (store, directory) = makeStore()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let conversation = UUID()
+        let make = { (name: String) in
+            PreparedAttachment(
+                filename: name, typeIdentifier: "public.heic", kind: .image, data: Data("p".utf8), fileExtension: "jpg",
+                original: Data("o".utf8))
+        }
+        let kept = try await store.save(make("a.heic"), in: conversation)
+        let dropped = try await store.save(make("b.heic"), in: conversation)
+        try await store.sweep(keeping: [conversation: [kept.id]])
+        #expect(
+            FileManager.default.fileExists(atPath: directory.appending(path: try #require(kept.original).path).path))
+        #expect(
+            !FileManager.default.fileExists(atPath: directory.appending(path: try #require(dropped.original).path).path)
+        )
+        try await store.remove(kept)
+        #expect(
+            !FileManager.default.fileExists(atPath: directory.appending(path: try #require(kept.original).path).path))
+    }
+
+    @Test("a message sent before originals were kept reads its prepared copy as the original")
+    func olderMessage() async throws {
+        let (store, directory) = makeStore()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let saved = try await store.save(image(bytes: "old"), in: UUID())
+        #expect(saved.original == nil)
+        #expect(try await store.originalData(for: saved) == Data("old".utf8))
+    }
+
     @Test("a copy that is gone reads as missing")
     func missingCopy() async throws {
         let (store, directory) = makeStore()

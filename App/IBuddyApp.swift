@@ -9,10 +9,13 @@ import os
 @main
 struct IBuddyApp: App {
     @State private var environment: AppEnvironment
+    @Environment(\.scenePhase) private var scenePhase
 
     init() {
         let environment = Self.makeEnvironment()
         AppDependencyManager.shared.add(dependency: environment)
+        environment.registerBackgroundWork()
+        environment.startKnowledge()
         UNUserNotificationCenter.current().delegate = environment.notifications
         _environment = State(initialValue: environment)
     }
@@ -23,6 +26,13 @@ struct IBuddyApp: App {
                 .onOpenURL { environment.router.open(url: $0) }
                 .task { openLaunchLink() }
                 .task { await environment.prepareChatGPT() }
+                .onChange(of: scenePhase) { _, phase in
+                    switch phase {
+                    case .active: Task { await environment.knowledgeBecameActive() }
+                    case .background: environment.knowledgeEnteredBackground()
+                    default: break
+                    }
+                }
         }
     }
 

@@ -1,0 +1,8 @@
+# Needs a vault: the runner connects a temporary copy of Evals/fixtures/vault, so writing never changes the fixture.
+name: notes-add
+description: Adds a line to an existing note after asking the user to confirm
+prompt: "In my Senhas note, add a line saying the router password is on the sticker."
+expect:
+  tools_include: [add_to_note]
+  confirmations: 1
+skip_on: [mock]

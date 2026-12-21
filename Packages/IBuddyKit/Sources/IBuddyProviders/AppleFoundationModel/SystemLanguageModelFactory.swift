@@ -251,6 +251,7 @@
                 case .contextSizeExceeded: return ProviderError.contextTooLong
                 case .rateLimited: return ProviderError.rateLimited
                 case .timeout: return ProviderError.network
+                case .guardrailViolation, .refusal: return ProviderError.declined
                 default: return ProviderError.unknown
                 }
             }

@@ -1,0 +1,8 @@
+name: notes-show-table
+description: Reads a note's table and shows it
+prompt: "Show me the ingredients table from my Lemon Bread note."
+expect:
+  tools_include: [read_note]
+  confirmations: 0
+  answer_contains: [Flour]
+skip_on: [mock]

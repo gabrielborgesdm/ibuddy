@@ -5,6 +5,7 @@ import IBuddyProviders
 
 /// `ibuddy-evals [--provider apple|mock|chatgpt] [--model <slug>] [--scenarios <dir>] [--out <dir>] [--only <name>]`
 /// `ibuddy-evals --sign-out` ends the evals' ChatGPT session.
+/// `ibuddy-evals --retrieval` prints recall@5 of search over the fixture vault, with the real search model.
 ///
 /// Runs the scenario files against a provider and writes a report. Exits with 1 if any scenario fails and
 /// 2 if the provider can't run at all. Model output varies between runs, so this is not a CI gate.
@@ -23,6 +24,21 @@ func fail(_ message: String, code: Int32) -> Never {
 if CommandLine.arguments.contains("--sign-out") {
     await signOutOfChatGPT()
     exit(0)
+}
+
+if CommandLine.arguments.contains("--retrieval") {
+    // `--retrieval [--vault <dir>] [--model <dir>] [--queries <file>]`: recall@5 of search over the fixture vault.
+    let eval = RetrievalEval(
+        vault: URL(fileURLWithPath: option("--vault") ?? "Evals/fixtures/vault"),
+        model: URL(fileURLWithPath: option("--model") ?? "Config/SearchModel"),
+        queries: URL(fileURLWithPath: option("--queries") ?? "Evals/retrieval/queries.json"))
+    do {
+        let rows = try await eval.run { print($0) }
+        print(RetrievalEval.report(rows))
+        exit(0)
+    } catch {
+        fail("\(error)", code: 2)
+    }
 }
 
 let providerName = option("--provider") ?? "apple"

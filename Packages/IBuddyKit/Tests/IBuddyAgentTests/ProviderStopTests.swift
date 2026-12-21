@@ -88,6 +88,55 @@ struct ProviderStopTests {
         #expect(sent.filter { $0.role == .user }.map(\.content) == ["hello"], "The message is not sent again")
     }
 
+    @Test(
+        "a note a tool pointed to before the stop can still be cited by the model that answers",
+        .spec("chat/notes-found-before-a-stop-can-still-be-cited-after-it"))
+    func notesIssuedBeforeAStopCanBeCitedAfterIt() async throws {
+        let notes = FakeTool(name: "find_note") { _, _ in
+            ToolOutput(
+                forModel: .string("The flight is in [Trip](ibuddy-source://k1)."),
+                citations: [
+                    SourceCitation(
+                        key: "k1", kind: .note, title: "Trip", sourceID: "vault", documentID: "Trips/Lisbon.md")
+                ])
+        }
+        let rig = try await self.rig(
+            tools: [notes], cloud: [.toolCall(name: "find_note", arguments: .object([:])), .failure(.network)])
+
+        let stopped = try await rig.send("when do I fly?")
+        let issued = try #require(
+            stopped.compactMap { if case .noteCitation(let citation) = $0 { citation } else { nil } }.first)
+        #expect(stopped.outcome?.stop?.reason == .network)
+        #expect(try await rig.stopMessages().first?.providerStop?.stop.issuedNotes == [issued])
+        rig.local.enqueue(.text("You fly on 14 March ([Trip](ibuddy-source://\(issued.id)))."))
+
+        let answered = try await rig.resume(with: "local")
+
+        let again = answered.compactMap { if case .noteCitation(let citation) = $0 { citation } else { nil } }
+        #expect(again == [issued], "The chat is told the ids again, so its chips open")
+        let saved = try await rig.store.messages(in: rig.conversationID)
+        let answer = try #require(saved.last { $0.role == .assistant && !$0.content.isEmpty })
+        #expect(answer.noteSources == [issued], "The answer is saved with the note it links to")
+
+        // The ids survive the app being closed: a runner that never saw the first turn resumes from the store.
+        let second = try await self.rig(
+            tools: [notes], cloud: [.toolCall(name: "find_note", arguments: .object([:])), .failure(.network)])
+        let first = try await second.send("when do I fly?")
+        let id = try #require(
+            first.compactMap { if case .noteCitation(let citation) = $0 { citation.id } else { nil } }.first)
+        second.local.enqueue(.text("Soon ([Trip](ibuddy-source://\(id)))."))
+        let relaunched = ConversationTurnRunner(
+            store: second.store,
+            orchestrator: makeOrchestrator(
+                catalog: makeCatalog([notes]), providers: [second.cloud, second.local],
+                routing: { RoutingConfiguration(mode: .userDefault, defaultProviderID: "cloud") }))
+        _ = try await relaunched.resume(
+            second.conversationID, surface: .app, deadline: nil, confirmations: nil, provider: "local"
+        ).collectAll()
+        let reloaded = try await second.store.messages(in: second.conversationID)
+        #expect(reloaded.last { $0.role == .assistant && !$0.content.isEmpty }?.noteSources.map(\.id) == [id])
+    }
+
     @Test(.spec("model-routing/tools-already-run-are-not-run-again"))
     func toolsAlreadyRunAreNotRunAgain() async throws {
         let reminder = createReminder()

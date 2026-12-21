@@ -14,6 +14,7 @@ public struct MarkdownText: View {
 
     private let text: String
     private let isStreaming: Bool
+    private let opensLinks: Bool
     @State private var shown: String
     @State private var shownAt = ContinuousClock.now
 
@@ -22,10 +23,18 @@ public struct MarkdownText: View {
     /// - Parameters:
     ///   - text: The markdown.
     ///   - isStreaming: Whether the answer is still arriving.
-    public init(_ text: String, isStreaming: Bool = false) {
+    ///   - opensLinks: Whether a tapped link opens. `false` shows links as styled text that opens nothing, for text
+    ///     the user is still writing.
+    public init(_ text: String, isStreaming: Bool = false, opensLinks: Bool = true) {
         self.text = text
         self.isStreaming = isStreaming
+        self.opensLinks = opensLinks
         _shown = State(initialValue: text)
+    }
+
+    /// Whether a tap on `url` opens it: when the text opens links and the address is one an answer may open.
+    static func opens(_ url: URL, opensLinks: Bool) -> Bool {
+        opensLinks && MarkdownPreparation.opens(url)
     }
 
     public var body: some View {
@@ -35,7 +44,10 @@ public struct MarkdownText: View {
             .markdownInlineImageProvider(PlaceholderInlineImageProvider())
             .textSelection(.enabled)
             // Rewriting covers inline links. This also stops autolinks and reference links to another app.
-            .environment(\.openURL, OpenURLAction { MarkdownPreparation.opens($0) ? .systemAction : .discarded })
+            .environment(
+                \.openURL,
+                OpenURLAction { Self.opens($0, opensLinks: opensLinks) ? .systemAction : .discarded }
+            )
             .task(id: text) {
                 let wait = Self.throttle - (ContinuousClock.now - shownAt)
                 if wait > .zero { try? await Task.sleep(for: wait) }

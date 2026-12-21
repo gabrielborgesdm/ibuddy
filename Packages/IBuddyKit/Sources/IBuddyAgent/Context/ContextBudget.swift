@@ -71,6 +71,8 @@ public struct ContextBudget: Sendable {
         margin: Double
     ) throws -> Fitted {
         let systemMessage = ChatMessage.system(system)
+        // A model that can't see images is told what they are in words.
+        let messages = readsImages ? messages : messages.map(Self.replacingImages)
         guard window > 0 else {
             return Fitted(messages: [systemMessage] + messages, droppedMessages: 0, truncatedResults: 0)
         }
@@ -88,6 +90,14 @@ public struct ContextBudget: Sendable {
             // Attached text is the first thing to give: the typed text, the images and the tool calls stay.
             allowances = documentAllowances(forDocumentsIn: current, savingAtLeast: protected - budget)
             protected = fixed + tokens(of: current, allowances: allowances)
+        }
+        if protected > budget {
+            // Images that don't fit become their name and text, before any text is cut.
+            let imageCount = current.reduce(0) { $0 + ($1.toolResult?.images.count ?? 0) }
+            if imageCount > 0 {
+                current = current.map(Self.replacingImages)
+                protected = fixed + tokens(of: current, allowances: allowances)
+            }
         }
         if protected > budget {
             truncated = shorten(
@@ -113,8 +123,20 @@ public struct ContextBudget: Sendable {
                 sum + estimator.estimateTokens(in: call.name) + estimator.estimateTokens(in: Self.json(call.arguments))
             }
             let attached = message.attachments.reduce(0) { $0 + tokens(of: $1, allowances: allowances) }
+            let images = readsImages ? (message.toolResult?.images.count ?? 0) * tokensPerImage : 0
             return total + Self.messageOverhead + estimator.estimateTokens(in: message.content) + calls + attached
+                + images
         }
+    }
+
+    /// `message` with the images of its tool result written as notes in its text.
+    static func replacingImages(_ message: ChatMessage) -> ChatMessage {
+        guard let payload = message.toolResult, !payload.images.isEmpty else { return message }
+        var result = message
+        let replaced = payload.withoutImages()
+        result.content = replaced.content
+        result.toolResult = replaced
+        return result
     }
 
     /// Attached text is counted at the conservative rate of one token per three characters.
@@ -245,7 +267,8 @@ public struct ContextBudget: Sendable {
             result.content = content
             if let payload = message.toolResult {
                 result.toolResult = ToolResultPayload(
-                    callID: payload.callID, name: payload.name, content: content, isError: payload.isError)
+                    callID: payload.callID, name: payload.name, content: content, isError: payload.isError,
+                    images: payload.images)
             }
             let saved = tokens(of: [message]) - tokens(of: [result])
             if saved >= saving || target <= Self.smallestResult { return result }

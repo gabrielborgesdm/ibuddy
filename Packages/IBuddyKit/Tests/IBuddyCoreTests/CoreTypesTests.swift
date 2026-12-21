@@ -42,7 +42,7 @@ struct ProviderTypesTests {
     @Test("every provider error has a localized message, not its key")
     func errorsHaveMessages() {
         let errors: [ProviderError] = [
-            .unavailable(.turnedOffByUser), .rateLimited, .contextTooLong, .cancelled, .network, .unknown,
+            .unavailable(.turnedOffByUser), .rateLimited, .contextTooLong, .cancelled, .network, .declined, .unknown,
         ]
         for error in errors {
             #expect(error.userMessage != error.userMessageKey)

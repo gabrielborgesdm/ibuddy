@@ -83,7 +83,10 @@ Plugins are compiled into the app, and the composition root is the only place th
 
 ```swift
 // File: App/AppEnvironment.swift
-        var registrations = [PluginRegistration(RemindersPlugin.self), PluginRegistration(CalendarPlugin.self)]
+        var registrations = [
+            PluginRegistration(RemindersPlugin.self), PluginRegistration(CalendarPlugin.self),
+            PluginRegistration(ObsidianPlugin.self),
+        ]
         // …
             registrations: registrations, isEnabled: { preferences.isPluginEnabled($0) },
 ```

@@ -19,7 +19,7 @@ Packages/IBuddyPlugins/* ──► IBuddyPluginSDK only
 |---|---|---|
 | `IBuddyCore` | Domain types and **ports**: messages, `JSONValue`, `JSONSchema`, `InputAttachment`, `LLMProvider`, errors | Foundation, UniformTypeIdentifiers |
 | `IBuddyDesignSystem` | Tokens and shared SwiftUI components | SwiftUI |
-| `IBuddyPluginSDK` | Plugin, tool, capability and service protocols (incl. `KnowledgeService`). Semver, re-exports Core and DesignSystem | Core, DesignSystem |
+| `IBuddyPluginSDK` | Plugin, tool, capability and service protocols, and the retrieval types and protocols (`KnowledgeIndex`, `FileAccess`, `SourceConnector`). Semver, re-exports Core and DesignSystem | Core, DesignSystem |
 | `IBuddyProviders` | `LLMProvider` adapters | Core, FoundationModels |
 | `IBuddyServices` | Secrets, storage, file access, permissions, preferences, memory, projects, attachments, accounts, the concrete `PluginContext` | Core, PluginSDK, Apple frameworks (no UI) |
 | `IBuddyAgent` | Orchestrator, tool and model routing, context budget, confirmations, attachment ingestion | Core, PluginSDK, Providers, Services. **No SwiftUI or UIKit** |
@@ -38,7 +38,7 @@ Packages/IBuddyPlugins/* ──► IBuddyPluginSDK only
 
 ## 2. Process and data boundaries
 
-- **App Group** container: the SwiftData store, attachment copies, and plugin storage (including the Knowledge indexes). **Keychain access group**: secrets. The app, Widgets and ShareExtension can all reach both.
+- **App Group** container: the SwiftData store, attachment copies, and plugin storage, and the retrieval indexes (one SQLite file per plugin). **Keychain access group**: secrets. The app, Widgets and ShareExtension can all reach both.
 - **`AskIBuddyIntent` lives only in the app target**, so it runs in the app's process (launched in the background). Extensions never run the model, because of their memory limits. `OpenQuickAskIntent` is shared with the Widgets target for the Control Center / Action Button control.
 - **Intent time budget.** If a run passes its soft deadline (20 s), the intent returns a partial answer plus "continue in IBuddy". `HandoffCoordinator` then carries the turn on in the app under a background-task assertion. The result arrives as a local notification, and so does a confirmation the turn is waiting for. If the system takes the time back, the turn stops where it is, and opening the conversation offers "Continue", which resumes without repeating completed tools. Time spent waiting for the user never counts toward the budget.
 - **Permissions from an intent** are requested in place, with a 10 s wait. If the prompt can't be shown or isn't answered, the intent offers "Continue in IBuddy" with the link `ibuddy://conversation/<id>?access=<permission>`. The app then asks for the permission and answers the original message again.
@@ -82,8 +82,8 @@ There are three kinds, all behind one interface:
 - The **Shortcuts bridge** (later) runs the user's Shortcuts.
 
 ```swift
-// SDK 0.5.0. `backgroundWork()` is not part of 0.5.0: it arrives with Knowledge indexing (M5),
-// as an additive method with a default implementation.
+// SDK 0.7.0. `sourceConnectors()` and `sourcePreviewers()` are additive methods with default
+// implementations. `backgroundWork()` is not part of the SDK: indexing runs in the platform's `IndexScheduler`.
 protocol IBuddyPlugin: Sendable {
     static var manifest: PluginManifest { get } // id, name, version, sdkVersion, summary (one line, at most
                                                 // 200 characters; it is what routes the plugin), category,
@@ -93,6 +93,8 @@ protocol IBuddyPlugin: Sendable {
     func contextProviders() -> [any ContextProvider]   // default: none
     func renderers() -> [any ResultRenderer]           // default: none (SwiftUI cards)
     func settings() -> PluginSettings?                 // default: nil
+    func sourceConnectors() -> [any SourceConnector]   // default: none (how Settings › Sources connects a folder)
+    func sourcePreviewers() -> [any SourcePreviewer]   // default: none (what opens a cited note or file)
     func service(for key: ServiceKey) -> (any PluginService)?  // default: nil
 }
 
@@ -108,7 +110,9 @@ protocol AssistantTool: Sendable {
 
 struct ToolOutput {
     var forModel: JSONValue
-    var attachments: [Attachment]  // UI cards, citations
+    var attachments: [Attachment]  // UI cards
+    var images: [ToolImage]        // pictures for a model that reads images; prepared by the Agent
+    var citations: [SourceCitation] // notes and files the result links to with ibuddy-source://
     var actions: [ToolAction]      // buttons, such as .openSettings
     var isError: Bool
     var trust: OutputTrust?        // per-result claim; can only make the result stricter
@@ -122,6 +126,8 @@ protocol PluginContext: Sendable {
     var permissions: any PermissionsBroker { get }
     var http: any HTTPClient { get }
     var logger: Logger { get }
+    var knowledge: any KnowledgeIndex { get }      // this plugin's sources only; default: unavailable
+    var files: any FileAccess { get }              // folders the user granted this plugin; default: unavailable
     func service<Service: PluginService>(_ service: Service.Type) -> Service?
 }
 ```
@@ -130,7 +136,7 @@ protocol PluginContext: Sendable {
 
 **Ports live below their implementers.** The SDK declares `PluginStorage` and `PermissionsBroker`, and Core declares `SecretStore`, `HTTPClient`, `AccessTokenSource` and `ConfirmationPresenter`, so the Agent, providers and plugins depend on protocols only. Services and the App implement them. `IBuddyPluginSDK` re-exports Core, so a plugin still sees `SecretStore` and `HTTPClient` through `import IBuddyPluginSDK`. `HTTPClient.lines(for:)` streams a response line by line, and its default implementation buffers through `send`.
 
-**Versioning.** `SemanticVersion.sdk` is `0.5.0`. A plugin loads only when it targets the same major version, and while the major version is 0 the same minor version too.
+**Versioning.** `SemanticVersion.sdk` is `0.7.0`. A plugin loads only when it targets the same major version, and while the major version is 0 the same minor version too.
 
 ### 3.3 Capabilities with backends the user can swap
 
@@ -138,26 +144,21 @@ The SDK defines capability protocols: `MusicService`, `PlacesService`, `Calendar
 
 ### 3.4 Plugins can provide services to other plugins
 
-A plugin can **provide a service** that other plugins **require**. `context.service(KnowledgeService.self)` resolves it.
+A plugin can **provide a service** that other plugins **require**. `context.service(SomeService.self)` resolves it.
 - At startup, `PluginCatalog` checks the dependency graph and rejects cycles and missing providers.
 - If a provider plugin is disabled, the plugins that depend on it lose only the features that need it, and Settings explains why.
 
-### 3.5 Knowledge (general RAG) as a plugin
+### 3.5 Retrieval as a platform service
 
-`IBuddyPluginKnowledge` provides `KnowledgeService`.
+Retrieval is not a plugin ([ADR 0023](decisions/0023-retrieval-as-platform-service.md), which supersedes [0009](decisions/0009-knowledge-as-plugin.md)). A plugin that holds knowledge (an Obsidian vault, later mail or files) describes it, and the platform indexes and searches it.
 
-- **Sources** conform to `KnowledgeSource` (defined in the SDK):
-  - `documents()`, `changes(since:)` and `load(_:)`;
-  - a chunking hint;
-  - `dataPolicy`, `trust` and `scope`.
-- **Built-in sources** are `FilesSource` (uploaded files, with OCR for images) and `FolderSource` (any folder, opened through a security-scoped bookmark). Plugins register more: the Obsidian vault, mail, and so on.
-- **Scopes** are `global`, `project(id)` and `conversation(id)`. Search looks in the current conversation first, then the current project, then global.
-- **Engine:**
-  - markdown-aware chunking;
-  - on-device `NLContextualEmbedding` by default, with cloud embeddings only when every source involved allows the cloud;
-  - SQLite with `sqlite-vec`, plus FTS5 for hybrid search;
-  - incremental indexing, which runs when the app comes to the foreground, on demand, and as a `BGProcessingTask`.
-- **Tools:** `search_knowledge(query, sources?)`. Plugins can also expose scoped variants (Obsidian's `search_notes`). Results come back as **citations**, which the plugin that owns the source renders.
+- **In the SDK** (`IBuddyPluginSDK`): the value types (`SourceDocument`, `KnowledgeBlock`, `SearchRequest`, `KnowledgeHit`, `SourceStatus`), and the protocols `KnowledgeSource`, `KnowledgeIndex`, `Embedder`, `FileAccess`, `SourceConnector` and `SourcePreviewer`. `PluginContext` carries two handles bound to the plugin's own id: `context.knowledge` (register sources, search them) and `context.files` (security-scoped folders the user chose, read through `NSFileCoordinator`, never outside the grant). A plugin can't see another plugin's sources or folders.
+- **In `IBuddyServices`:** `KnowledgeEngine` knows nothing about Obsidian. It chunks the typed blocks a source emits (headings are kept as a header on every passage; tables repeat their header row), and keeps one SQLite file per owner in the App Group, protected until first unlock and deleted when the source is disconnected. Search is hybrid: meaning (brute-force cosine over `Float32` vectors) and words (FTS5 `unicode61` and `trigram`), fused by reciprocal rank fusion, with no per-language code. Without the search model it matches words only and says why. `IndexScheduler` indexes when a source connects, at launch, when the app becomes active, on Reindex, and in a background processing task.
+- **The search model** is EmbeddingGemma 2's text encoder converted to Core ML (273 MB), checked against a stored probe vector after every load. A Debug build bundles it from `scripts/build-search-model.sh` (`Config/SearchModel/`, never committed). A Release build downloads it as a Background Assets pack after the user agrees, asking before cellular data. Extensions never load it.
+- **Policy:** `cloudAllowed` is set per source (on by default, switched in Settings › Sources). The Agent combines the policy of every source a plugin owns into each of that plugin's tool results, so `read_note` is covered as well as search ([SECURITY_MODEL.md](SECURITY_MODEL.md)).
+- **Tools** belong to the plugin: Obsidian's `search_notes` and `read_note` call `context.knowledge` and `context.files`. Results carry `ibuddy-source://` links. The Agent's `CitationLedger` swaps each for an opaque id issued for the turn and sends a `TurnEvent.noteCitation`, and only ids in the ledger become chips in the answer.
+- **Pictures from tools:** `ToolOutput.images` are prepared by the Agent (`ImagePreparer`: 2048 px, no metadata), counted in `ContextBudget`, and sent to a model that can read them (`input_image` for ChatGPT, a follow-up request with the images for the on-device model). A model that can't read images gets their names and text.
+- **Screens:** Settings › Sources (`SourcesView`, `SourceStatusRow`) over `SourcesControlling`, which the app answers in `App/System/KnowledgeStack.swift`; the note preview sheet (`NotePreviewSheet`), which a plugin feeds through its `SourcePreviewer`; and `NoteBlockCard` for tables, code, tasks and pictures in a chat.
 
 ### 3.6 Context providers
 
@@ -172,7 +173,7 @@ Every request automatically gets:
 
 **Projects** are part of core, because they own conversations. Each project holds:
 - a name and instructions;
-- `knowledgeSources`, stored as references that are resolved through `KnowledgeService`;
+- `knowledgeSources`, stored as references to the sources a plugin registers with `context.knowledge`;
 - defaults: the provider or routing policy, which plugins are enabled, and `cloudAllowed`;
 - its conversations.
 
@@ -190,7 +191,7 @@ Each project is exposed to Siri and Shortcuts as a `ProjectEntity`.
 | Route | IBuddyAgent: `ModelRoutingPolicy` | A model that can't read or take the images is never served for the turn. The turn stops and offers one that can, or in the switching mode moves to it. `ConversationRouting.snapshot` and `ModelRoutingPolicy.preview` give the composer the same answer before sending |
 | Send | IBuddyProviders | `ResponsesMapping` sends `input_image`; the on-device provider passes images to the system model when it reports vision. Providers read only `parts`, never files |
 
-Large files are cut to fit the model's window, with a notice. Indexing them for search arrives with Knowledge (M5).
+Large files are cut to fit the model's window, with a notice. A connected folder (the Obsidian vault) is indexed for search by the retrieval service (§3.5).
 
 **A conversation's model** is saved with it (`ConversationRecord.chosenProviderID` and `chosenModelID`): the choice made in the title menu, or the Settings default saved when its first message is sent. Changing the default later never moves an existing conversation. `TurnRequest.conversationProviderID` and `modelIDs` carry it to the orchestrator, and `LLMProvider.capabilities(forModel:)` reports that model's context window.
 

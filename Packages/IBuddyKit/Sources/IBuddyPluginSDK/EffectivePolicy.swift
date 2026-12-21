@@ -66,11 +66,23 @@ extension ToolOutput {
     /// by whatever the result itself claims.
     ///
     /// A result can never loosen either.
-    public func effectivePolicy(tool: ToolID, declaredTrust: OutputTrust, pluginPolicy: DataPolicy) -> EffectivePolicy {
-        EffectivePolicy.combine([
-            PolicyInput(
-                source: tool.pluginID, trust: declaredTrust, cloudAllowed: pluginPolicy.cloudAllowed),
-            PolicyInput(source: tool.rawValue, trust: trust ?? .trusted, cloudAllowed: cloudAllowed ?? true),
-        ])
+    ///
+    /// - Parameters:
+    ///   - tool: The tool that produced the result.
+    ///   - declaredTrust: The trust the tool declares for its output.
+    ///   - pluginPolicy: The data policy of the tool's plugin.
+    ///   - ownedSources: One input for every knowledge source the tool's plugin owns. A plugin's results
+    ///     are as strict as the strictest of them, whether the tool read through the search service or straight from
+    ///     files.
+    /// - Returns: The policy the result gets.
+    public func effectivePolicy(
+        tool: ToolID, declaredTrust: OutputTrust, pluginPolicy: DataPolicy, ownedSources: [PolicyInput] = []
+    ) -> EffectivePolicy {
+        EffectivePolicy.combine(
+            [
+                PolicyInput(
+                    source: tool.pluginID, trust: declaredTrust, cloudAllowed: pluginPolicy.cloudAllowed),
+                PolicyInput(source: tool.rawValue, trust: trust ?? .trusted, cloudAllowed: cloudAllowed ?? true),
+            ] + ownedSources)
     }
 }

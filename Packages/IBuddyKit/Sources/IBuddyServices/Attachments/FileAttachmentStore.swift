@@ -34,14 +34,40 @@ public struct FileAttachmentStore: AttachmentStore {
                 to: folder.appending(path: textName), options: [.atomic, .completeFileProtection])
             textPath = "\(conversationID.uuidString)/\(textName)"
         }
+        var original: AttachmentOriginal?
+        if let bytes = prepared.original {
+            // The original keeps its own extension, so the file can be told apart from the copy sent to models.
+            let ext = URL(fileURLWithPath: prepared.filename).pathExtension
+            let originalName = "\(prepared.id.uuidString).orig.\(ext.isEmpty ? "bin" : ext)"
+            try bytes.write(to: folder.appending(path: originalName), options: [.atomic, .completeFileProtection])
+            original = AttachmentOriginal(
+                path: "\(conversationID.uuidString)/\(originalName)", byteCount: bytes.count,
+                hasLocation: prepared.originalHasLocation)
+        }
         return InputAttachment(
             id: prepared.id, filename: prepared.filename, typeIdentifier: prepared.typeIdentifier, kind: prepared.kind,
             storagePath: "\(conversationID.uuidString)/\(name)", byteCount: prepared.data.count,
-            extractedTextPath: textPath, extraction: prepared.extraction)
+            extractedTextPath: textPath, extraction: prepared.extraction, original: original)
     }
 
     public func data(for attachment: InputAttachment) async throws -> Data {
         try read(attachment.storagePath)
+    }
+
+    public func originalData(for attachment: InputAttachment) async throws -> Data {
+        try read(attachment.original?.path ?? attachment.storagePath)
+    }
+
+    public func originalHead(for attachment: InputAttachment, length: Int) async throws -> Data {
+        let path = attachment.original?.path ?? attachment.storagePath
+        guard !path.split(separator: "/").contains("..") else { throw AttachmentStoreError.missing }
+        do {
+            let handle = try FileHandle(forReadingFrom: directory.appending(path: path))
+            defer { try? handle.close() }
+            return try handle.read(upToCount: length) ?? Data()
+        } catch let error as CocoaError where error.code == .fileReadNoSuchFile || error.code == .fileNoSuchFile {
+            throw AttachmentStoreError.missing
+        }
     }
 
     public func extractedText(for attachment: InputAttachment) async throws -> String {
@@ -55,7 +81,7 @@ public struct FileAttachmentStore: AttachmentStore {
     }
 
     public func remove(_ attachment: InputAttachment) async throws {
-        for path in [attachment.storagePath, attachment.extractedTextPath].compactMap({ $0 })
+        for path in [attachment.storagePath, attachment.extractedTextPath, attachment.original?.path].compactMap({ $0 })
         where !path.split(separator: "/").contains("..") {
             try removeIfPresent(directory.appending(path: path))
         }

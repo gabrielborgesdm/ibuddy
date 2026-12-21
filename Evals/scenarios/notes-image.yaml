@@ -1,0 +1,8 @@
+name: notes-image
+description: Answers from a picture in the vault, through the text read from it
+prompt: "What budget does the whiteboard picture in my notes show?"
+expect:
+  tools_include: [search_notes]
+  confirmations: 0
+  answer_contains: ["4200"]
+skip_on: [mock]

@@ -209,7 +209,8 @@ public enum ModelRoutingPolicy {
                 ? issues(
                     in: providers, mode: configuration.effectiveMode, cloudAllowed: cloudAllowed, excluding: provider.id
                 )
-                : [])
+                : [],
+            involvesImages: imageCount > 0)
     }
 
     /// The provider a stopped turn can be answered with instead of `excluded`.

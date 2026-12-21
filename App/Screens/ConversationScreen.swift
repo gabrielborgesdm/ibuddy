@@ -24,9 +24,12 @@ struct ConversationScreen: View {
     @State private var picker: ModelPickerModel?
     @State private var sentAttachments: SentAttachmentLoader
     @State private var draftAttachments: ComposerAttachmentsModel?
+    /// Lets the words-only footnote offer the search model's download in place.
+    @State private var sources: SourcesModel
 
     init(environment: AppEnvironment, route: ConversationRoute, onLeave: @escaping () -> Void) {
         self.environment = environment
+        _sources = State(initialValue: SourcesModel(controller: environment.makeSourcesController()))
         self.route = route
         self.onLeave = onLeave
         _sentAttachments = State(initialValue: SentAttachmentLoader(store: environment.stack.attachments))
@@ -36,9 +39,13 @@ struct ConversationScreen: View {
         Group {
             if let model {
                 ChatView(
-                    model: model, renderers: environment.catalog.renderers(), autofocus: isNew, dictation: dictation,
+                    model: model, renderers: PluginRenderer.all(from: environment.catalog.renderersByPlugin()),
+                    autofocus: isNew, dictation: dictation,
                     sentAttachments: sentAttachments, onAction: perform,
-                    openProviderSettings: { environment.router.showsSettings = true })
+                    openProviderSettings: { environment.router.showsSettings = true },
+                    startNewChat: { environment.router.startNewConversation() },
+                    notePreviewer: environment.makeNotePreviewer(),
+                    openInApp: { await UIApplication.shared.open($0) }, sources: sources)
             } else {
                 ProgressView()
             }
@@ -160,6 +167,8 @@ struct ConversationScreen: View {
             if let url = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(url) }
         case .openURL(_, let url):
             UIApplication.shared.open(url)
+        case .openSources:
+            environment.router.showsSettings = true
         }
     }
 }
@@ -170,6 +179,7 @@ struct SettingsScreen: View {
     @State private var providers: ProvidersSettingsModel
     @State private var plugins: PluginsSettingsModel
     @State private var memory: MemorySettingsModel
+    @State private var sources: SourcesModel
 
     init(environment: AppEnvironment) {
         self.environment = environment
@@ -183,6 +193,7 @@ struct SettingsScreen: View {
                 permissions: environment.permissions))
         _memory = State(
             initialValue: MemorySettingsModel(memory: environment.memory, preferences: environment.preferences))
+        _sources = State(initialValue: SourcesModel(controller: environment.makeSourcesController()))
     }
 
     @Environment(\.dismiss) private var dismiss
@@ -191,7 +202,8 @@ struct SettingsScreen: View {
         // A sheet has no navigation of its own. Without a stack the rows are disabled and there is no title bar.
         NavigationStack {
             SettingsView(
-                providers: providers, chatGPT: environment.chatGPTSettings, plugins: plugins, memory: memory
+                providers: providers, chatGPT: environment.chatGPTSettings, plugins: plugins, memory: memory,
+                sources: sources
             ) {
                 if let url = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(url) }
             }

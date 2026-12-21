@@ -149,6 +149,8 @@ public struct StoredMessage: Sendable, Hashable, Identifiable {
     public var modelDisplayName: String?
     /// The web pages an answer cited, in the order first cited.
     public var sources: [WebCitation]
+    /// The notes and files of connected sources an answer cited, in the order first cited.
+    public var noteSources: [NoteCitation]
     /// For a user message, the ids of the tools its turn was limited to, or `nil` when it could use every tool.
     public var allowedTools: [String]?
 
@@ -159,10 +161,12 @@ public struct StoredMessage: Sendable, Hashable, Identifiable {
         toolArguments: String?, toolIsError: Bool, cloudAllowed: Bool, restrictedBy: String?,
         containsUntrusted: Bool, attachments: [IBuddyPluginSDK.Attachment], stop: StoredStop? = nil,
         inputAttachments: [InputAttachment] = [], modelID: String? = nil, modelDisplayName: String? = nil,
-        sources: [WebCitation] = [], allowedTools: [String]? = nil
+        sources: [WebCitation] = [], allowedTools: [String]? = nil,
+        noteSources: [NoteCitation] = []
     ) {
         self.allowedTools = allowedTools
         self.sources = sources
+        self.noteSources = noteSources
         self.inputAttachments = inputAttachments
         self.modelID = modelID
         self.modelDisplayName = modelDisplayName
@@ -267,15 +271,19 @@ public struct MessageUpdate: Sendable, Hashable {
     public var modelDisplayName: String?
     /// Replaces the web pages the answer cited.
     public var sources: [WebCitation]?
+    /// Replaces the notes and files the answer cited.
+    public var noteSources: [NoteCitation]?
 
     /// Creates an update.
     public init(
         content: String? = nil, status: MessageStatus? = nil, providerID: String? = nil,
         cloudAllowed: Bool? = nil, restrictedBy: String? = nil, containsUntrusted: Bool? = nil,
         attachments: [IBuddyPluginSDK.Attachment]? = nil, stop: StoredStop? = nil, clearStop: Bool = false,
-        modelID: String? = nil, modelDisplayName: String? = nil, sources: [WebCitation]? = nil
+        modelID: String? = nil, modelDisplayName: String? = nil, sources: [WebCitation]? = nil,
+        noteSources: [NoteCitation]? = nil
     ) {
         self.sources = sources
+        self.noteSources = noteSources
         self.modelID = modelID
         self.modelDisplayName = modelDisplayName
         self.stop = stop

@@ -6,19 +6,56 @@ import IBuddyCore
 enum IntentSupport {
     /// The action Siri offers for `request`.
     ///
-    /// A deletion gets a destructive "Delete" and "Don't delete". Everything else gets `action`, which is
-    /// `.continue` for "Ask IBuddy" and `.add` for adding an event.
+    /// A request that names its action gets it: "Send" and "Don't send", "Save Draft" and "Don't save", "Add" and
+    /// "Don't add", and a deletion gets a destructive "Delete" and "Don't delete". Everything else gets `action`, which
+    /// is `.continue` for "Ask IBuddy" and `.add` for adding an event.
     static func action(
         for request: ConfirmationRequest, otherwise action: ConfirmationActionName
     ) -> ConfirmationActionName {
-        guard request.isDestructive else { return action }
-        return .custom(
-            acceptLabel: "Delete", acceptAlternatives: [], denyLabel: "Don't delete", denyAlternatives: [],
-            destructive: true)
+        switch request.action {
+        case .send:
+            return .custom(
+                acceptLabel: "Send", acceptAlternatives: [], denyLabel: "Don't send", denyAlternatives: [],
+                destructive: false)
+        case .saveDraft:
+            return .custom(
+                acceptLabel: "Save Draft", acceptAlternatives: [], denyLabel: "Don't save", denyAlternatives: [],
+                destructive: false)
+        case .add:
+            return .custom(
+                acceptLabel: "Add", acceptAlternatives: [], denyLabel: "Don't add", denyAlternatives: [],
+                destructive: false)
+        case .change:
+            return .custom(
+                acceptLabel: "Change", acceptAlternatives: [], denyLabel: "Don't change", denyAlternatives: [],
+                destructive: false)
+        case .create:
+            return .custom(
+                acceptLabel: "Create", acceptAlternatives: [], denyLabel: "Don't create", denyAlternatives: [],
+                destructive: false)
+        case .save:
+            return .custom(
+                acceptLabel: "Save", acceptAlternatives: [], denyLabel: "Don't save", denyAlternatives: [],
+                destructive: false)
+        case .remove:
+            return .custom(
+                acceptLabel: "Remove", acceptAlternatives: [], denyLabel: "Don't remove", denyAlternatives: [],
+                destructive: true)
+        case .delete:
+            return deleteAction
+        case .allow:
+            return request.isDestructive ? deleteAction : action
+        }
     }
 
+    private static let deleteAction = ConfirmationActionName.custom(
+        acceptLabel: "Delete", acceptAlternatives: [], denyLabel: "Don't delete", denyAlternatives: [],
+        destructive: true)
+
     /// Whether `action(for:otherwise:)` gives the destructive action for `request`.
-    static func isDestructiveAction(for request: ConfirmationRequest) -> Bool { request.isDestructive }
+    static func isDestructiveAction(for request: ConfirmationRequest) -> Bool {
+        request.isDestructive || request.action == .delete || request.action == .remove
+    }
 
     /// Moves a turn that needs the app into the app: Siri offers to continue, and the conversation opens there.
     ///

@@ -71,9 +71,10 @@ final class TurnAttachments: Sendable {
     ///   - messages: The messages to send.
     ///   - readsImages: Whether the provider reads images. When it doesn't, an image is a short note.
     ///   - allowances: For a document that must be cut, how many characters of it to include.
+    ///   - named: The ids of the attachments a tool may name, whose file names are added as untrusted data.
     /// - Returns: The messages, and the documents that were cut.
     func resolve(
-        _ messages: [ChatMessage], readsImages: Bool, allowances: [UUID: Int]
+        _ messages: [ChatMessage], readsImages: Bool, allowances: [UUID: Int], naming named: Set<UUID> = []
     ) async -> (messages: [ChatMessage], truncated: [TruncationNotice.File]) {
         var result: [ChatMessage] = []
         var truncated: [TruncationNotice.File] = []
@@ -84,6 +85,7 @@ final class TurnAttachments: Sendable {
             }
             var resolved = message
             resolved.parts = await parts(of: message, readsImages: readsImages, allowances: allowances, cut: &truncated)
+            resolved.parts += labels(of: message, naming: named)
             result.append(resolved)
         }
         return (result, truncated)
@@ -103,6 +105,19 @@ final class TurnAttachments: Sendable {
             parts.append(await imagePart(attachment, readsImages: readsImages))
         }
         return parts
+    }
+
+    /// The ids of the attachments a tool may name, each with its file name as untrusted data.
+    ///
+    /// The id is IBuddy's.
+    private func labels(of message: ChatMessage, naming named: Set<UUID>) -> [MessagePart] {
+        let labelled = message.attachments.filter { named.contains($0.id) }
+        guard !labelled.isEmpty else { return [] }
+        return labelled.map {
+            .text(
+                "Attachment id \(ToolAttachments.shortID($0.id)): "
+                    + UntrustedContentWrapper.wrap($0.filename, source: "attachment name"))
+        }
     }
 
     private func documentText(

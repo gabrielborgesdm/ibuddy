@@ -1,0 +1,8 @@
+name: notes-find-a-note
+description: Finds which note holds something and names it
+prompt: "Which of my notes is the one about the trip to Granada?"
+expect:
+  tools_include: [search_notes]
+  confirmations: 0
+  answer_contains: [Granada]
+skip_on: [mock]

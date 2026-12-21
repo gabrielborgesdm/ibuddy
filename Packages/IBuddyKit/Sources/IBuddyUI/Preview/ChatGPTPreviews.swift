@@ -68,16 +68,32 @@
     @MainActor
     private func card(
         _ reason: StopReason, from name: String = "ChatGPT", offer: ProviderOffer? = onDevice,
-        issues: [RoutingFailure.Issue] = [], live: Bool = true, openedUsage: Bool = false
+        issues: [RoutingFailure.Issue] = [], live: Bool = true, openedUsage: Bool = false, images: Bool = false
     ) -> some View {
         var card = ChatItem.StopCard(
             stop: ProviderStop(
-                providerID: .chatGPT, providerName: name, reason: reason, offer: offer, issues: issues), isLive: live)
+                providerID: .chatGPT, providerName: name, reason: reason, offer: offer, issues: issues,
+                involvesImages: images), isLive: live)
         card.openedManageUsage = openedUsage
         return ProviderStopCard(
             card: card,
             actions: ProviderStopActions(
-                answerWithOffer: {}, retry: {}, manageUsage: {}, signIn: {}, openSettings: {}))
+                answerWithOffer: {}, retry: {}, manageUsage: {}, signIn: {}, openSettings: {}, newChat: {}))
+    }
+
+    #Preview("Stops: the on-device model declined") {
+        ScrollView {
+            VStack(spacing: 16) {
+                // With a cloud model to offer: the button, and under it what choosing it sends.
+                card(.declined, from: "Apple Intelligence", offer: chatGPT, images: true)
+                card(.declined, from: "Apple Intelligence", offer: chatGPT)
+                // Nothing to offer: New Chat is the way out.
+                card(.declined, from: "Apple Intelligence", offer: nil, images: true)
+                // After the user went on.
+                card(.declined, from: "Apple Intelligence", offer: chatGPT, live: false)
+            }
+            .padding()
+        }
     }
 
     #Preview("Stops: ChatGPT reasons") {

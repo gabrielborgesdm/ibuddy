@@ -19,6 +19,12 @@ struct TurnRecorder {
     private var policy = EffectivePolicy.initial
     /// The web pages the turn cited, in the order first cited.
     private var citations: [WebCitation] = []
+    /// The notes and files the turn cited, in the order first cited.
+    private var noteCitations: [NoteCitation] = []
+    /// The ids the turn's result cards open, so their Open buttons work when the conversation is loaded again.
+    private var cardIDs: Set<String> = []
+    /// All the answer text of the turn, across its messages: what decides which notes it cited.
+    private var turnText = ""
     /// The last answer of the turn that has text: the one that shows the action row, and keeps the sources.
     private var lastTextMessage: UUID?
     /// The message holding the stop this turn continues, if it is a stopped turn being answered.
@@ -27,24 +33,37 @@ struct TurnRecorder {
     /// How many text events pass between saves of the streaming message.
     private static let saveEvery = 8
 
-    init(store: ConversationStore, conversationID: UUID, resumedStop: UUID? = nil) {
+    init(store: ConversationStore, conversationID: UUID, resumedStop: UUID? = nil, restoredNotes: [NoteCitation] = []) {
         self.store = store
         self.conversationID = conversationID
         self.resumedStop = resumedStop
+        // The notes the stopped turn issued: its tool results are history now, and the model may link to their ids.
+        self.noteCitations = restoredNotes
     }
 
     mutating func record(_ event: TurnEvent) async throws {
         switch event {
         case .text(let fragment): try await append(fragment)
         case .toolStarted: try await close(as: .complete)
-        case .toolFinished(let run): try await save(run)
-        case .providerChanged(let id): providerID = id.rawValue
-        case .answeringModel(let choice): model = choice
+        case .toolFinished(let run):
+            for attachment in run.attachments { cardIDs.formUnion(NoteCitation.ids(in: attachment.payload)) }
+            try await save(run)
         case .conversationStaysOnDevice: try await store.markStaysOnDevice(conversationID)
         case .policyChanged(let policy): try await change(to: policy)
-        case .citation(let citation): cite(citation)
         case .finished(let outcome): try await finish(outcome)
-        case .toolStatus, .toolStatusEnded, .attachmentsTruncated, .confirmationNeeded: break
+        case .providerChanged, .answeringModel, .citation, .noteCitation: remember(event)
+        case .toolStatus, .toolStatusEnded, .attachmentsTruncated, .confirmationNeeded, .searchedByWordsOnly: break
+        }
+    }
+
+    /// Takes in what an event says about the turn, which is saved with the message that closes it.
+    private mutating func remember(_ event: TurnEvent) {
+        switch event {
+        case .providerChanged(let id): providerID = id.rawValue
+        case .answeringModel(let choice): model = choice
+        case .citation(let citation): cite(citation)
+        case .noteCitation(let citation): if !noteCitations.contains(citation) { noteCitations.append(citation) }
+        default: break
         }
     }
 
@@ -84,8 +103,22 @@ struct TurnRecorder {
 
     /// The sources to save with the open message as the turn's last write, or `nil` when it has no text or
     /// the turn cited nothing.
-    private var sourcesForOpenMessage: [WebCitation]? {
-        openMessage != nil && !text.isEmpty && !citations.isEmpty ? citations : nil
+    private var sourcesForOpenMessage: SavedTurnSources? {
+        openMessage != nil && !text.isEmpty && hasSources ? SavedTurnSources(web: citations, notes: citedNotes) : nil
+    }
+
+    /// The notes and files the answer links to and the ones its cards open; the rest of what the tools returned isn't
+    /// a source of it.
+    private var citedNotes: [NoteCitation] {
+        NoteCitation.kept(noteCitations, answer: turnText, cardIDs: cardIDs)
+    }
+
+    private var hasSources: Bool { !citations.isEmpty || !citedNotes.isEmpty }
+
+    /// What a turn cited, as it is written with a message.
+    struct SavedTurnSources {
+        let web: [WebCitation]
+        let notes: [NoteCitation]
     }
 
     /// Closes the turn's last message, with the turn's sources in the same write.
@@ -102,20 +135,22 @@ struct TurnRecorder {
     ///
     /// Without one, they are dropped.
     private func saveSources() async throws {
-        guard !citations.isEmpty, let lastTextMessage else { return }
-        try await store.update(lastTextMessage, with: MessageUpdate(sources: citations))
+        guard hasSources, let lastTextMessage else { return }
+        try await store.update(lastTextMessage, with: MessageUpdate(sources: citations, noteSources: citedNotes))
     }
 
     /// A turn that stops again replaces its warning, so there is one for the turn.
     ///
     /// It goes on the last message the turn wrote, or stays where it was when the turn wrote nothing new.
     private mutating func save(_ stop: ProviderStop) async throws {
-        let saved = stop.stored()
+        let saved = stop.carrying(noteCitations).stored()
         if let openMessage {
             if let resumedStop { try await store.update(resumedStop, with: MessageUpdate(clearStop: true)) }
             let sources = sourcesForOpenMessage
             try await store.update(
-                openMessage, with: MessageUpdate(content: text, status: .stopped, stop: saved, sources: sources))
+                openMessage,
+                with: MessageUpdate(
+                    content: text, status: .stopped, stop: saved, sources: sources?.web, noteSources: sources?.notes))
             if !text.isEmpty { lastTextMessage = openMessage }
             self.openMessage = nil
             text = ""
@@ -162,6 +197,7 @@ struct TurnRecorder {
 
     private mutating func append(_ fragment: String) async throws {
         text += fragment
+        turnText += fragment
         if let openMessage {
             unsavedEvents += 1
             if unsavedEvents >= Self.saveEvery {
@@ -181,9 +217,11 @@ struct TurnRecorder {
         }
     }
 
-    private mutating func close(as status: MessageStatus, sources: [WebCitation]? = nil) async throws {
+    private mutating func close(as status: MessageStatus, sources: SavedTurnSources? = nil) async throws {
         guard let openMessage else { return }
-        try await store.update(openMessage, with: MessageUpdate(content: text, status: status, sources: sources))
+        try await store.update(
+            openMessage,
+            with: MessageUpdate(content: text, status: status, sources: sources?.web, noteSources: sources?.notes))
         if !text.isEmpty { lastTextMessage = openMessage }
         self.openMessage = nil
         text = ""

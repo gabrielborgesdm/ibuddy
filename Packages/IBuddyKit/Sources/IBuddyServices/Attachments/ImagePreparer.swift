@@ -67,6 +67,14 @@ public struct ImagePreparer: Sendable {
             width: image.width, height: image.height)
     }
 
+    /// Whether the image's metadata says where it was taken.
+    public static func hasLocation(in data: Data) -> Bool {
+        guard let source = CGImageSourceCreateWithData(data as CFData, nil),
+            let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any]
+        else { return false }
+        return properties[kCGImagePropertyGPSDictionary] != nil
+    }
+
     private static func hasTransparency(_ image: CGImage) -> Bool {
         switch image.alphaInfo {
         case .none, .noneSkipFirst, .noneSkipLast: false

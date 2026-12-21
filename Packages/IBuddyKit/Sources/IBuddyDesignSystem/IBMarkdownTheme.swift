@@ -44,9 +44,7 @@ extension Theme {
                     .markdownTextStyle { ForegroundColor(.secondary) }
                     .markdownMargin(top: .zero, bottom: .em(0.8))
             }
-            .listItem { configuration in
-                configuration.label.markdownMargin(top: .em(0.25))
-            }
+            .ibTaskLists()
             .codeBlock { configuration in
                 IBCodeBlock(language: configuration.language, content: configuration.content) {
                     configuration.label
@@ -57,6 +55,67 @@ extension Theme {
             .thematicBreak {
                 Divider().markdownMargin(top: .em(1.5), bottom: .em(1.5))
             }
+    }
+}
+
+extension Theme {
+    /// List items that read as one element when they are tasks, and the marker a task list item shows.
+    @MainActor fileprivate func ibTaskLists() -> Theme {
+        listItem { configuration in
+            configuration.label
+                .modifier(TaskItemAccessibility())
+                .markdownMargin(top: .em(0.25))
+        }
+        // A checklist in an answer, "- [ ]" and "- [x]", is a secondary color so it isn't taken for the
+        // checklist card's boxes, which can be tapped. VoiceOver reads the item as "<text>, done" or
+        // "<text>, not done".
+        .taskListMarker { configuration in
+            Image(systemName: IBTaskMarker.symbol(isCompleted: configuration.isCompleted))
+                .symbolRenderingMode(.hierarchical)
+                .foregroundStyle(Color.secondary)
+                .imageScale(.small)
+                .relativeFrame(minWidth: .em(1.5), alignment: .trailing)
+                .accessibilityHidden(true)
+                .preference(key: TaskDoneKey.self, value: configuration.isCompleted ? .done : .open)
+        }
+    }
+}
+
+/// The box a task list item shows in a formatted answer or note.
+enum IBTaskMarker {
+    /// An empty box for a task still to do, a filled check for a done one.
+    static func symbol(isCompleted: Bool) -> String { isCompleted ? "checkmark.square.fill" : "square" }
+}
+
+/// Whether the view is inside a task list item, and if so whether the task is done.
+private enum TaskState: Equatable {
+    case notATask, open, done
+}
+
+/// The state of the task list item that holds the view, passed up from its marker to the item.
+private struct TaskDoneKey: PreferenceKey {
+    static let defaultValue = TaskState.notATask
+    static func reduce(value: inout TaskState, nextValue: () -> TaskState) {
+        let next = nextValue()
+        if next != .notATask { value = next }
+    }
+}
+
+/// Makes a task list item one accessibility element, its text with "done" or "not done" as the value.
+///
+/// Other list items are left alone.
+private struct TaskItemAccessibility: ViewModifier {
+    @State private var state = TaskState.notATask
+
+    func body(content: Content) -> some View {
+        if state != .notATask {
+            content
+                .accessibilityElement(children: .combine)
+                .accessibilityValue(Text(state == .done ? "markdown.task.done" : "markdown.task.open", bundle: .module))
+                .onPreferenceChange(TaskDoneKey.self) { state = $0 }
+        } else {
+            content.onPreferenceChange(TaskDoneKey.self) { state = $0 }
+        }
     }
 }
 
@@ -139,16 +198,27 @@ extension EnvironmentValues {
 /// paragraph without citations is drawn exactly as before.
 private struct CitedParagraph: View {
     let configuration: BlockConfiguration
+    @Environment(\.ibSourceLedger) private var ledger
 
     var body: some View {
-        let (text, urls) = Citations.extract(configuration.content.renderMarkdown())
-        if urls.isEmpty {
+        let original = configuration.content.renderMarkdown()
+        let (text, links) = Citations.extract(original, ledger: ledger)
+        if links.isEmpty && text == original {
             paragraph(configuration.label)
         } else {
             VStack(alignment: .leading, spacing: Spacing.xs) {
                 paragraph(Markdown(text).markdownTheme(.ibuddy(chipsCitations: false)))
-                ChipFlow(spacing: Spacing.xs) {
-                    ForEach(urls, id: \.self) { CitationChip(url: $0) }
+                if !links.isEmpty {
+                    ChipFlow(spacing: Spacing.xs) {
+                        ForEach(links, id: \.self) { link in
+                            switch link {
+                            case .web(let url): CitationChip(url: url)
+                            case .source(let id, let title):
+                                NoteCitationChip(
+                                    id: id, title: title, kind: ledger.fileIDs.contains(id) ? .file : .note)
+                            }
+                        }
+                    }
                 }
             }
         }

@@ -16,6 +16,10 @@ LOCALIZATION_PREFERS_STRING_CATALOGS = YES
 BUNDLE_ID_PREFIX = dev.example
 DEVELOPMENT_TEAM =
 
+// The SHA-256 of the search model folder a Release build expects (scripts/build-search-model.sh prints it).
+// Empty in development builds, which check the model only against its own manifest.
+SEARCH_MODEL_SHA256 =
+
 // Display name lives here so renaming the app costs one line.
 INFOPLIST_KEY_CFBundleDisplayName = IBuddy
 

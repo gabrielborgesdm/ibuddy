@@ -9,6 +9,7 @@ public struct SettingsView: View {
     private let chatGPT: ChatGPTSettingsModel?
     private let plugins: PluginsSettingsModel
     private let memory: MemorySettingsModel
+    private let sources: SourcesModel?
     private let openSystemSettings: () -> Void
 
     /// Creates the view.
@@ -18,11 +19,13 @@ public struct SettingsView: View {
     ///   - chatGPT: Signing in to ChatGPT, or `nil` for an app without it.
     ///   - plugins: The plugins and their permissions.
     ///   - memory: What the user told IBuddy about themselves.
+    ///   - sources: Connected sources such as a notes vault, or `nil` for an app without them.
     ///   - openSystemSettings: Opens the system's Settings app, for permissions the user denied.
     public init(
         providers: ProvidersSettingsModel, chatGPT: ChatGPTSettingsModel? = nil, plugins: PluginsSettingsModel,
-        memory: MemorySettingsModel, openSystemSettings: @escaping () -> Void
+        memory: MemorySettingsModel, sources: SourcesModel? = nil, openSystemSettings: @escaping () -> Void
     ) {
+        self.sources = sources
         self.providers = providers
         self.chatGPT = chatGPT
         self.plugins = plugins
@@ -41,6 +44,13 @@ public struct SettingsView: View {
                 PluginsSettingsView(model: plugins, openSystemSettings: openSystemSettings)
             } label: {
                 Label(String(localized: "settings.plugins", bundle: .module), systemImage: "puzzlepiece.extension")
+            }
+            if let sources {
+                NavigationLink {
+                    SourcesView(model: sources)
+                } label: {
+                    Label(String(localized: "settings.sources", bundle: .module), systemImage: "books.vertical")
+                }
             }
             NavigationLink {
                 PreferencesSettingsView(model: providers)

@@ -1,18 +1,8 @@
-public import Foundation
+internal import Foundation
 internal import IBuddyCore
 
 // Protocol skeletons for services later milestones implement. They exist now so the layers that will use
 // them don't change shape when the implementations arrive.
-
-/// Opens files and folders the user chose, using security-scoped bookmarks.
-///
-/// Arrives with Knowledge (M5).
-public protocol FileAccess: Sendable {
-    /// A bookmark that keeps access to `url` across launches.
-    func bookmark(for url: URL) async throws -> Data
-    /// The URL a bookmark points to, with access started.
-    func resolve(_ bookmark: Data) async throws -> URL
-}
 
 /// An account the user connected, such as a mail or music account.
 public struct Account: Sendable, Hashable, Identifiable {

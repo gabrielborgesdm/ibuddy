@@ -222,6 +222,10 @@ public enum ProviderError: Error, Sendable, Hashable {
     case cancelled
     /// The provider couldn't be reached.
     case network
+    /// The provider's safety filter declined the request, or the model refused it.
+    ///
+    /// Sending the same conversation again fails the same way.
+    case declined
     /// Anything else.
     case unknown
 
@@ -233,6 +237,7 @@ public enum ProviderError: Error, Sendable, Hashable {
         case .contextTooLong: "provider.error.contextTooLong"
         case .cancelled: "provider.error.cancelled"
         case .network: "provider.error.network"
+        case .declined: "provider.error.declined"
         case .unknown: "provider.error.unknown"
         }
     }

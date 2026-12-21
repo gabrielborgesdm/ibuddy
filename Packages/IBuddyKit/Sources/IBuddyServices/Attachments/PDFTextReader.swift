@@ -2,7 +2,6 @@ internal import CoreGraphics
 internal import Foundation
 internal import IBuddyCore
 internal import PDFKit
-internal import Vision
 
 /// Reads a PDF page by page: its text layer when it has one, text recognition when it doesn't.
 struct PDFTextReader {
@@ -61,11 +60,7 @@ struct PDFTextReader {
 
     private func recognizeText(on page: PDFPage) async throws -> String {
         guard let image = render(page) else { return "" }
-        var request = RecognizeTextRequest()
-        request.recognitionLevel = .accurate
-        request.usesLanguageCorrection = true
-        let observations = try await request.perform(on: image)
-        return observations.compactMap { $0.topCandidates(1).first?.string }.joined(separator: "\n")
+        return try await SharedOCR().recognize(image)
     }
 
     /// The scale a page of `size` points is drawn at for text recognition: ``recognitionScale``, or less, so its

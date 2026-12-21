@@ -21,12 +21,19 @@ public struct PreparedAttachment: Sendable, Hashable {
     public let extractedText: String?
     /// What reading the document found.
     public let extraction: ExtractionSummary?
+    /// The image as it was sent, with its full resolution and metadata. `nil` for a document.
+    public let original: Data?
+    /// Whether ``original`` carries the place the photo was taken.
+    public let originalHasLocation: Bool
 
     /// Creates a prepared attachment.
     public init(
         id: UUID = UUID(), filename: String, typeIdentifier: String, kind: AttachmentKind, data: Data,
-        fileExtension: String, extractedText: String? = nil, extraction: ExtractionSummary? = nil
+        fileExtension: String, extractedText: String? = nil, extraction: ExtractionSummary? = nil,
+        original: Data? = nil, originalHasLocation: Bool = false
     ) {
+        self.original = original
+        self.originalHasLocation = originalHasLocation
         self.id = id
         self.filename = filename
         self.typeIdentifier = typeIdentifier
@@ -54,6 +61,17 @@ public protocol AttachmentStore: Sendable {
     ///
     /// - Throws: ``AttachmentStoreError/missing`` when the copy is gone.
     func data(for attachment: InputAttachment) async throws -> Data
+    /// The bytes of the original, as the user sent them: with an image's full resolution and metadata.
+    ///
+    /// For a document, and for an image sent before originals were kept, it is the kept copy. Models never
+    /// receive this. Only a write tool the user approved reads it.
+    ///
+    /// - Throws: ``AttachmentStoreError/missing`` when it is gone.
+    func originalData(for attachment: InputAttachment) async throws -> Data
+    /// The first `length` bytes of the original, to tell what format it is without reading all of it.
+    ///
+    /// - Throws: ``AttachmentStoreError/missing`` when it is gone.
+    func originalHead(for attachment: InputAttachment, length: Int) async throws -> Data
     /// The text extracted from a document.
     ///
     /// - Throws: ``AttachmentStoreError/missing`` when it is gone.
@@ -83,6 +101,16 @@ public protocol AttachmentStore: Sendable {
 }
 
 extension AttachmentStore {
+    /// The kept copy, for a store that keeps no originals.
+    public func originalData(for attachment: InputAttachment) async throws -> Data {
+        try await data(for: attachment)
+    }
+
+    /// The start of the original, for a store that reads all of it.
+    public func originalHead(for attachment: InputAttachment, length: Int) async throws -> Data {
+        Data(try await originalData(for: attachment).prefix(length))
+    }
+
     /// Looks for the file at ``fileURL(for:)``, off the main thread.
     @concurrent
     public func exists(_ attachment: InputAttachment) async -> Bool {

@@ -30,6 +30,7 @@ let package = Package(
                 .product(name: "IBuddyServices", package: "IBuddyKit"),
                 .product(name: "IBuddyPluginReminders", package: "IBuddyPlugins"),
                 .product(name: "IBuddyPluginCalendar", package: "IBuddyPlugins"),
+                .product(name: "IBuddyPluginObsidian", package: "IBuddyPlugins"),
             ],
             swiftSettings: swiftSettings
         ),
@@ -40,6 +41,7 @@ let package = Package(
                 .product(name: "IBuddyCore", package: "IBuddyKit"),
                 .product(name: "IBuddyProviders", package: "IBuddyKit"),
                 .product(name: "IBuddyServices", package: "IBuddyKit"),
+                .product(name: "IBuddyPluginSDK", package: "IBuddyKit"),
             ],
             swiftSettings: swiftSettings
         ),

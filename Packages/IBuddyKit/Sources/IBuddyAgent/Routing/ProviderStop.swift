@@ -10,6 +10,8 @@ public enum StopReason: Sendable, Hashable {
     case network
     /// The provider is rate limiting requests.
     case rateLimited
+    /// The provider's safety filter declined the turn, so sending it again fails the same way.
+    case declined
     /// The provider doesn't offer the model the user chose.
     case modelNotOffered
     /// The turn has data that can't leave the device, and the provider is in the cloud.
@@ -29,6 +31,7 @@ public enum StopReason: Sendable, Hashable {
         case .unavailable(let reason): "unavailable.\(reason.token)"
         case .network: "network"
         case .rateLimited: "rateLimited"
+        case .declined: "declined"
         case .modelNotOffered: "modelNotOffered"
         case .dataMustStayOnDevice: "dataMustStayOnDevice"
         case .cannotReadImages: "cannotReadImages"
@@ -42,6 +45,7 @@ public enum StopReason: Sendable, Hashable {
         switch token {
         case "network": self = .network
         case "rateLimited": self = .rateLimited
+        case "declined": self = .declined
         case "modelNotOffered": self = .modelNotOffered
         case "dataMustStayOnDevice": self = .dataMustStayOnDevice
         case "cannotReadImages": self = .cannotReadImages
@@ -98,17 +102,35 @@ public struct ProviderStop: Sendable, Hashable, Codable {
     public let offer: ProviderOffer?
     /// Why each other provider can't serve either, when there's no offer.
     public let issues: [RoutingFailure.Issue]
+    /// The notes and files the turn's tools pointed to before it stopped, with the ids their results carry.
+    ///
+    /// A turn that continues from this stop with another model keeps the links to those ids working: the ids exist
+    /// only for the turn, and the tool results the new model reads still hold them.
+    public let issuedNotes: [NoteCitation]
+    /// Whether the turn held images, the user's or a tool's, when it stopped.
+    ///
+    /// A declined turn's message says so: the photo is sent again with every later message in the chat.
+    public let involvesImages: Bool
 
     /// Creates a stop.
     public init(
         providerID: ProviderID?, providerName: String, reason: StopReason, offer: ProviderOffer? = nil,
-        issues: [RoutingFailure.Issue] = []
+        issues: [RoutingFailure.Issue] = [], issuedNotes: [NoteCitation] = [], involvesImages: Bool = false
     ) {
+        self.involvesImages = involvesImages
         self.providerID = providerID
         self.providerName = providerName
         self.reason = reason
         self.offer = offer
         self.issues = issues
+        self.issuedNotes = issuedNotes
+    }
+
+    /// The same stop, carrying the notes the turn has issued so far.
+    func carrying(_ notes: [NoteCitation]) -> Self {
+        Self(
+            providerID: providerID, providerName: providerName, reason: reason, offer: offer, issues: issues,
+            issuedNotes: notes, involvesImages: involvesImages)
     }
 
     // MARK: Saving
@@ -119,12 +141,15 @@ public struct ProviderStop: Sendable, Hashable, Codable {
         var reason: String
         var offer: ProviderOffer?
         var issues: [RoutingFailure.Issue]
+        var issuedNotes: [NoteCitation]?
+        var involvesImages: Bool?  // swiftlint:disable:this discouraged_optional_boolean
     }
 
     /// The stop as it is saved in a conversation.
     public func stored(retired: Bool = false) -> StoredStop {
         let saved = Saved(
-            providerID: providerID, providerName: providerName, reason: reason.token, offer: offer, issues: issues)
+            providerID: providerID, providerName: providerName, reason: reason.token, offer: offer, issues: issues,
+            issuedNotes: issuedNotes.isEmpty ? nil : issuedNotes, involvesImages: involvesImages ? true : nil)
         let text = (try? JSONEncoder().encode(saved)).flatMap { String(bytes: $0, encoding: .utf8) } ?? "{}"
         return StoredStop(reason: text, offeredProviderID: offer?.id.rawValue, retired: retired)
     }
@@ -136,7 +161,8 @@ public struct ProviderStop: Sendable, Hashable, Codable {
         else { return nil }
         self.init(
             providerID: saved.providerID, providerName: saved.providerName, reason: reason, offer: saved.offer,
-            issues: saved.issues)
+            issues: saved.issues, issuedNotes: saved.issuedNotes ?? [],
+            involvesImages: saved.involvesImages ?? false)
     }
 
     public init(from decoder: any Decoder) throws {
@@ -147,12 +173,14 @@ public struct ProviderStop: Sendable, Hashable, Codable {
         }
         self.init(
             providerID: saved.providerID, providerName: saved.providerName, reason: reason, offer: saved.offer,
-            issues: saved.issues)
+            issues: saved.issues, issuedNotes: saved.issuedNotes ?? [],
+            involvesImages: saved.involvesImages ?? false)
     }
 
     public func encode(to encoder: any Encoder) throws {
         try Saved(
-            providerID: providerID, providerName: providerName, reason: reason.token, offer: offer, issues: issues
+            providerID: providerID, providerName: providerName, reason: reason.token, offer: offer, issues: issues,
+            issuedNotes: issuedNotes.isEmpty ? nil : issuedNotes, involvesImages: involvesImages ? true : nil
         ).encode(to: encoder)
     }
 }
@@ -172,6 +200,7 @@ extension ProviderStop {
         case .unavailable(let reason): reason.userMessage
         case .network: StopMessage.network(providerName)
         case .rateLimited: StopMessage.rateLimited(providerName)
+        case .declined: StopMessage.declined(withImages: involvesImages)
         case .modelNotOffered: StopMessage.modelNotOffered(providerName)
         case .dataMustStayOnDevice: StopMessage.dataMustStayOnDevice
         case .cannotReadImages: StopMessage.cannotReadImages(providerName)

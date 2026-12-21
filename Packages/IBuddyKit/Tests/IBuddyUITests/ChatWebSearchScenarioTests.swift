@@ -13,7 +13,7 @@ import Testing
 /// What a turn that searches the web shows: the status, the answer and its Sources.
 @Suite("Chat: web search")
 @MainActor
-struct ChatWebSearchScenarioTests {
+struct ChatWebSearchScenarioTests {  // swiftlint:disable:this type_body_length
     static let searching = ToolStatusText.searchingWeb
     static let untrusted = TurnEvent.policyChanged(EffectivePolicy(trust: .untrusted, cloudAllowed: true))
 
@@ -303,5 +303,82 @@ struct ChatWebSearchScenarioTests {
         #expect(shown.context.sources.map(\.url) == [Self.support.url, Self.apple.url], "The same pages, in order")
         model.showSources(for: shown.item.id)
         #expect(model.shownSources?.map(\.title) == ["About iOS 27 Updates", "Apple expands Siri AI - Apple"])
+    }
+
+    // MARK: Notes cited by path
+
+    private func note(_ id: String, _ path: String, title: String) -> NoteCitation {
+        NoteCitation(
+            id: id, kind: .note, title: title, pluginID: "ibuddy.obsidian", sourceID: "vault", documentID: path)
+    }
+
+    /// Regression for Try it round 2: an answer that found nothing showed every note its searches returned.
+    @Test("once a turn ends, its Sources hold only the notes the answer links to")
+    func sourcesAreOnlyTheLinkedNotes() async throws {
+        let rig = rig()
+        send("Where is my plan?", in: rig)
+        rig.runner.emit(.noteCitation(note("n1", "Notes/Plan.md", title: "Plan")))
+        rig.runner.emit(.noteCitation(note("n2", "Notes/Ideas.md", title: "Ideas")))
+        rig.runner.emit(.noteCitation(note("n3", "Notes/Budget.md", title: "Budget")))
+        rig.runner.emit(.text("It is in [Plan](ibuddy-source://n1), next to [Budget](Notes/Budget.md)."))
+        rig.runner.emit(.finished(.completed))
+        rig.runner.finish()
+        _ = await eventually { !rig.model.isStreaming }
+
+        let shown = try #require(lastAnswer(rig.model))
+        #expect(shown.context.sources.map(\.title) == ["Plan", "Budget"])
+
+        send("And my recipes?", in: rig)
+        rig.runner.emit(.noteCitation(note("n4", "Notes/Soup.md", title: "Soup")))
+        rig.runner.emit(.text("I couldn't find any recipes."))
+        rig.runner.emit(.finished(.completed))
+        rig.runner.finish()
+        _ = await eventually { !rig.model.isStreaming }
+        #expect(try #require(lastAnswer(rig.model)).context.sources.isEmpty)
+    }
+
+    @Test("NoteCitation.linked keeps the cited ones, by link or by path, in order")
+    func linkedFilter() {
+        let all = [
+            note("a1", "A/One.md", title: "One"), note("b2", "B/Two Words.md", title: "Two"),
+            note("c3", "C.md", title: "C"),
+        ]
+        #expect(
+            NoteCitation.linked(all, in: "See [Two](B/Two%20Words.md) and [One](ibuddy-source://A1).").map(\.id) == [
+                "a1", "b2",
+            ])
+        #expect(NoteCitation.linked(all, in: "Nothing matched.").isEmpty)
+    }
+
+    @Test("a note a turn cites is found by its path, whatever the case, and an earlier turn's is not")
+    func ledgerHoldsOnlyThisTurnsPaths() async throws {
+        let rig = rig()
+        send("What is in my plan?", in: rig)
+        rig.runner.emit(.noteCitation(note("n1", "Notes/Plan.md", title: "Plan")))
+        rig.runner.emit(.text("See [the plan](Notes/Plan.md)."))
+        rig.runner.emit(.finished(.completed))
+        rig.runner.finish()
+        _ = await eventually { !rig.model.isStreaming }
+        let first = try #require(lastAnswer(rig.model)?.item.id)
+
+        let ledger = rig.model.sourceLedger(for: first)
+        #expect(ledger.id(forPath: "Notes/Plan.md") == "n1")
+        #expect(ledger.id(forPath: "notes/PLAN.md") == "n1", "Case-insensitively, when only one path matches")
+        #expect(ledger.id(forPath: "./Notes/Plan%2Emd") == "n1")
+
+        // A second turn cites another note. The first turn's note is not in this turn's ledger.
+        rig.model.draft = "And the budget?"
+        rig.model.send()
+        rig.runner.emit(.noteCitation(note("n2", "Notes/Budget.md", title: "Budget")))
+        rig.runner.emit(.text("See [the budget](Notes/Budget.md)."))
+        rig.runner.emit(.finished(.completed))
+        rig.runner.finish()
+        _ = await eventually { !rig.model.isStreaming }
+        let later = try #require(lastAnswer(rig.model)?.item.id)
+        #expect(later != first)
+        let latest = rig.model.sourceLedger(for: later)
+        #expect(latest.id(forPath: "Notes/Budget.md") == "n2")
+        #expect(latest.id(forPath: "Notes/Plan.md") == nil, "The previous turn's citation is absent")
+        #expect(rig.model.sourceLedger(for: first).id(forPath: "Notes/Budget.md") == nil)
     }
 }

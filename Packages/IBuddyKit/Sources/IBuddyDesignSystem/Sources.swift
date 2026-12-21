@@ -1,11 +1,19 @@
 public import SwiftUI
 
-/// A web page an answer cites, as the conversation shows it.
+/// A web page, a note or a file an answer cites, as the conversation shows it.
 ///
-/// The site always comes from the address, never from the title: the title comes from the model or the page, so
-/// it could name one site while the link goes to another.
+/// The site of a web page always comes from the address, never from the title: the title comes from the model or
+/// the page, so it could name one site while the link goes to another. A note or a file has no address of its
+/// own: its `url` is `ibuddy-source://<id>`, and only the ids the turn issued open anything.
 public struct SourceItem: Identifiable, Hashable, Sendable {
-    /// The page's address.
+    /// What a source is.
+    public enum Kind: String, Hashable, Sendable {
+        case web, note, file
+    }
+
+    /// A web page, a note, or a file.
+    public let kind: Kind
+    /// The page's address, or `ibuddy-source://<id>` for a note or a file.
     public let url: URL
     /// What the row shows first: the page's title, or its site when the title is empty.
     public let title: String
@@ -21,6 +29,7 @@ public struct SourceItem: Identifiable, Hashable, Sendable {
     ///   - url: The page's address.
     ///   - title: The page's title, as reported. It may be empty.
     public init(url: URL, title: String) {
+        self.kind = .web
         self.url = url
         let host = SourceSite.name(of: url)
         let trimmed = title.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -33,6 +42,32 @@ public struct SourceItem: Identifiable, Hashable, Sendable {
             self.detail = host
         }
     }
+}
+
+extension SourceItem {
+    /// The scheme of a link to a note or a file.
+    public static let sourceScheme = "ibuddy-source"
+
+    /// Creates an item for a note or a file of a connected source.
+    ///
+    /// - Parameters:
+    ///   - id: The id the turn issued for it.
+    ///   - kind: `.note` or `.file`.
+    ///   - title: The document's title.
+    ///   - location: The section or page it points to, if any.
+    public init(sourceID id: String, kind: Kind, title: String, location: String?) {
+        self.kind = kind
+        self.url = URL(string: "\(Self.sourceScheme)://\(id)") ?? URL(fileURLWithPath: "/")
+        let trimmed = title.trimmingCharacters(in: .whitespacesAndNewlines)
+        self.title =
+            trimmed.isEmpty ? DSString.resolve(kind == .file ? "source.kind.file" : "source.kind.note") : trimmed
+        self.detail =
+            location.flatMap { $0.isEmpty ? nil : $0 }
+            ?? DSString.resolve(kind == .file ? "source.kind.file" : "source.kind.note")
+    }
+
+    /// The id of a note or a file, or `nil` for a web page.
+    public var sourceID: String? { kind == .web ? nil : url.host(percentEncoded: false) }
 }
 
 /// The site an address belongs to, as people say it: `apple.com` for `https://www.apple.com/newsroom`.
@@ -74,8 +109,29 @@ public struct SourceRow: View {
         self.onOpen = onOpen
     }
 
+    /// How a row presents itself, by what it holds: a page is a link that leaves IBuddy; a note or a file is a button
+    /// that opens a preview.
+    public struct Semantics: Equatable, Sendable {
+        /// The symbol at the row's end.
+        public let symbol: String
+        /// Whether VoiceOver reads it as a link, which a note isn't: it is a button.
+        public let isLink: Bool
+        /// What VoiceOver reads.
+        public let label: String
+        /// What VoiceOver says a double tap does.
+        public let hint: String
+    }
+
+    /// The semantics of a row for `item`.
+    public static func semantics(of item: SourceItem) -> Semantics {
+        Semantics(
+            symbol: item.kind == .web ? "arrow.up.right" : "chevron.right", isLink: item.kind == .web,
+            label: "\(item.title), \(item.detail)",
+            hint: DSString.resolve(item.kind == .web ? "source.open.hint" : "source.note.hint"))
+    }
+
     /// Whether the page had no title, so the row shows its site as one.
-    private var titleIsAddress: Bool { item.title == SourceSite.name(of: item.url) }
+    private var titleIsAddress: Bool { item.kind == .web && item.title == SourceSite.name(of: item.url) }
 
     public var body: some View {
         Button(action: onOpen) {
@@ -90,7 +146,7 @@ public struct SourceRow: View {
                         .foregroundStyle(.secondary)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
-                Image(systemName: "arrow.up.right")
+                Image(systemName: Self.semantics(of: item).symbol)
                     .font(.footnote.weight(.semibold))
                     .foregroundStyle(.tertiary)
                     .accessibilityHidden(true)
@@ -100,16 +156,19 @@ public struct SourceRow: View {
         }
         .buttonStyle(.plain)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(Text(verbatim: "\(item.title), \(item.detail)"))
+        .accessibilityLabel(Text(verbatim: Self.semantics(of: item).label))
         // A link, not a button: VoiceOver reads "link", and the page opens outside IBuddy.
-        .accessibilityRemoveTraits(.isButton)
-        .accessibilityAddTraits(.isLink)
-        .accessibilityHint(DSString.resolve("source.open.hint"))
+        .accessibilityRemoveTraits(Self.semantics(of: item).isLink ? .isButton : [])
+        .accessibilityAddTraits(Self.semantics(of: item).isLink ? .isLink : [])
+        .accessibilityHint(Self.semantics(of: item).hint)
         .contextMenu {
-            Button(DSString.resolve("source.copyLink"), systemImage: "link") { copyText(item.url.absoluteString) }
-            ShareLink(item: item.url)
+            // A note has no address to copy or share: its link means something only in this answer.
+            if item.kind == .web {
+                Button(DSString.resolve("source.copyLink"), systemImage: "link") { copyText(item.url.absoluteString) }
+                ShareLink(item: item.url)
+            }
         }
-        .accessibilityIdentifier("source.row")
+        .accessibilityIdentifier(item.kind == .web ? "source.row" : "source.note.row")
     }
 }
 
@@ -159,46 +218,129 @@ public struct CitationChip: View {
     }
 }
 
-/// Finds the citations an answer writes inline: a web link in parentheses right after the cited text, such as
-/// `([apple.com](https://www.apple.com/newsroom/…))`.
-public enum Citations {
-    /// `markdown` without its citations, and the cited addresses in order, each once.
+/// What an answer's links to notes and files mean, for the answer being shown: id to title.
+///
+/// Only an id in the ledger becomes a chip. The agent issues the ids for a turn, so a link a model made up,
+/// or one copied from a note's own text, opens nothing.
+public struct IBSourceLedger: Sendable, Equatable {
+    /// The titles by id.
+    public var titles: [String: String]
+    /// The ids by the path of the document in its source, as the ledger's ``normalize`` writes it.
     ///
-    /// A link anywhere else, or one that isn't `http` or `https`, is left as it is.
-    public static func extract(_ markdown: String) -> (text: String, urls: [URL]) {
-        var urls: [URL] = []
-        var seen: Set<String> = []
-        var text = ""
-        var rest = Substring(markdown)
-        while let match = rest.firstMatch(of: pattern) {
-            let address = String(match.output.address)
-            guard let url = URL(string: address), isWeb(url) else {
-                text += rest[..<match.range.upperBound]
-                rest = rest[match.range.upperBound...]
-                continue
-            }
-            var before = rest[..<match.range.lowerBound]
-            // The space that separated the citation from the cited text goes with it.
-            while before.last == " " { before = before.dropLast() }
-            text += before
-            rest = rest[match.range.upperBound...]
-            if seen.insert(url.absoluteString).inserted { urls.append(url) }
+    /// A model that doesn't write the link it was given may cite a note by its path, such as `Pessoal/Senhas.md`.
+    public var paths: [String: String]
+    /// The ids that name a file, such as a PDF, rather than a note.
+    ///
+    /// A chip for one reads "File: …".
+    public var fileIDs: Set<String>
+    /// How a path is written before it is looked up.
+    ///
+    /// The design system can't import `IBuddyCore`, so the screen that builds the ledger passes `SourcePath.normalized`:
+    /// one helper for the ledger and for the citations an answer is saved with.
+    public let normalize: @Sendable (String) -> String
+
+    /// Creates a ledger.
+    ///
+    /// - Parameters:
+    ///   - titles: The title of each id.
+    ///   - paths: The id of each document path.
+    ///   - fileIDs: The ids that name a file rather than a note.
+    ///   - normalize: How a path is written before it is looked up. It must be the function that wrote the keys of
+    ///     `paths`.
+    public init(
+        titles: [String: String] = [:], paths: [String: String] = [:], fileIDs: Set<String> = [],
+        normalize: @escaping @Sendable (String) -> String = { $0 }
+    ) {
+        self.titles = titles
+        self.paths = paths
+        self.fileIDs = fileIDs
+        self.normalize = normalize
+    }
+
+    /// Two ledgers are equal when they hold the same titles and paths.
+    public static func == (lhs: Self, rhs: Self) -> Bool {
+        lhs.titles == rhs.titles && lhs.paths == rhs.paths && lhs.fileIDs == rhs.fileIDs
+    }
+
+    /// The id the ledger holds for a document at `path`.
+    ///
+    /// The exact path (as ``normalize`` writes it) is tried first. A model may change the case of a path it cites, so
+    /// when there is no exact match, a match that ignores case counts only if exactly one path matches. Case is kept
+    /// in the keys because a vault on a case-sensitive volume can hold `A.md` and `a.md`.
+    public func id(forPath path: String) -> String? {
+        let key = normalize(path)
+        if let id = paths[key] { return id }
+        let lowered = key.lowercased()
+        let matches = paths.filter { $0.key.lowercased() == lowered }
+        return matches.count == 1 ? matches.first?.value : nil
+    }
+}
+
+/// Opens a note or a file by the id of the turn's ledger.
+public struct IBOpenSourceAction: Sendable, Equatable {
+    private let action: @Sendable (String) -> Void
+
+    /// Creates the action.
+    public init(_ action: @escaping @Sendable (String) -> Void) { self.action = action }
+
+    /// Opens the source with `id`.
+    public func callAsFunction(_ id: String) { action(id) }
+
+    /// Always equal, for the same reason as ``IBCopyTextAction``.
+    public static func == (_: Self, _: Self) -> Bool { true }
+}
+
+extension EnvironmentValues {
+    /// The notes and files the answer being shown may cite.
+    @Entry public var ibSourceLedger = IBSourceLedger()
+    /// Opens a note or a file the answer cites.
+    @Entry public var ibOpenSource = IBOpenSourceAction { _ in }
+}
+
+/// A cited note or file inside an answer: a small capsule with its title.
+public struct NoteCitationChip: View {
+    /// What the chip stands for.
+    public enum Kind: Sendable, Hashable {
+        case note, file
+
+        var symbol: String { self == .note ? "doc.text" : "doc" }
+    }
+
+    private let id: String
+    private let title: String
+    private let kind: Kind
+    @Environment(\.ibOpenSource) private var open
+
+    /// Creates a chip for the note or file `id`, shown as `title`.
+    public init(id: String, title: String, kind: Kind = .note) {
+        self.id = id
+        self.title = title
+        self.kind = kind
+    }
+
+    /// What VoiceOver reads: "Note: Lisbon trip" or "File: Report.pdf".
+    public static func accessibilityLabel(for kind: Kind, title: String) -> String {
+        String(format: DSString.resolve(kind == .note ? "citation.note.label %@" : "citation.file.label %@"), title)
+    }
+
+    public var body: some View {
+        Button {
+            open(id)
+        } label: {
+            Label(title, systemImage: kind.symbol)
+                .labelStyle(.titleAndIcon)
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(.primary)
+                .padding(.horizontal, Spacing.s)
+                .padding(.vertical, Spacing.xs)
+                .background(IBColor.brandTint.opacity(0.12), in: Capsule())
+                .frame(minHeight: 44)
+                .contentShape(Rectangle())
         }
-        text += rest
-        return (text, urls)
+        .buttonStyle(.plain)
+        .accessibilityLabel(Self.accessibilityLabel(for: kind, title: title))
+        .accessibilityHint(DSString.resolve("source.note.hint"))
+        .accessibilityInputLabels([title])
+        .accessibilityIdentifier("citation.note.chip")
     }
-
-    /// Whether `url` is an `http` or `https` address with a host.
-    public static func isWeb(_ url: URL) -> Bool {
-        guard let scheme = url.scheme?.lowercased() else { return false }
-        return (scheme == "http" || scheme == "https") && url.host() != nil
-    }
-
-    // A regex's output is a tuple of its captures: the whole match, the label and the address.
-    // swiftlint:disable large_tuple
-    /// `([label](address))`, where the label has no brackets and the address no spaces or parentheses.
-    private static var pattern: Regex<(Substring, label: Substring, address: Substring)> {
-        /\(\[(?<label>[^\[\]\n]+)\]\((?<address>[^\s()]+)\)\)/
-    }
-    // swiftlint:enable large_tuple
 }

@@ -19,13 +19,32 @@
     @Suite("ChatGPT snapshots")
     @MainActor
     struct ChatGPTSnapshotTests {
-        private func snapshot(_ screen: some View, named name: String, height: CGFloat = 640) {
-            for (variant, scheme, size) in [
-                ("light", ColorScheme.light, DynamicTypeSize.large), ("dark", .dark, .large),
-                ("light-ax3", .light, .accessibility3), ("dark-ax3", .dark, .accessibility3),
-            ] {
+        /// One way to snapshot: the name it adds to the file, the appearance and the text size.
+        struct Variant {
+            let name: String
+            let scheme: ColorScheme
+            let size: DynamicTypeSize
+        }
+
+        private static let upToAX3 = [
+            Variant(name: "light", scheme: .light, size: .large), Variant(name: "dark", scheme: .dark, size: .large),
+            Variant(name: "light-ax3", scheme: .light, size: .accessibility3),
+            Variant(name: "dark-ax3", scheme: .dark, size: .accessibility3),
+        ]
+        private static let upToAX5 = [
+            Variant(name: "light", scheme: .light, size: .large), Variant(name: "dark", scheme: .dark, size: .large),
+            Variant(name: "light-ax5", scheme: .light, size: .accessibility5),
+            Variant(name: "dark-ax5", scheme: .dark, size: .accessibility5),
+        ]
+
+        private func snapshot(
+            _ screen: some View, named name: String, height: CGFloat = 640, variants: [Variant]? = nil
+        ) {
+            for variant in variants ?? Self.upToAX3 {
+                let (scheme, size) = (variant.scheme, variant.size)
                 // Text this large needs more room, and a clipped snapshot would hide what it is there to check.
-                let height = size == .accessibility3 ? height * 2.2 : height
+                let height =
+                    size == .accessibility5 ? height * 3.4 : size == .accessibility3 ? height * 2.2 : height
                 let controller = UIHostingController(
                     rootView: NavigationStack { screen }.frame(width: 390, height: height)
                         .environment(\.colorScheme, scheme).environment(\.ibForceOpaqueSurfaces, true)
@@ -35,7 +54,7 @@
                 controller.view.layoutIfNeeded()
                 assertSnapshot(
                     of: controller.view, as: .image(precision: 0.98, perceptualPrecision: 0.95),
-                    named: "\(name)-\(variant)-ios", testName: "screen")
+                    named: "\(name)-\(variant.name)-ios", testName: "screen")
             }
         }
 
@@ -169,6 +188,30 @@
                     AnyView(card(.unavailable(.usageLimitReached), live: false)), AnyView(card(.network, live: false)),
                 ]),
                 named: "stop-notes", height: 420)
+        }
+
+        @Test(
+            "the on-device model declined: with the cloud offer and what it sends, with none, and as a note",
+            .spec("providers/a-declined-warning-with-nothing-to-offer-starts-a-new-chat"),
+            .spec("providers/a-cloud-offer-says-what-it-sends"))
+        func onDeviceDeclined() {
+            func declined(offer: ProviderOffer?, images: Bool, live: Bool = true) -> AnyView {
+                AnyView(
+                    ProviderStopCard(
+                        card: ChatItem.StopCard(
+                            stop: ProviderStop(
+                                providerID: .appleOnDevice, providerName: "Apple Intelligence", reason: .declined,
+                                offer: offer, involvesImages: images), isLive: live),
+                        actions: ProviderStopActions(
+                            answerWithOffer: {}, retry: {}, manageUsage: {}, signIn: {}, openSettings: {},
+                            newChat: {})))
+            }
+            let cloud = ProviderOffer(id: .chatGPT, displayName: "ChatGPT", isOnDevice: false)
+            snapshot(
+                cards([
+                    declined(offer: cloud, images: true), declined(offer: cloud, images: false),
+                    declined(offer: nil, images: true), declined(offer: cloud, images: false, live: false),
+                ]), named: "stop-declined", height: 1500, variants: Self.upToAX5)
         }
 
         @Test("the conversation stays on this device")

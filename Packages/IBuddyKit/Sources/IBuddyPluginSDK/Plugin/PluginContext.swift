@@ -16,8 +16,22 @@ public protocol PluginContext: Sendable {
     /// A logger for the plugin. Mark user content `privacy: .private`.
     var logger: Logger { get }
 
+    /// The retrieval service, limited to this plugin's own sources.
+    ///
+    /// A plugin registers its sources here, and searches only them. It can't see another plugin's sources.
+    var knowledge: any KnowledgeIndex { get }
+    /// The folders the user chose for this plugin. It can't open another plugin's folders.
+    var files: any FileAccess { get }
+
     /// The implementation of `service`, if a plugin that provides it is enabled.
     func service<Service: PluginService>(_ service: Service.Type) -> Service?
+}
+
+extension PluginContext {
+    /// A context without a retrieval service: searches return nothing.
+    public var knowledge: any KnowledgeIndex { UnavailableKnowledgeIndex() }
+    /// A context without file access: every call fails.
+    public var files: any FileAccess { UnavailableFileAccess() }
 }
 
 /// Key-value storage private to one plugin.

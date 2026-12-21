@@ -18,13 +18,19 @@ public struct LivePluginContext: PluginContext {
     public let permissions: any PermissionsBroker
     public let http: any HTTPClient
     public let logger: Logger
+    public let knowledge: any KnowledgeIndex
+    public let files: any FileAccess
     private let services: any ServiceResolving
 
     /// Creates a context for one plugin.
     public init(
         pluginID: String, storage: any PluginStorage, secrets: any SecretStore, permissions: any PermissionsBroker,
-        http: any HTTPClient, services: any ServiceResolving, subsystem: String = "dev.ibuddy"
+        http: any HTTPClient, services: any ServiceResolving,
+        knowledge: any KnowledgeIndex = UnavailableKnowledgeIndex(),
+        files: any FileAccess = UnavailableFileAccess(), subsystem: String = "dev.ibuddy"
     ) {
+        self.knowledge = knowledge
+        self.files = files
         self.pluginID = pluginID
         self.storage = storage
         self.secrets = secrets

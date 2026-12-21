@@ -23,6 +23,17 @@
         }
       }
     },
+    "provider.error.declined": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The model declined this request."
+          }
+        }
+      }
+    },
     "provider.error.contextTooLong": {
       "extractionState": "manual",
       "localizations": {
@@ -343,6 +354,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "%@ is limiting requests. Try again in a moment."
+          }
+        }
+      }
+    },
+    "stop.declined": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The on-device model declined this. Apple's safety filter blocks some requests."
+          }
+        }
+      }
+    },
+    "stop.declined.images": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The on-device model declined this. Apple's safety filter blocks some requests, such as photos together with passwords. A new chat starts without the photo."
           }
         }
       }

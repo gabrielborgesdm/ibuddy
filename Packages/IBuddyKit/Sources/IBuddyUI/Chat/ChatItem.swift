@@ -67,6 +67,8 @@ public struct ChatItem: Identifiable, Sendable {
     public let id: UUID
     /// What the item shows.
     public var content: Content
+    /// The plugin that produced the cards of an ``Content/attachments(_:actions:)`` item, when it is known.
+    public var pluginID: String?
     /// How the item ended up.
     ///
     /// Only meaningful for assistant answers.
@@ -79,6 +81,12 @@ public struct ChatItem: Identifiable, Sendable {
     ///
     /// The turn's Sources gathers them from all its answers.
     var sources: [WebCitation] = []
+    /// The notes and files an assistant answer cited.
+    var noteSources: [NoteCitation] = []
+    /// Why the search that this answer rests on matched words only.
+    ///
+    /// Kept in memory: it isn't saved.
+    var wordsOnlyReason: WordsOnlyReason?
 
     /// Creates an item.
     public init(id: UUID = UUID(), content: Content, state: State = .complete, model: ModelChoice? = nil) {
@@ -140,6 +148,7 @@ extension ChatItem {
                                 providerID: $0, modelID: message.modelID, displayName: message.modelDisplayName)
                         })
                     answer.sources = message.sources
+                    answer.noteSources = message.noteSources
                     items.append(answer)
                 }
                 if let saved = message.providerStop {
@@ -148,7 +157,9 @@ extension ChatItem {
                 return items
             case .tool:
                 guard !message.attachments.isEmpty else { return [] }
-                return [ChatItem(id: message.id, content: .attachments(message.attachments, actions: []))]
+                var item = ChatItem(id: message.id, content: .attachments(message.attachments, actions: []))
+                item.pluginID = message.toolID.flatMap(ToolID.init(rawValue:))?.pluginID
+                return [item]
             }
         }
     }

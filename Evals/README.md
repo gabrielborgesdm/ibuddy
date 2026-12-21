@@ -26,6 +26,16 @@ swift run --package-path Evals ibuddy-evals --sign-out
 
 Options: `--scenarios <dir>` (default `Evals/scenarios`), `--out <dir>` (default `Evals/runs`) and `--only <name>`. The exit code is 0 when every scenario passes, 1 when one fails, and 2 when the provider can't run (the reason is printed).
 
+**Notes.** Scenarios also run against the Obsidian plugin over `Evals/fixtures/vault`, a made-up vault (English, Portuguese, Spanish, Japanese and Arabic notes, a 40-column table, a 500-line code block, a PDF, a scanned PDF and two pictures). Each scenario gets a fresh words-only index of it, so scenarios that need a note can't see the user's real notes. They are skipped with the mock provider, which calls no tools (`notes-*.yaml`).
+
+```sh
+# Recall@5 of search over the fixture vault, with the real search model and with words only.
+# Needs the model from scripts/build-search-model.sh (Config/SearchModel). Takes about a minute the first time.
+swift run --package-path Evals ibuddy-evals --retrieval
+```
+
+The questions are in `Evals/retrieval/queries.json` (`query` and the `note` that should be among the first five results, matched against the note's title or path). The output lists the rank of the right note for each question, then recall@5 and the mean reciprocal rank of both ways of searching. Like the scenarios, it is read by a person and is not a gate.
+
 Scenarios run against the Reminders plugin over a few reminders that live in memory (**Call mum** due today at 18:00, **Pay rent** due tomorrow, **Buy bread** with no date). The Calendar plugin runs over two calendars (**Home**, the default, and **Work**) with **Team stand-up** and **Lunch with Ana** today and **Flight to Lisbon** tomorrow. Nothing touches the real Reminders or Calendar, and every confirmation is approved and counted.
 
 ## Scenario files
