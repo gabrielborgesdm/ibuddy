@@ -19,16 +19,16 @@ explore → propose → review → build → try it on a device → lock in with
 3. **Get the proposal reviewed** before writing code. Open a draft PR with only the proposal.
 4. **Build.** Implement the tasks. While iterating, run `swift build` and only the tests for the code you touched. Behavior nobody can check by hand (security invariants, `cloudAllowed`, translation, parsing) gets its test now.
 5. **Try it** on the Simulator or iPhone, scenario by scenario. If it's not right, go back to Build, and update the spec if the behavior changed.
-6. **Lock in.** Once it works, write a test tagged `@Test(.spec("<capability>/<scenario-slug>"))` for each scenario, and see each one fail with the production change undone. Then run the full suite and the Definition of Done checks once. See [docs/TESTING.md](docs/TESTING.md).
+6. **Lock in.** Once it works, write a test tagged `@Test(.spec("<capability>/<scenario-slug>"))` for each scenario, at the cheapest level that checks it, and see the security ones fail with the production change undone ([ADR 0021](docs/decisions/0021-lighter-lock-in.md)). Then run the full suite and the Definition of Done checks once. See [docs/TESTING.md](docs/TESTING.md).
 7. **Self-review.** Ask the `swift-architect`, `security-reviewer` and `test-reviewer` agents to review the change, or go through their checklists by hand.
 8. **Archive.** Run `/openspec-archive-change <change-id>`. This merges the deltas into `openspec/specs/`.
 
 ## Definition of Done
 
-Run `scripts/gate.sh --change <id>`. It runs every check below that can be automated, and skips any check whose inputs haven't changed since it last passed, so after a small fix only the affected checks run again. Add `--force` to run them all.
+Run `scripts/gate.sh --change <id>`. It runs every check below that can be automated on the Mac, and skips any check whose inputs haven't changed since it last passed, so after a small fix only the affected checks run again. Add `--force` to run them all. The iOS Simulator checks (iOS snapshots, app and UI tests, full-screen accessibility audits) run with `scripts/gate.sh simulator` before a release, and when a change first adds app or UI tests ([ADR 0021](docs/decisions/0021-lighter-lock-in.md)).
 
 - [ ] Spec deltas are written and `openspec validate --all --strict` passes
-- [ ] Every scenario has a tagged test, and `swift scripts/check-spec-coverage.swift --change <id>` passes
+- [ ] Every scenario has a tagged test or a line in `openspec/manual-checks.txt`, and `swift scripts/check-spec-coverage.swift --change <id>` passes
 - [ ] Tests pass and core-module coverage is at least 80%
 - [ ] `swift format lint`, `swiftlint --strict` and `swift scripts/check-architecture.swift` are clean
 - [ ] Public API has DocC comments, and the DocC build has no warnings

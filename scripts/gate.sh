@@ -8,14 +8,17 @@
 # fails, or when its inputs change while it runs. CI still runs its own gates on every pull request.
 #
 # Usage: scripts/gate.sh [options] [gate ...]
-#   gate ...         run only these gates (default: all). `docc` means every docc:<Module> gate.
+#   gate ...         run only these gates (default: every gate that runs on the Mac). `docc` means every
+#                    docc:<Module> gate, and `simulator` means every iOS Simulator gate.
 #   --change <id>    check spec coverage for one OpenSpec change (`check-spec-coverage.swift --change <id>`)
 #   --force          ignore the cache and run every selected gate
 #   --dry-run        list the gates and whether each would run or be skipped, without running anything
 #   --list           list the gates and what they check
 #
-# Not in the default run: `audits`, the full-screen accessibility audits (UI tests with IBUDDY_FULL_AUDITS=1). They
-# are slow and load-sensitive, so they run by name before a release, not for every change (ADR 0021).
+# Not in the default run: the iOS Simulator gates `ios-kit` and `app` (the app's tests, with the full-screen
+# accessibility audits on: IBUDDY_FULL_AUDITS=1). They take most of the time, so they run by name, together as
+# `scripts/gate.sh simulator`, before a release and when a change is first built (ADR 0021); a person trying the change
+# on the device covers the rest.
 #
 # Environment:
 #   IBUDDY_SIMULATOR  xcodebuild destination for the Simulator gates
@@ -70,9 +73,8 @@ while IFS= read -r line; do
   DOCC_LINES+=("$line")
   ALL_GATES+=("docc:${line%% *}")
 done < <(docc_modules)
-ALL_GATES+=(ios-kit app)
-# Run only when named.
-OPT_IN_GATES=(audits)
+# Run only when named, or as the `simulator` group.
+OPT_IN_GATES=(ios-kit app)
 
 describe() {
   case "$1" in
@@ -87,8 +89,7 @@ describe() {
     evals) echo "Evals runner builds and its own tests pass" ;;
     docc:*) echo "DocC for ${1#docc:}, no warnings in our sources" ;;
     ios-kit) echo "IBuddyKit-Package on the iOS Simulator (iOS snapshots)" ;;
-    app) echo "app snapshot, unit and UI tests on the iOS Simulator" ;;
-    audits) echo "full-screen accessibility audits on the iOS Simulator (run by name, before a release)" ;;
+    app) echo "app snapshot, unit and UI tests on the iOS Simulator, with the full-screen accessibility audits" ;;
   esac
 }
 
@@ -111,7 +112,7 @@ inputs_of() {
       INPUTS=("$KIT/Package.swift" "$KIT/Package.resolved" scripts/check-docc.sh)
       for module in $line; do INPUTS+=("$KIT/Sources/$module"); done ;;
     ios-kit) INPUTS=("$KIT"); TOOLING+=" $SIMULATOR" ;;
-    app | audits) INPUTS=(App AppTests UITests Widgets Shared Packages IBuddy.xcodeproj Config); TOOLING+=" $SIMULATOR" ;;
+    app) INPUTS=(App AppTests UITests Widgets Shared Packages IBuddy.xcodeproj Config); TOOLING+=" $SIMULATOR" ;;
   esac
 }
 
@@ -137,14 +138,10 @@ run_gate() {
       scripts/check-docc.sh "${1#docc:}" ;;
     ios-kit) (cd "$KIT" && xcodebuild test -scheme IBuddyKit-Package -destination "$SIMULATOR") ;;
     app)
-      # Signed ad hoc: the Keychain test needs the entitlements only a signed build carries.
-      xcodebuild -project IBuddy.xcodeproj -scheme IBuddy -destination "$SIMULATOR" \
-        CODE_SIGN_IDENTITY=- CODE_SIGNING_ALLOWED=YES CODE_SIGN_STYLE=Manual DEVELOPMENT_TEAM= test ;;
-    audits)
-      # TEST_RUNNER_ variables reach the UI test runner without the prefix.
+      # Signed ad hoc: the Keychain test needs the entitlements only a signed build carries. TEST_RUNNER_ variables
+      # reach the UI test runner without the prefix, and turn the full-screen audits on.
       TEST_RUNNER_IBUDDY_FULL_AUDITS=1 xcodebuild -project IBuddy.xcodeproj -scheme IBuddy -destination "$SIMULATOR" \
-        CODE_SIGN_IDENTITY=- CODE_SIGNING_ALLOWED=YES CODE_SIGN_STYLE=Manual DEVELOPMENT_TEAM= test \
-        -only-testing:IBuddyUITests ;;
+        CODE_SIGN_IDENTITY=- CODE_SIGNING_ALLOWED=YES CODE_SIGN_STYLE=Manual DEVELOPMENT_TEAM= test ;;
   esac
 }
 
@@ -181,6 +178,7 @@ else
     found=0
     for gate in "${ALL_GATES[@]}" "${OPT_IN_GATES[@]}"; do
       if [[ "$gate" == "$want" || ( "$want" == docc && "$gate" == docc:* ) ]]; then SELECTED+=("$gate"); found=1; fi
+      if [[ "$want" == simulator ]] && [[ " ${OPT_IN_GATES[*]} " == *" $gate "* ]]; then SELECTED+=("$gate"); found=1; fi
     done
     [[ "$found" == 1 ]] || { echo "Unknown gate: $want. Known gates:" >&2; printf '  %s\n' "${ALL_GATES[@]}" >&2; exit 2; }
   done

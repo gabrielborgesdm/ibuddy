@@ -64,6 +64,8 @@ public struct ChatView: View {
             .padding(Spacing.l)
         }
         .accessibilityIdentifier("chat.messages")
+        // Dragging the conversation down lowers the keyboard, as in Messages.
+        .scrollDismissesKeyboard(.interactively)
         .scrollPosition($position)
         // Open at the latest message. While content grows, follow it only if the user is at the bottom: once they
         // scroll up the view stays where they are. The visible area changing (the keyboard) always keeps the

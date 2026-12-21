@@ -46,7 +46,7 @@ The one exception is behavior nobody can check by hand: security invariants (unt
 Run only targeted tests inside the loop. The full suite runs once, below.
 
 ## After all scenarios (one final pass)
-- `scripts/gate.sh --change <id>`. It runs every Definition of Done gate: lint, format, architecture, plugin permissions, `openspec validate`, spec coverage for the change, the package tests with the 80% coverage gate, DocC, and the iOS Simulator snapshot and UI tests. It skips a gate whose inputs haven't changed since it last passed.
+- `scripts/gate.sh --change <id>`. It runs every Definition of Done gate: lint, format, architecture, plugin permissions, `openspec validate`, spec coverage for the change, the package tests with the 80% coverage gate, and DocC, all on the Mac. It skips a gate whose inputs haven't changed since it last passed.
 - Report which scenarios were covered and the gate summary. If something fails, say so and show the output.
 
 ## Never
@@ -55,4 +55,4 @@ Run only targeted tests inside the loop. The full suite runs once, below.
 - Weaken an assertion, skip a test, or delete a test to get green. If a scenario is wrong, change the spec **and** its test together, and say so.
 - Tag one test with a scenario it doesn't actually verify, or keep a security test you never saw fail.
 - Chase a gate failure the change didn't cause. If it fails the same way on `main`, note it in `tasks.md` and move on.
-- Turn the full-screen accessibility audits on for a change. They run before a release (`scripts/gate.sh audits`).
+- Run the iOS Simulator gates for every change. They run before a release (`scripts/gate.sh simulator`), and for a change only when it first adds app or UI tests.
