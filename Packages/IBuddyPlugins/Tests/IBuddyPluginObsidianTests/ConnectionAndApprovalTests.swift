@@ -268,7 +268,7 @@ struct ConnectionAndApprovalTests {
 
     // MARK: The source contract
 
-    @Test("an Obsidian vault follows the knowledge source contract")
+    @Test("an Obsidian vault follows the knowledge source contract", .disabled(if: isCI, "Its scanned PDF needs OCR"))
     func sourceContract() async throws {
         let fixture = try await WriteToolTests.openCopy()
         let id = try #require(await fixture.context.knowledge.sourceIDs().first)
