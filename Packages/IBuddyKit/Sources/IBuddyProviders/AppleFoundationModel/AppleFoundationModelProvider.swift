@@ -93,7 +93,8 @@ public final class AppleFoundationModelProvider: LLMProvider {
             let fresh = request.messages.reversed().prefix { $0.toolResult != nil }.reversed()
             for message in fresh {
                 guard let result = message.toolResult, await existing.isAwaiting(result.callID) else { continue }
-                await existing.deliver(result.content, for: result.callID)
+                let images = factory.supportsVision ? result.images.map(\.image) : []
+                await existing.deliver(result.content, for: result.callID, images: images)
             }
             return existing
         }
@@ -190,7 +191,9 @@ public final class AppleFoundationModelProvider: LLMProvider {
                 if !message.toolCalls.isEmpty { entries.append(.toolCalls(message.toolCalls)) }
             case .tool:
                 if let result = message.toolResult {
-                    entries.append(.toolOutput(callID: result.callID, name: result.name, content: result.content))
+                    // A rebuilt session can't show the model the images, so it gets their notes.
+                    entries.append(
+                        .toolOutput(callID: result.callID, name: result.name, content: result.withoutImages().content))
                 }
             }
         }

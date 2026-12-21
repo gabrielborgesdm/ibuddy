@@ -15,6 +15,10 @@ public struct ChatView: View {
     private let dictation: DictationModel?
     private let sent: SentAttachmentLoader
     private let openProviderSettings: () -> Void
+    private let startNewChat: () -> Void
+    private let previewer: (any NotePreviewing)?
+    private let openInApp: (URL) async -> Bool
+    private let sources: SourcesModel?
     @State private var isAtBottom = true
     @State private var position = ScrollPosition(edge: .bottom)
     @State private var preview: URL?
@@ -33,12 +37,24 @@ public struct ChatView: View {
     ///   - sentAttachments: Loads the thumbnails and previews of attachments the user sent.
     ///   - onAction: Called when the user taps a button next to a card, such as "Open Settings".
     ///   - openProviderSettings: Opens Settings → Providers, for a warning that needs something set up.
+    ///   - startNewChat: Starts a new conversation, for a warning that the same conversation can't get past.
+    ///   - notePreviewer: Opens the notes and files an answer cites, or `nil` when nothing can.
+    ///   - openInApp: Opens an address in the app that owns a cited document, and says whether it could.
+    ///   - sources: Lets the words-only footnote ask to download the search model in place. Without it the footnote
+    ///     opens Sources instead.
     public init(
         model: ChatModel, renderers: [any ResultRenderer] = [], autofocus: Bool = false,
         dictation: DictationModel? = nil, sentAttachments: SentAttachmentLoader = SentAttachmentLoader(store: nil),
-        onAction: @escaping (ToolAction) -> Void = { _ in }, openProviderSettings: @escaping () -> Void = {}
+        onAction: @escaping (ToolAction) -> Void = { _ in }, openProviderSettings: @escaping () -> Void = {},
+        startNewChat: @escaping () -> Void = {},
+        notePreviewer: (any NotePreviewing)? = nil, openInApp: @escaping (URL) async -> Bool = { _ in false },
+        sources: SourcesModel? = nil
     ) {
+        self.sources = sources
+        self.previewer = notePreviewer
+        self.openInApp = openInApp
         self.openProviderSettings = openProviderSettings
+        self.startNewChat = startNewChat
         self.model = model
         self.dictation = dictation
         self.renderers = renderers
@@ -110,6 +126,10 @@ public struct ChatView: View {
             if new > old, model.items.last?.isUserMessage == true { jumpToLatest() }
         }
         .task(id: dictation.map(ObjectIdentifier.init)) { await dictation?.load() }
+        .task(id: sources.map(ObjectIdentifier.init)) { await sources?.observe() }
+        .alert(item: Binding(get: { sources?.alert }, set: { sources?.alert = $0 })) { alert in
+            SourcesView.alert(alert) { alert, accepting in sources?.answer(alert, accepting: accepting) }
+        }
         .onDisappear {
             guard let dictation else { return }
             Task { await dictation.stop() }
@@ -128,13 +148,37 @@ public struct ChatView: View {
         ) {
             if let dictation { DictationLanguagePicker(model: dictation) }
         }
+        .sheet(
+            item: Binding(
+                get: { model.openedSource.map(OpenedSource.init) },
+                set: { if $0 == nil { model.closeOpenedSource() } })
+        ) { opened in
+            if let previewer {
+                OpenedNotePreview(
+                    citation: opened.citation, previewer: previewer, openInApp: openInApp,
+                    onOpenSources: {
+                        model.closeOpenedSource()
+                        onAction(.openSources)
+                    }, onClose: model.closeOpenedSource)
+            }
+        }
         // By item, so the sheet keeps its list while it slides away after `shownSources` becomes `nil`.
         .sheet(
             item: Binding(
                 get: { model.shownSources.map(SourcesSheet.Shown.init) },
                 set: { if $0 == nil { model.dismissSources() } })
         ) { shown in
-            SourcesSheet(sources: shown.items, onClose: model.dismissSources)
+            SourcesSheet(
+                sources: shown.items, onClose: model.dismissSources,
+                preview: previewer.map { previewer in
+                    SourcesSheet.Preview(
+                        previewer: previewer, openInApp: openInApp,
+                        citation: { model.citation(for: $0, from: model.shownSourcesAnswer) },
+                        onOpenSources: {
+                            model.dismissSources()
+                            onAction(.openSources)
+                        })
+                })
         }
     }
 
@@ -181,7 +225,17 @@ public struct ChatView: View {
         case .assistant(let text):
             answer(item, text)
         case .attachments(let attachments, let actions):
-            AttachmentHost(attachments: attachments, actions: actions, renderers: renderers, onAction: onAction)
+            AttachmentHost(
+                attachments: attachments, actions: actions, pluginID: item.pluginID, renderers: renderers,
+                onAction: onAction
+            )
+            .environment(
+                \.ibOpenSource, IBOpenSourceAction { id in Task { @MainActor in model.openSource(id, from: item.id) } }
+            )
+            .environment(
+                \.ibToolImagesSentTo,
+                item.model?.providerID == ProviderID.chatGPT.rawValue
+                    ? String(localized: "chat.sentTo.chatGPT", bundle: .module) : nil)
         case .truncation(let notice):
             TruncationNote(notice: notice)
         case .stop(let card):
@@ -193,7 +247,7 @@ public struct ChatView: View {
                     signIn: {
                         let present = ChatGPTSettingsModel.presenter(for: webAuthenticationSession)
                         Task { await model.signIn(item.id, using: present) }
-                    }, openSettings: openProviderSettings))
+                    }, openSettings: openProviderSettings, newChat: startNewChat))
         case .error(let message):
             VStack(alignment: .leading, spacing: Spacing.s) {
                 Label(message, systemImage: "exclamationmark.triangle").font(.callout)
@@ -224,41 +278,18 @@ public struct ChatView: View {
             content: {
                 VStack(alignment: .leading, spacing: Spacing.xs) {
                     StreamingText(text, isStreaming: item.state == .streaming)
+                        .environment(\.ibSourceLedger, model.sourceLedger(for: item.id))
+                        .environment(
+                            \.ibOpenSource,
+                            IBOpenSourceAction { id in Task { @MainActor in model.openSource(id, from: item.id) } })
                     if item.state == .stopped {
                         Text("chat.stopped", bundle: .module).font(.caption).foregroundStyle(.secondary)
                     }
+                    if let reason = item.wordsOnlyReason, item.state != .streaming {
+                        WordsOnlyFootnote(reason: reason, sources: sources, onAction: onAction)
+                    }
                 }
             })
-    }
-}
-
-/// A line under a message that says how much of a file the model read.
-struct TruncationNote: View {
-    let notice: TruncationNotice
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: Spacing.xs) {
-            ForEach(Self.lines(for: notice), id: \.self) { Text($0) }
-        }
-        .font(.caption)
-        .foregroundStyle(.secondary)
-        .frame(maxWidth: .infinity, alignment: .trailing)
-        .multilineTextAlignment(.trailing)
-        .accessibilityElement(children: .combine)
-        .accessibilityIdentifier("chat.truncated")
-    }
-
-    /// What the note says: how much of each file was read, then the model that can read more, if any.
-    static func lines(for notice: TruncationNotice) -> [String] {
-        var lines = notice.files.map { file in
-            String(
-                format: String(localized: "chat.truncated.file", bundle: .module), file.filename,
-                file.includedCharacters.formatted(), file.totalCharacters.formatted())
-        }
-        if let larger = notice.largerModelName {
-            lines.append(String(format: String(localized: "chat.truncated.larger", bundle: .module), larger))
-        }
-        return lines
     }
 }
 

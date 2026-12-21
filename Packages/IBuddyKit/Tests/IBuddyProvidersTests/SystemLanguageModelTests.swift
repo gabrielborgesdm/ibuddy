@@ -25,6 +25,14 @@
             #expect(SystemModelErrors.map(error) as? ProviderError == .contextTooLong)
         }
 
+        @Test(.spec("providers/the-system-model-declines-a-request"))
+        func guardrailAndRefusalBecomeDeclined() {
+            let guardrail = LanguageModelError.guardrailViolation(.init(debugDescription: "private prompt text"))
+            #expect(SystemModelErrors.map(guardrail) as? ProviderError == .declined)
+            let refusal = LanguageModelError.refusal(.init(explanation: "no", debugDescription: "private"))
+            #expect(SystemModelErrors.map(refusal) as? ProviderError == .declined)
+        }
+
         @Test("the other iOS 27 errors keep their retry behavior")
         func otherErrors() {
             #expect(

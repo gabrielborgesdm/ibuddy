@@ -13,6 +13,8 @@ enum StopFix: Hashable {
     case retry
     /// Open Settings → Providers.
     case openSettings
+    /// Start a new conversation: the same one would be declined again.
+    case newChat
 
     /// The fix for `reason`, or `nil` when its message already says what to do.
     static func of(_ reason: StopReason) -> Self? {
@@ -26,6 +28,7 @@ enum StopFix: Hashable {
             case .planNotEligible, .turnedOffByUser, .deviceNotEligible: nil
             }
         case .network, .rateLimited, .modelNotOffered: .retry
+        case .declined: .newChat
         case .dataMustStayOnDevice, .cannotReadImages, .noModelCanReadImages, .tooManyImages: nil
         }
     }
@@ -36,10 +39,10 @@ extension ProviderStop {
     ///
     /// Retry then routes the message again, so whichever provider the user fixed answers it.
     ///
-    /// A stop about images never counts: Retry would rebuild the same message with the same images and stop again.
+    /// A stop about images or a declined turn never counts: Retry would rebuild the same message and stop again.
     var noProviderCanServe: Bool {
         switch reason {
-        case .cannotReadImages, .noModelCanReadImages, .tooManyImages: false
+        case .declined, .cannotReadImages, .noModelCanReadImages, .tooManyImages: false
         default: offer == nil && (providerID == nil || !issues.isEmpty)
         }
     }
@@ -52,6 +55,10 @@ struct ProviderStopActions {
     var manageUsage: () -> Void
     var signIn: () -> Void
     var openSettings: () -> Void
+    /// Starts a new conversation.
+    ///
+    /// Without one, a declined card would have nothing to do.
+    var newChat: () -> Void = {}
 }
 
 /// Says that a provider couldn't serve a turn, why, and what the user can do, in the conversation.
@@ -79,6 +86,12 @@ struct ProviderStopCard: View {
             VStack(spacing: Spacing.s) {
                 ForEach(buttons, id: \.self) { button in
                     actionButton(button)
+                    if button == .offer, let disclosure = offerDisclosure {
+                        Text(disclosure)
+                            .font(.footnote).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .accessibilityIdentifier("stop.offer.disclosure")
+                    }
                 }
             }
             .controlSize(.large)
@@ -99,6 +112,16 @@ struct ProviderStopCard: View {
             base.buttonStyle(.bordered).tint(IBColor.brandTint)
                 .accessibilityHint(Text(hint(of: button))).accessibilityIdentifier(identifier(of: button))
         }
+    }
+
+    /// What choosing the offered cloud model sends, for a declined turn: the whole conversation goes to that model.
+    ///
+    /// It is said under the button because the offer is a choice to send data that stayed on the device so far.
+    var offerDisclosure: String? {
+        guard stop.reason == .declined, let offer = stop.offer, !offer.isOnDevice else { return nil }
+        let destination =
+            offer.id == .chatGPT ? String(localized: "chat.sentTo.chatGPT", bundle: .module) : offer.displayName
+        return String(localized: "stop.offer.sends \(destination)", bundle: .module)
     }
 
     private var title: String {
@@ -153,6 +176,7 @@ struct ProviderStopCard: View {
         case .fix(.manageUsage): actions.manageUsage()
         case .fix(.signIn): actions.signIn()
         case .fix(.openSettings): actions.openSettings()
+        case .fix(.newChat): actions.newChat()
         }
     }
 
@@ -167,6 +191,7 @@ struct ProviderStopCard: View {
         case .fix(.manageUsage): return String(localized: "chatgpt.manageUsage", bundle: .module)
         case .fix(.signIn): return String(localized: "stop.signIn", bundle: .module)
         case .fix(.openSettings): return String(localized: "stop.openSettings", bundle: .module)
+        case .fix(.newChat): return String(localized: "stop.newChat", bundle: .module)
         }
     }
 
@@ -177,6 +202,7 @@ struct ProviderStopCard: View {
         case .fix(.manageUsage): String(localized: "chatgpt.manageUsage.hint", bundle: .module)
         case .fix(.signIn): String(localized: "chatgpt.signIn.hint", bundle: .module)
         case .fix(.openSettings): String(localized: "stop.openSettings.hint", bundle: .module)
+        case .fix(.newChat): String(localized: "stop.newChat.hint", bundle: .module)
         }
     }
 
@@ -187,6 +213,7 @@ struct ProviderStopCard: View {
         case .fix(.manageUsage): "stop.manageUsage"
         case .fix(.signIn): "stop.signIn"
         case .fix(.openSettings): "stop.openSettings"
+        case .fix(.newChat): "stop.newChat"
         }
     }
 

@@ -14,6 +14,7 @@
 		35F4177B464EF36F65787C73 /* IBuddyPluginSDK in Frameworks */ = {isa = PBXBuildFile; productRef = DF6CE9348510EEF9BFE6CBD6 /* IBuddyPluginSDK */; };
 		458AE9F45F28F722BB0F8460 /* IBuddyPluginReminders in Frameworks */ = {isa = PBXBuildFile; productRef = B2E2C70329627DDCAC50376A /* IBuddyPluginReminders */; };
 		7A3C9E1B5D2F48A6B0C1D2E3 /* IBuddyPluginCalendar in Frameworks */ = {isa = PBXBuildFile; productRef = 7A3C9E1B5D2F48A6B0C1D2E4 /* IBuddyPluginCalendar */; };
+		8B4D0F2C6E3A59B7C1D2E3F5 /* IBuddyPluginObsidian in Frameworks */ = {isa = PBXBuildFile; productRef = 8B4D0F2C6E3A59B7C1D2E3F6 /* IBuddyPluginObsidian */; };
 		5A335B1D68829909AC872A90 /* IBuddyPluginSDK in Frameworks */ = {isa = PBXBuildFile; productRef = 1F0B4757E057E9AC48B742F5 /* IBuddyPluginSDK */; };
 		5F6EA1A089DBE8129B90B7DD /* IBuddyServices in Frameworks */ = {isa = PBXBuildFile; productRef = C6D499AFAA848D0C66F829D5 /* IBuddyServices */; };
 		789B1D519F8D5D14B7BF1574 /* IBuddyAgent in Frameworks */ = {isa = PBXBuildFile; productRef = 7BD955917C45A7F6F7CDE6DC /* IBuddyAgent */; };
@@ -160,6 +161,7 @@
 				2101740A04C5CBFD8A80F1FC /* IBuddyUI in Frameworks */,
 				458AE9F45F28F722BB0F8460 /* IBuddyPluginReminders in Frameworks */,
 				7A3C9E1B5D2F48A6B0C1D2E3 /* IBuddyPluginCalendar in Frameworks */,
+				8B4D0F2C6E3A59B7C1D2E3F5 /* IBuddyPluginObsidian in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -292,6 +294,7 @@
 			buildPhases = (
 				FAB46DC4CBD2BFAA06CAD43A /* Sources */,
 				15D94906C55E0DBC98F5EFB2 /* Resources */,
+				3D7E1A9C5B2F4086A1C3E5D7 /* Copy Search Model (Debug) */,
 				FDB15F7D9CD34D358F227C5C /* Frameworks */,
 				B36FDC16F8F862BCE772C85F /* Embed Foundation Extensions */,
 			);
@@ -315,6 +318,7 @@
 				FA798DE9CD29D366C462219D /* IBuddyUI */,
 				B2E2C70329627DDCAC50376A /* IBuddyPluginReminders */,
 				7A3C9E1B5D2F48A6B0C1D2E4 /* IBuddyPluginCalendar */,
+				8B4D0F2C6E3A59B7C1D2E3F6 /* IBuddyPluginObsidian */,
 			);
 			productName = IBuddy;
 			productReference = 0E5222A93FBD36BB124273F4 /* IBuddy.app */;
@@ -397,6 +401,30 @@
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 /* End PBXResourcesBuildPhase section */
+
+/* Begin PBXShellScriptBuildPhase section */
+		3D7E1A9C5B2F4086A1C3E5D7 /* Copy Search Model (Debug) */ = {
+			isa = PBXShellScriptBuildPhase;
+			alwaysOutOfDate = 1;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			inputFileListPaths = (
+			);
+			inputPaths = (
+				"$(SRCROOT)/Config/SearchModel",
+			);
+			name = "Copy Search Model (Debug)";
+			outputFileListPaths = (
+			);
+			outputPaths = (
+				"$(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/SearchModel",
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+			shellPath = /bin/sh;
+			shellScript = "# Debug builds bundle the search model that scripts/build-search-model.sh wrote (never committed).\n# Release builds download it as a Background Assets pack, so nothing is copied.\nDEST=\"$TARGET_BUILD_DIR/$UNLOCALIZED_RESOURCES_FOLDER_PATH/SearchModel\"\nrm -rf \"$DEST\"\nif [ \"$CONFIGURATION\" = \"Debug\" ] && [ -f \"$SRCROOT/Config/SearchModel/manifest.json\" ]; then\n  mkdir -p \"$DEST\"\n  cp -R \"$SRCROOT/Config/SearchModel/.\" \"$DEST/\"\nfi\n";
+		};
+/* End PBXShellScriptBuildPhase section */
 
 /* Begin PBXSourcesBuildPhase section */
 		03E502F29B78D7C27A9BDE97 /* Sources */ = {
@@ -695,6 +723,7 @@
 				ASSETCATALOG_COMPILER_APPICON_NAME = "";
 				CODE_SIGN_ENTITLEMENTS = App/IBuddy.entitlements;
 				CODE_SIGN_IDENTITY = "iPhone Developer";
+				ENABLE_USER_SCRIPT_SANDBOXING = NO;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = App/Info.plist;
 				LD_RUNPATH_SEARCH_PATHS = (
@@ -808,6 +837,10 @@
 		7A3C9E1B5D2F48A6B0C1D2E4 /* IBuddyPluginCalendar */ = {
 			isa = XCSwiftPackageProductDependency;
 			productName = IBuddyPluginCalendar;
+		};
+		8B4D0F2C6E3A59B7C1D2E3F6 /* IBuddyPluginObsidian */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = IBuddyPluginObsidian;
 		};
 		C6D499AFAA848D0C66F829D5 /* IBuddyServices */ = {
 			isa = XCSwiftPackageProductDependency;

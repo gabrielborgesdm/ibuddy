@@ -2,6 +2,7 @@ import Foundation
 import IBuddyAgent
 import IBuddyCore
 import IBuddyPluginCalendar
+import IBuddyPluginObsidian
 import IBuddyPluginReminders
 import IBuddyPluginSDK
 import IBuddyProviders
@@ -86,6 +87,8 @@ final class AppEnvironment: Sendable {
     /// What Settings and the chat's warnings use to sign in to ChatGPT.
     let chatGPTSettings: ChatGPTSettingsModel
     let orchestrator: Orchestrator
+    /// The retrieval engine, the search model and what keeps the index up to date.
+    let knowledge: KnowledgeStack
     /// Names the models from Settings and the ChatGPT account.
     let models: PreferencesModelDirectory
     /// Says which model a conversation uses and what each model can do.
@@ -120,8 +123,10 @@ final class AppEnvironment: Sendable {
         let preferences = UserPreferences(defaults: defaults)
         let memory = UserMemory(defaults: defaults)
         let permissions = SystemPermissionsBroker(adapter: EventKitPermissionAdapter())
+        let base = Self.pluginStorageDirectory(appGroupID: configuration.appGroupID, inMemory: configuration.inMemory)
+        let knowledge = KnowledgeStack(configuration: configuration, base: base)
         let catalog = Self.makeCatalog(
-            configuration, permissions: permissions, preferences: preferences)
+            configuration, permissions: permissions, preferences: preferences, knowledge: knowledge, base: base)
         let sheet = ConfirmationSheetPresenter()
         let confirmations = SurfaceConfirmationPresenter(sheet)
         let (chatGPT, liveChatGPT) = Self.makeChatGPT(configuration, preferences: preferences)
@@ -133,9 +138,11 @@ final class AppEnvironment: Sendable {
             alwaysAllow: preferences,
             routing: routing,
             context: ContextAssembler(catalog: catalog, memory: memory, preferences: preferences),
-            router: Self.makeToolRouter(), attachments: stack.attachments)
+            router: Self.makeToolRouter(), attachments: stack.attachments, ownedSources: knowledge.engine,
+            conversationFiles: stack.attachments.map { StoredConversationFiles(store: stack.conversations, files: $0) })
         let models = PreferencesModelDirectory(preferences: preferences, chatGPT: chatGPT)
-        let turns = ConversationTurnRunner(store: stack.conversations, orchestrator: orchestrator, models: models)
+        let turns = ConversationTurnRunner(
+            store: stack.conversations, orchestrator: orchestrator, models: models, attachments: stack.attachments)
         let router = AppRouter()
         let notifications = NotificationOpener { url in Task { @MainActor in router.open(url: url) } }
         let handoff = Self.makeHandoff(turns: turns, sheet: sheet)
@@ -151,19 +158,17 @@ final class AppEnvironment: Sendable {
         self.chatGPTSettings = ChatGPTSettingsModel(
             account: chatGPT, openURL: { UIApplication.shared.open($0) })
         self.orchestrator = orchestrator
+        self.knowledge = knowledge
         self.models = models
         self.routing = StoredConversationRouting(
             store: stack.conversations, orchestrator: orchestrator, routing: routing, models: models)
         self.attachmentPreparer = AttachmentPreparer()
         self.storageReady = Self.makeStorageReady(configuration, stack: stack, preferences: preferences, models: models)
-        self.turns = turns
-        self.handoff = handoff
+        (self.turns, self.handoff) = (turns, handoff)
         self.quickAction = QuickActionRunner(store: stack.conversations, runner: turns, handoff: handoff)
         self.continuation = ForegroundContinuation(store: stack.conversations, permissions: permissions)
-        self.confirmations = confirmations
-        self.sheet = sheet
-        self.router = router
-        self.notifications = notifications
+        (self.confirmations, self.sheet) = (confirmations, sheet)
+        (self.router, self.notifications) = (router, notifications)
     }
 }
 
@@ -183,35 +188,6 @@ extension AppEnvironment {
         HandoffCoordinator(
             runner: turns, appConfirmations: sheet, notifier: UserNotificationNotifier(),
             background: SystemBackgroundTasks(system: UIKitBackgroundTime()), appState: UIApplicationState())
-    }
-
-    /// Seeds the debug conversations when asked, then prepares the store.
-    private static func makeStorageReady(
-        _ configuration: Configuration, stack: PersistenceStack, preferences: UserPreferences,
-        models: PreferencesModelDirectory
-    ) -> Task<Void, Never> {
-        Task {
-            #if DEBUG
-                if configuration.inMemory, configuration.seedsConversations { try? await ChatSeed.seed(stack) }
-            #endif
-            await prepareStorage(stack: stack, preferences: preferences, models: models)
-        }
-    }
-
-    /// Deletes attachment files that no saved message references and copies left by unfinished drops, and saves
-    /// the default model into conversations that have messages and no model, once.
-    ///
-    /// It runs before any draft exists, so it can't delete an attachment the user is about to send.
-    private static func prepareStorage(
-        stack: PersistenceStack, preferences: UserPreferences, models: PreferencesModelDirectory
-    ) async {
-        DroppedFiles.sweep()
-        try? await stack.sweepAttachments()
-        guard !preferences.conversationModelsSaved else { return }
-        let choice = await models.defaultChoice()
-        if (try? await stack.conversations.saveModelInConversationsWithoutOne(choice)) != nil {
-            preferences.conversationModelsSaved = true
-        }
     }
 
     // MARK: Parts
@@ -358,11 +334,13 @@ extension AppEnvironment {
 
     private static func makeCatalog(
         _ configuration: Configuration, permissions systemPermissions: SystemPermissionsBroker,
-        preferences: UserPreferences
+        preferences: UserPreferences, knowledge: KnowledgeStack, base: URL
     ) -> PluginCatalog {
-        let (appGroupID, inMemory) = (configuration.appGroupID, configuration.inMemory)
         var pluginPermissions = systemPermissions
-        var registrations = [PluginRegistration(RemindersPlugin.self), PluginRegistration(CalendarPlugin.self)]
+        var registrations = [
+            PluginRegistration(RemindersPlugin.self), PluginRegistration(CalendarPlugin.self),
+            PluginRegistration(ObsidianPlugin.self),
+        ]
         #if DEBUG
             if configuration.usesMockCalendar {
                 // The UI tests' calendar is fake and already allowed, so no system prompt gets in the way.
@@ -370,12 +348,12 @@ extension AppEnvironment {
                 registrations = [
                     PluginRegistration(RemindersPlugin.self),
                     CalendarPlugin.registration(store: CalendarFixture.store()),
+                    PluginRegistration(ObsidianPlugin.self),
                 ]
             }
         #endif
         let http = URLSessionHTTPClient(
             session: URLSession(configuration: .ephemeral), logSink: SystemLogSink(category: "http"))
-        let base = pluginStorageDirectory(appGroupID: appGroupID, inMemory: inMemory)
         let keychain = SystemKeychain()
         let permissions = pluginPermissions
         return PluginCatalog(
@@ -385,7 +363,8 @@ extension AppEnvironment {
                 LivePluginContext(
                     pluginID: manifest.id, storage: AppGroupPluginStorage(directory: base, pluginID: manifest.id),
                     secrets: KeychainSecretStore(keychain: keychain, namespace: manifest.id),
-                    permissions: permissions, http: http, services: services)
+                    permissions: permissions, http: http, services: services,
+                    knowledge: knowledge.engine.index(for: manifest.id), files: knowledge.files(for: manifest.id))
             })
     }
 

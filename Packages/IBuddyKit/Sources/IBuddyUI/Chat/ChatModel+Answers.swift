@@ -42,7 +42,12 @@ extension ChatModel {
         let answers = turn.filter { $0.assistantText != nil }
         let text = ended ? answers.compactMap(\.assistantText).joined(separator: "\n\n") : ""
         let label = ModelLabel.text(for: answers.last?.model)
-        let sources = sources(of: answers.flatMap(\.sources))
+        let sources =
+            // Once the turn ends, only the notes the answer links to: its searches return more than it uses.
+            noteSourceItems(
+                of: ended
+                    ? NoteCitation.linked(answers.flatMap(\.noteSources), in: text) : answers.flatMap(\.noteSources))
+            + sources(of: answers.flatMap(\.sources))
         return answers.map { answer in
             (
                 answer.id,
@@ -57,6 +62,26 @@ extension ChatModel {
     static func sources(of citations: [WebCitation]) -> [SourceItem] {
         var seen: Set<String> = []
         return citations.filter { seen.insert($0.pageKey).inserted }.map { SourceItem(url: $0.url, title: $0.title) }
+    }
+
+    /// A turn's cited notes and files as the Sources list shows them: each once, in the order first cited.
+    static func noteSourceItems(of notes: [NoteCitation]) -> [SourceItem] {
+        var seen: Set<String> = []
+        return notes.filter { seen.insert($0.id).inserted }.map {
+            SourceItem(
+                sourceID: $0.id, kind: $0.kind == .file ? .file : .note, title: $0.title, location: $0.locationLabel)
+        }
+    }
+
+    /// Keeps a note or a file the running turn cited on its latest answer, or in `pending` until it has one.
+    static func cite(_ citation: NoteCitation, in items: inout [ChatItem], pending: inout [NoteCitation]) {
+        let turnStart = (items.lastIndex { $0.isUser }).map { $0 + 1 } ?? 0
+        guard let index = items[turnStart...].lastIndex(where: { $0.assistantText != nil }) else {
+            if !pending.contains(citation) { pending.append(citation) }
+            return
+        }
+        guard !items[index].noteSources.contains(citation) else { return }
+        items[index].noteSources.append(citation)
     }
 
     /// Keeps a page the running turn cited on its latest answer, or in `pending` until the turn has one.

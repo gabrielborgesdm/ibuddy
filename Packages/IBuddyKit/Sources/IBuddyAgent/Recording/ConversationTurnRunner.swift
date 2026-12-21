@@ -11,16 +11,24 @@ public final class ConversationTurnRunner: TurnRunner {
     private let store: ConversationStore
     private let orchestrator: Orchestrator
     private let models: (any ModelDirectory)?
+    private let attachments: (any AttachmentStore)?
     private let running = Mutex<Set<UUID>>([])
 
     /// Creates a runner.
     ///
     /// `models` names the models. Without it, a conversation saves no model and the user's default is used for
     /// every turn.
-    public init(store: ConversationStore, orchestrator: Orchestrator, models: (any ModelDirectory)? = nil) {
+    ///
+    /// `attachments` is where the platform reads a stored original's first bytes, to tell tools what a sent file
+    /// really is (`ConversationFile.originalTypeIdentifier`). Without it, that is left empty.
+    public init(
+        store: ConversationStore, orchestrator: Orchestrator, models: (any ModelDirectory)? = nil,
+        attachments: (any AttachmentStore)? = nil
+    ) {
         self.store = store
         self.orchestrator = orchestrator
         self.models = models
+        self.attachments = attachments
     }
 
     public func run(_ input: TurnInput) -> AsyncThrowingStream<TurnEvent, any Error> {
@@ -108,20 +116,55 @@ public final class ConversationTurnRunner: TurnRunner {
             }
         }
 
-        var recorder = TurnRecorder(store: store, conversationID: conversationID, resumedStop: resume.stopMessage)
+        var recorder = TurnRecorder(
+            store: store, conversationID: conversationID, resumedStop: resume.stopMessage,
+            restoredNotes: resume.issuedNotes)
         let request = TurnRequest(
-            messages: messages, context: ToolContext(surface: job.surface, conversationID: conversationID),
+            messages: messages,
+            context: ToolContext(
+                surface: job.surface, conversationID: conversationID,
+                conversationFiles: await Self.files(in: messages, reading: attachments)),
             stepLimit: job.stepLimit, deadline: job.deadline, confirmations: job.confirmations,
             provider: resume.provider, staysOnDevice: staysOnDevice,
             conversationProviderID: model.map { ProviderID($0.providerID) },
             modelIDs: model.flatMap { choice in choice.modelID.map { [ProviderID(choice.providerID): $0] } } ?? [:],
             allowedTools: allowedTools)
         do {
+            // A resumed turn starts with the notes the stopped one issued, so the chat can open the links to them.
+            for citation in resume.issuedNotes { continuation.yield(.noteCitation(citation)) }
             try await stream(request, model: model, recorder: &recorder, continuation: continuation)
         } catch {
             try await recorder.fail(error)
             throw error
         }
+    }
+
+    /// The files the user sent in `messages`, newest first, described without their path or bytes.
+    ///
+    /// When `store` is given, each file's original is sniffed from its first bytes, so a tool can name the file as
+    /// its bytes will be named. The platform reads its own store here; plugins get no bytes before approval.
+    static func files(
+        in messages: [ChatMessage], reading store: (any AttachmentStore)? = nil
+    ) async -> [ConversationFile] {
+        var files: [ConversationFile] = []
+        for message in messages.reversed() where message.role == .user {
+            for attachment in message.attachments.reversed() {
+                var sniffed: String?
+                if let store,
+                    let head = try? await store.originalHead(for: attachment, length: FileTypeSniffer.headLength)
+                {
+                    sniffed = FileTypeSniffer.typeIdentifier(of: head)
+                }
+                files.append(
+                    ConversationFile(
+                        id: attachment.id, name: attachment.filename, typeIdentifier: attachment.typeIdentifier,
+                        size: attachment.original?.byteCount ?? attachment.byteCount,
+                        includesLocation: attachment.original?.hasLocation ?? false,
+                        isOriginal: attachment.kind == .document || attachment.original != nil,
+                        originalTypeIdentifier: sniffed))
+            }
+        }
+        return files
     }
 
     /// The conversation's model.
@@ -140,15 +183,27 @@ public final class ConversationTurnRunner: TurnRunner {
         var stopMessage: UUID?
         var provider: ProviderID?
         var staysOnDevice = false
+        /// The notes and files the stopped turn's tools pointed to.
+        var issuedNotes: [NoteCitation] = []
     }
 
     private func resume(_ job: Job, model: ModelChoice?) async throws -> Resume {
-        guard let asked = job.provider else { return Resume(provider: job.provider) }
         let stored = try await store.messages(in: job.conversationID)
+        guard let asked = job.provider else {
+            var routed = Resume(provider: nil)
+            // A retry that is routed again continues the same stopped turn.
+            if job.newMessage == nil, let waiting = stored.last(where: { $0.stop != nil }),
+                waiting.stop?.retired == false
+            {
+                routed.issuedNotes = waiting.providerStop?.stop.issuedNotes ?? []
+            }
+            return routed
+        }
         guard let waiting = stored.last(where: { $0.stop != nil }), waiting.stop?.retired == false else {
             throw TurnError.nothingToResume
         }
         var resume = Resume(stopMessage: waiting.id, provider: asked)
+        resume.issuedNotes = waiting.providerStop?.stop.issuedNotes ?? []
         // Retry asks the provider that stopped. The user may have chosen another model in the title since,
         // and the retry answers with the conversation's model as it is now.
         if waiting.providerStop?.stop.providerID == asked, let own = model {

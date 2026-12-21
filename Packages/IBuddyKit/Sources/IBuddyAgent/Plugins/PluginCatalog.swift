@@ -230,6 +230,23 @@ public final class PluginCatalog: Sendable {
         loaded.flatMap { $0.plugin?.renderers() ?? [] }
     }
 
+    /// The renderers of every loaded plugin, with the id of the plugin each belongs to.
+    public func renderersByPlugin() -> [(pluginID: String, renderers: [any ResultRenderer])] {
+        loaded.map { (pluginID: $0.manifest.id, renderers: $0.plugin?.renderers() ?? []) }
+    }
+
+    /// How each loaded plugin connects the sources the user chooses, such as a notes folder.
+    ///
+    /// Turned-off plugins are included, so a source can still be disconnected.
+    public func sourceConnectors() -> [any SourceConnector] {
+        loaded.flatMap { $0.plugin?.sourceConnectors() ?? [] }
+    }
+
+    /// What opens the notes and files each loaded plugin's answers cite.
+    public func sourcePreviewers() -> [any SourcePreviewer] {
+        loaded.flatMap { $0.plugin?.sourcePreviewers() ?? [] }
+    }
+
     /// The context providers of every enabled plugin, with the manifest that says what data they may share.
     func contextProviders() -> [(manifest: PluginManifest, provider: any ContextProvider)] {
         let states = computeStates()

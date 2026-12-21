@@ -1,6 +1,6 @@
 import XCTest
 
-final class AccessibilityUITests: XCTestCase {
+final class AccessibilityUITests: XCTestCase {  // swiftlint:disable:this type_body_length
     @MainActor
     private func launch() -> XCUIApplication {
         let app = XCUIApplication()
@@ -50,6 +50,28 @@ final class AccessibilityUITests: XCTestCase {
         settings.tap()
         XCTAssertTrue(app.navigationBars.firstMatch.waitForExistence(timeout: 10))
         try app.auditWhenEnabled { Self.isStockSettingsControl($0) }
+    }
+
+    /// Scenario: .spec("design-system/accessibility-audit-passes"), for Settings > Sources.
+    ///
+    /// With no vault connected the screen shows the connectors and the search model row, which is all of it the
+    /// audit can reach without a real vault.
+    @MainActor
+    func testAccessibilityAuditPassesOnSources() throws {
+        let app = XCUIApplication()
+        app.launchArguments = ["--mock-provider", "--in-memory"]
+        app.launch()
+        let more = app.buttons["More"]
+        XCTAssertTrue(more.waitForExistence(timeout: 10))
+        more.tap()
+        let settings = app.buttons["Settings"]
+        XCTAssertTrue(settings.waitForExistence(timeout: 10))
+        settings.tap()
+        let sources = app.buttons["Sources"]
+        XCTAssertTrue(sources.waitForExistence(timeout: 10))
+        sources.tap()
+        XCTAssertTrue(app.navigationBars["Sources"].waitForExistence(timeout: 10), "The Sources screen shows")
+        try app.auditWhenEnabled { Self.isStockSourcesControl($0) }
     }
 
     /// Scenario: .spec("design-system/accessibility-audit-passes"), for the ChatGPT section.
@@ -316,6 +338,18 @@ final class AccessibilityUITests: XCTestCase {
         return brandButtons.contains(element.label) || names.contains(element.label)
     }
 
+    /// Whether an audit finding is about the two things on the empty Sources screen that the system draws as they are:
+    /// the list's section header "Obsidian" and the stock list button "Choose Vault Folder…".
+    ///
+    /// The audit says the header's secondary color and the button's tint nearly pass, and that the button's text isn't
+    /// scalable, as it says of "Manage usage" in the ChatGPT section, a button of the same kind. Anything else on the
+    /// screen, or a contrast finding that fails outright, still fails the audit.
+    @MainActor
+    private static func isStockSourcesControl(_ issue: XCUIAccessibilityAuditIssue) -> Bool {
+        if AuditExemption.isCheckedNearPass(issue, labels: ["Obsidian", "Choose Vault Folder…"]) { return true }
+        return issue.auditType == .dynamicType && issue.element?.label == "Choose Vault Folder…"
+    }
+
     /// Whether an audit finding is about text the system draws in a Settings form as is: section headers and
     /// footers ("Using ChatGPT plan" and the web-search line, the routing header), the row labels "Manage usage" and "Sign out", and
     /// contrast on those four that the audit says nearly passes (the system's secondary and red colors).
@@ -348,15 +382,16 @@ final class AccessibilityUITests: XCTestCase {
     }
 
     /// Whether an audit finding is about a control that SwiftUI and the system draw as is: the sheet's Done button
-    /// (glass over a changing background) and the four stock rows of the Settings list.
+    /// (glass over a changing background) and the stock rows of the Settings list.
     ///
-    /// Both were checked on screen and neither is clipped or low in contrast. Anything else, including every
+    /// Both were checked on screen and neither is clipped or low in contrast. The Sources row, added with the
+    /// Obsidian plugin, is the same `Label` in a `NavigationLink` as the others; the audit's screenshot shows it whole. Anything else, including every
     /// control of ours, still fails the audit.
     @MainActor
     private static func isStockSettingsControl(_ issue: XCUIAccessibilityAuditIssue) -> Bool {
         guard let element = issue.element else { return false }
         if element.elementType == .button, element.label == "Done" { return true }
-        let rows = ["Providers", "Plugins", "Preferences", "Memory"]
+        let rows = ["Providers", "Plugins", "Sources", "Preferences", "Memory"]
         return issue.auditType == .textClipped && element.elementType == .staticText && rows.contains(element.label)
     }
 }

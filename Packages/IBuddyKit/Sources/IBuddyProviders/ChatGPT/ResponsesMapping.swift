@@ -69,10 +69,16 @@ enum ResponsesMapping {
             return items
         case .tool:
             guard let result = message.toolResult else { return [] }
+            // With images the output is a list of parts: the text first, then each picture.
+            let output: JSONValue =
+                result.images.isEmpty
+                ? .string(result.content)
+                : .array(
+                    [.object(["type": .string("input_text"), "text": .string(result.content)])]
+                        + result.images.map { content(of: .image($0.image)) })
             return [
                 .object([
-                    "type": .string("function_call_output"), "call_id": .string(result.callID),
-                    "output": .string(result.content),
+                    "type": .string("function_call_output"), "call_id": .string(result.callID), "output": output,
                 ])
             ]
         }

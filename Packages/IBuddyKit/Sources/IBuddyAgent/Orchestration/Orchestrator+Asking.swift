@@ -149,7 +149,18 @@ extension Orchestrator {
             ?? ProviderStatus(
                 id: provider.id, displayName: provider.displayName, isOnDevice: provider.capabilities.isOnDevice,
                 availability: .available)
-        return stop(for: status, reason, known, turn, images: Self.imageCount(in: prompt.messages))
+        // A model that declined will be asked again with the same pictures, so the model offered instead must read
+        // them too: the ones a tool returned count, not only the ones the user sent. (An ordinary request doesn't
+        // count them: a model that can't see a tool's image reads its notes and goes on.)
+        let images =
+            Self.imageCount(in: prompt.messages) + (reason == .declined ? Self.toolImageCount(in: prompt.messages) : 0)
+        return stop(for: status, reason, known, turn, images: images)
+    }
+
+    /// How many images the tool results of the current turn hold: those after the user's last message.
+    static func toolImageCount(in messages: [ChatMessage]) -> Int {
+        guard let last = messages.lastIndex(where: { $0.role == .user }) else { return 0 }
+        return messages[(last + 1)...].reduce(0) { $0 + ($1.toolResult?.images.count ?? 0) }
     }
 
     private func stop(
@@ -170,6 +181,7 @@ extension Orchestrator {
         switch error {
         case .network: .network
         case .rateLimited: .rateLimited
+        case .declined: .declined
         case .unavailable(.modelNotOffered): .modelNotOffered
         case .unavailable(let reason): .unavailable(reason)
         case .contextTooLong, .cancelled, .unknown: nil
@@ -180,7 +192,7 @@ extension Orchestrator {
     static func allowsFallback(_ error: ProviderError) -> Bool {
         switch error {
         case .network, .unavailable: true
-        case .rateLimited, .contextTooLong, .cancelled, .unknown: false
+        case .rateLimited, .declined, .contextTooLong, .cancelled, .unknown: false
         }
     }
 
@@ -224,7 +236,8 @@ extension Orchestrator {
             do {
                 // The files were read when the turn started; this only builds the parts of the messages kept.
                 let resolved = await turn.route.attachments.resolve(
-                    fitted.messages, readsImages: capabilities.supportsVision, allowances: fitted.documentAllowances)
+                    fitted.messages, readsImages: capabilities.supportsVision, allowances: fitted.documentAllowances,
+                    naming: offered.contains { $0.tool.usesAttachments } ? ToolAttachments.ids(in: messages) : [])
                 await announceTruncation(resolved.truncated, provider: provider, prompt: prompt, turn: turn)
                 let chat = ChatRequest(
                     turnID: request.turnID, messages: resolved.messages, tools: definitions,

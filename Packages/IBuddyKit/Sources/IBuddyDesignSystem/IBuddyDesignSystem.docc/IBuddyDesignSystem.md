@@ -10,7 +10,7 @@ module adds the few things Apple doesn't provide: chat bubbles, the composer and
 Feature code and plugins use these tokens instead of literal values:
 
 - Spacing and corner radii come from ``Spacing`` and ``Radius``.
-- Color comes from the system's semantic colors, plus one brand tint, ``IBColor/brandTint``.
+- Color comes from the system's semantic colors, plus one brand tint, ``IBColor/brandTint``, and the two tints of a before/after preview, ``IBColor/diffAdded(_:)`` and ``IBColor/diffRemoved(_:)``, which keep primary text at 4.5:1 or more in light and dark.
 - Text uses Dynamic Type text styles only.
 - Animation comes from ``Motion``, which turns into no motion when Reduce Motion is on.
 - Translucent surfaces use `ibSurface(in:)`, which turns opaque when Reduce Transparency is on.
@@ -48,6 +48,8 @@ bubble (``AnswerLayout``), and under it one slot holds a ``StreamingMarker`` whi
 - ``MarkdownText``
 - ``Composer``
 - ``ConfirmationCard``
+- ``ChangesView``
+- ``MarkdownEditor``
 
 ### Web sources
 
@@ -86,6 +88,24 @@ do about it.
 - ``DictationLevelMeter``
 - ``LanguageChip``
 - ``ComposerNotice``
+
+### Notes, files and checklists
+
+A note an answer cites is a ``NoteCitationChip``, which opens the note. ``NoteBlockCard`` draws what a note tool
+returned (Markdown, tables, code and tasks), and ``VaultImageStrip`` its pictures, at most six and then "Show all".
+``ChecklistCard`` draws a note's tasks as a list the user can tick in the conversation: each row is a toggle, and
+the card reports the tap without writing anything. ``SourceStatusRow`` is the row of Settings › Sources: a source's
+name, what it is doing and a bar when it has progress, read as one element. The model's own checkboxes in an answer
+are drawn by the Markdown theme's `taskListMarker`, in the secondary color, so they aren't taken for the card's.
+
+- ``NoteCitationChip``
+- ``NoteBlockCard``
+- ``NoteBlocksView``
+- ``VaultImageStrip``
+- ``ChecklistCard``
+- ``ChecklistContent``
+- ``SourceStatusRow``
+- ``SourceStatusContent``
 
 ### Cards and lists
 

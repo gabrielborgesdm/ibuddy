@@ -121,4 +121,20 @@ struct CitationScenarioTests {
         #expect(server.connectionCount == 0, "Nothing was requested until a source is tapped")
         withExtendedLifetime(rendered) {}
     }
+
+    @Test(
+        "a note's row has the button trait and no outward arrow, and says what it opens",
+        .spec("design-system/note-row-in-sources"))
+    func noteRowSemantics() throws {
+        let note = SourceItem(sourceID: "n1", kind: .note, title: "Lisbon trip", location: "Return flight")
+        let page = SourceItem(url: try #require(URL(string: "https://www.apple.com/newsroom")), title: "News")
+
+        let row = SourceRow.semantics(of: note)
+
+        #expect(row.label == "Lisbon trip, Return flight")
+        #expect(!row.isLink, "A note is a button, not a link: it keeps the button trait")
+        #expect(row.symbol == "chevron.right", "No outward arrow")
+        #expect(SourceRow.semantics(of: page).symbol == "arrow.up.right" && SourceRow.semantics(of: page).isLink)
+        #expect(row.hint != SourceRow.semantics(of: page).hint)
+    }
 }

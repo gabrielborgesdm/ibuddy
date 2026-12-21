@@ -121,6 +121,12 @@ public enum TurnEvent: Sendable {
     /// The answer cites a web page. Sent once per page per response, so a turn may repeat a page across
     /// responses: consumers keep the first of each `WebCitation/pageKey`.
     case citation(WebCitation)
+    /// A tool result links to a note or file of a connected source, with an id issued for this turn.
+    ///
+    /// Each one is reported once per turn.
+    case noteCitation(NoteCitation)
+    /// A search of the user's notes matched words only, for this reason. Sent each time a search does.
+    case searchedByWordsOnly(WordsOnlyReason)
     /// A tool finished, failed, or was declined.
     case toolFinished(ToolRun)
     /// The user is being asked to confirm a tool.

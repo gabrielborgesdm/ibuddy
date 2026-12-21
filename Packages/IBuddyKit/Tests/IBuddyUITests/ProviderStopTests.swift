@@ -289,6 +289,7 @@ struct ProviderStopModelTests {
         #expect(StopFix.of(.network) == .retry)
         #expect(StopFix.of(.unavailable(.serviceUnavailable)) == .retry)
         #expect(StopFix.of(.rateLimited) == .retry)
+        #expect(StopFix.of(.declined) == .newChat, "Retry would be declined again; a new chat starts without the photo")
         #expect(StopFix.of(.modelNotOffered) == .retry)
         #expect(StopFix.of(.unavailable(.modelNotReady)) == .retry)
         #expect(StopFix.of(.unavailable(.missingConfiguration)) == .openSettings)
@@ -327,5 +328,73 @@ extension ProviderStopModelTests {
 
         #expect(model.items.last?.assistantText == "Hi there.", "The new message is answered")
         #expect(cards(model).map(\.isLive) == [false], "The earlier warning stays only as a note")
+    }
+}
+
+// MARK: A declined turn
+
+extension ProviderStopModelTests {
+    private func declinedCard(
+        offer: ProviderOffer?, images: Bool, newChat: @escaping () -> Void = {}
+    ) -> ProviderStopCard {
+        let stop = ProviderStop(
+            providerID: "apple", providerName: "Apple Intelligence", reason: .declined, offer: offer,
+            involvesImages: images)
+        return ProviderStopCard(
+            card: ChatItem.StopCard(stop: stop),
+            actions: ProviderStopActions(
+                answerWithOffer: {}, retry: {}, manageUsage: {}, signIn: {}, openSettings: {}, newChat: newChat))
+    }
+
+    @Test(
+        "a declined card is never a dead end: it offers New Chat, and a cloud model says what it would send",
+        .spec("providers/a-declined-turn-offers-another-model"),
+        .spec("providers/a-cloud-offer-says-what-it-sends"),
+        .spec("providers/a-declined-warning-with-nothing-to-offer-starts-a-new-chat"))
+    func declinedCardOffers() {
+        let chatGPT = ProviderOffer(id: .chatGPT, displayName: "ChatGPT", isOnDevice: false)
+
+        let withOffer = declinedCard(offer: chatGPT, images: true)
+        #expect(withOffer.buttons == [.offer, .fix(.newChat)])
+        #expect(
+            withOffer.offerDisclosure == "Sends this conversation, including photos and notes, to ChatGPT (OpenAI).")
+
+        let alone = declinedCard(offer: nil, images: false)
+        #expect(alone.buttons == [.fix(.newChat)], "Nothing else to do, so New Chat leads")
+        #expect(alone.offerDisclosure == nil)
+
+        let other = ProviderOffer(id: "other", displayName: "Other Model", isOnDevice: false)
+        #expect(
+            declinedCard(offer: other, images: false).offerDisclosure
+                == "Sends this conversation, including photos and notes, to Other Model.")
+        let local = ProviderOffer(id: "mine", displayName: "On-device", isOnDevice: true)
+        #expect(declinedCard(offer: local, images: false).offerDisclosure == nil, "Nothing leaves the device")
+    }
+
+    @Test(
+        "New Chat starts a new conversation",
+        .spec("providers/a-declined-warning-with-nothing-to-offer-starts-a-new-chat"))
+    func newChatAction() {
+        var started = 0
+        let card = declinedCard(offer: nil, images: false) { started += 1 }
+
+        card.actions.newChat()
+
+        #expect(started == 1)
+    }
+
+    @Test(
+        "the declined text says the photo is left behind only when the turn had images",
+        .spec("providers/the-declined-warning-says-what-happened"))
+    func declinedTextVariants() {
+        let plain = ProviderStop(providerID: "apple", providerName: "Apple Intelligence", reason: .declined)
+        let photo = ProviderStop(
+            providerID: "apple", providerName: "Apple Intelligence", reason: .declined, involvesImages: true)
+
+        #expect(plain.message == "The on-device model declined this. Apple's safety filter blocks some requests.")
+        #expect(photo.message.hasSuffix("A new chat starts without the photo."))
+        // The flag survives being saved with the conversation.
+        #expect(ProviderStop(stored: photo.stored())?.involvesImages == true)
+        #expect(ProviderStop(stored: plain.stored())?.involvesImages == false)
     }
 }
